@@ -106,6 +106,48 @@ export async function syncMatchesPorLiga(fecha: string, counter: RequestCounter)
 }
 
 /**
+ * La temporada entera de una competición, página por página (100 partidos
+ * cada una): resultados pasados, fixture futuro y las rondas de eliminación
+ * para el cuadro. Con un plan grande es mucho más barato que ir día por día:
+ * una liga de 380 partidos son 4 consultas.
+ */
+export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
+  const hace = new Date(Date.now() - 12 * 60 * 60 * 1000);
+  const filas = await db
+    .select({ id: competitions.id, season: competitions.season, name: competitions.name })
+    .from(competitions)
+    .where(and(sql`${competitions.season} IS NOT NULL`, or(isNull(competitions.matchesSyncedAt), lte(competitions.matchesSyncedAt, hace))))
+    .orderBy(sql`${competitions.matchesSyncedAt} IS NOT NULL`, asc(competitions.matchesSyncedAt), asc(competitions.priority))
+    .limit(1);
+  const comp = filas[0];
+  if (!comp || comp.season === null) return { completo: true };
+
+  const ahora = new Date();
+  let guardados = 0;
+  let paginas = 0;
+  for (let pagina = 0; pagina < maxPaginas; pagina++) {
+    if ((await remaining()) <= 3) break;
+    const payload = await apiGet(
+      "matches",
+      { leagueId: comp.id, season: comp.season, limit: POR_PAGINA, offset: pagina * POR_PAGINA, timezone: "Etc/UTC" },
+      counter,
+    );
+    paginas++;
+    const crudos = unwrapList<ApiMatch>(payload);
+    const lote = crudos
+      .map((m) => mapMatch(m, ahora))
+      .filter((x): x is Fila => x !== null)
+      .filter((x) => x.match.competitionId === comp.id);
+    await guardarPartidos(lote);
+    guardados += lote.length;
+    if (crudos.length < POR_PAGINA) break;
+  }
+
+  await db.update(competitions).set({ matchesSyncedAt: ahora }).where(eq(competitions.id, comp.id));
+  return { competicion: comp.name, temporada: comp.season, paginas, guardados };
+}
+
+/**
  * Partidos de un día. Una consulta por página, con tope, porque en un día
  * hay cientos de partidos en el mundo y el plan tiene 100 consultas.
  */

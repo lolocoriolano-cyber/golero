@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { competitions, syncRuns } from "@/lib/db/schema";
 import { competicionesEnJuego } from "@/lib/sync";
 
-export const TAREAS = ["discover", "matches", "live", "standings", "historico", "eventos"] as const;
+export const TAREAS = ["discover", "matches", "live", "standings", "temporada", "historico", "eventos"] as const;
 export type Tarea = (typeof TAREAS)[number];
 
 /**
@@ -20,6 +20,7 @@ export const CUOTAS: Record<Tarea, number> = {
   matches: 6,
   standings: 16,
   live: 30,
+  temporada: 0, // solo con un plan grande
   historico: 30,
   eventos: 20,
 };
@@ -30,6 +31,7 @@ export const INTERVALOS: Record<Tarea, number> = {
   matches: 3 * 60 * 60 * 1000,
   standings: 60 * 60 * 1000,
   live: 2 * 60 * 1000,
+  temporada: 0,
   historico: 0, // al final de la lista: usan lo que sobre
   eventos: 0,
 };
@@ -37,7 +39,9 @@ export const INTERVALOS: Record<Tarea, number> = {
 /**
  * Reparto con un plan grande, en partes del límite diario. Suman 0,9: el
  * resto queda de margen. Con 7.500: vivo 2.625, partidos del día 1.875,
- * eventos 900, histórico 750, tablas 450 y búsqueda de ligas 150.
+ * eventos 900, temporadas 600, tablas 450, histórico 150 y búsqueda de
+ * ligas 150. Las temporadas enteras reemplazan casi todo el histórico día
+ * por día: traer una liga completa cuesta unas pocas consultas.
  *
  * Con un plan grande cada liga se pide por separado (una consulta por liga
  * y por día): con 15 ligas, «partidos del día» gasta 30 consultas por vuelta
@@ -48,7 +52,8 @@ const PARTES: Record<Tarea, number> = {
   matches: 0.25,
   standings: 0.06,
   live: 0.35,
-  historico: 0.1,
+  temporada: 0.08,
+  historico: 0.02,
   eventos: 0.12,
 };
 
@@ -57,6 +62,7 @@ const INTERVALOS_GRANDE: Record<Tarea, number> = {
   matches: 60 * 60 * 1000,
   standings: 4 * 60 * 1000, // una liga por vuelta: las 15 cada hora
   live: 50 * 1000, // en cada vuelta del cron de un minuto
+  temporada: 2 * 60 * 1000, // una competición por vuelta; cada una se repite cada 12 horas
   historico: 0,
   eventos: 0,
 };
@@ -124,8 +130,8 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
 
   const enJuego = (await competicionesEnJuego()).length > 0;
   const candidatas: Tarea[] = enJuego
-    ? ["live", "matches", "standings", "discover", "historico", "eventos"]
-    : ["matches", "standings", "discover", "historico", "eventos"];
+    ? ["live", "matches", "standings", "temporada", "discover", "historico", "eventos"]
+    : ["matches", "standings", "temporada", "discover", "historico", "eventos"];
 
   for (const t of candidatas) {
     if (excluir.includes(t)) continue;

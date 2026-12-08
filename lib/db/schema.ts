@@ -23,6 +23,8 @@ export const competitions = mysqlTable(
     season: int("season"),
     priority: int("priority").notNull().default(100),
     standingsSyncedAt: datetime("standings_synced_at", { mode: "date" }),
+    /** Última vez que se trajo la temporada entera (solo con un plan grande). */
+    matchesSyncedAt: datetime("matches_synced_at", { mode: "date" }),
   },
   (t) => [uniqueIndex("competitions_slug_idx").on(t.slug), index("competitions_priority_idx").on(t.priority)],
 );

@@ -67,4 +67,10 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `quiz_vistas_idx` ON `quiz_rounds` (`user_id`,`juego`,`ref`);",
     ],
   },
+  {
+    nombre: "0005_temporada.sql",
+    sentencias: [
+      "ALTER TABLE `competitions` ADD `matches_synced_at` datetime;",
+    ],
+  },
 ];

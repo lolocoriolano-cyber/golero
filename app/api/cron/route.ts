@@ -14,6 +14,7 @@ import {
   syncMatchesForDate,
   syncMatchesPorLiga,
   syncStandings,
+  syncTemporada,
 } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,8 @@ async function correr(tarea: Tarea, grande: boolean) {
       );
     case "eventos":
       return runTask("eventos", (c) => syncEventos(c, grande ? 15 : 4));
+    case "temporada":
+      return runTask("temporada", (c) => syncTemporada(c));
     case "standings": {
       const comp = await competicionMasVieja();
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };

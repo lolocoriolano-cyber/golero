@@ -1,0 +1,1 @@
+ALTER TABLE `competitions` ADD `matches_synced_at` datetime;

@@ -115,6 +115,26 @@ export function matchesOfCompetition(competitionId: number, limit = 40): Promise
   );
 }
 
+/**
+ * Partidos con ronda de la temporada, para armar el cuadro de eliminación.
+ * Trae todos (también los de grupos); lib/cuadro.ts se queda con los que
+ * son de eliminación.
+ */
+export function matchesWithRound(competitionId: number, season: number | null): Promise<MatchRow[]> {
+  return safe("partidos-con-ronda", [], () =>
+    selectMatches()
+      .where(
+        and(
+          eq(matches.competitionId, competitionId),
+          season ? eq(matches.season, season) : sql`TRUE`,
+          sql`${matches.round} IS NOT NULL`,
+        ),
+      )
+      .orderBy(asc(matches.kickoffAt))
+      .limit(1000),
+  );
+}
+
 export function competitionBySlug(slug: string) {
   return safe("liga-por-slug", undefined, async () => {
     const filas = await db.select().from(competitions).where(eq(competitions.slug, slug)).limit(1);
@@ -448,7 +468,11 @@ export function teamsOfCompetition(competitionId: number) {
       .where(eq(standings.competitionId, competitionId))
       .orderBy(asc(standings.groupName), asc(standings.position));
 
-    const yaEstan = new Set(deTabla.map((t) => t.id));
+    // Una liga puede tener varias tablas (Apertura, Clausura, anual): cada
+    // equipo va una sola vez.
+    const unicos = new Map<number, (typeof deTabla)[number]>();
+    for (const t of deTabla) if (!unicos.has(t.id)) unicos.set(t.id, t);
+    const yaEstan = new Set(unicos.keys());
 
     // Equipos que jugaron en la competición pero todavía no figuran en su tabla
     // (copas sin tabla, grupos que aún no empezaron).
@@ -466,7 +490,7 @@ export function teamsOfCompetition(competitionId: number) {
       .filter((t) => !yaEstan.has(t.id))
       .map((t) => ({ ...t, position: null, groupName: null }));
 
-    return [...deTabla, ...extra];
+    return [...unicos.values(), ...extra].sort((a, b) => a.name.localeCompare(b.name, "es"));
   });
 }
 

@@ -1,7 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, Escudo, MatchGroups, NoData, PageTitle, StandingsTable, UpdatedAt } from "@/components/ui";
-import { competitionBySlug, matchesOfCompetition, standingsOf, teamsOfCompetition } from "@/lib/queries";
+import { CuadroView } from "@/components/Cuadro";
+import { TablasPorFase } from "@/components/TablasPorFase";
+import { Card, Escudo, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
+import { armarCuadro } from "@/lib/cuadro";
+import {
+  competitionBySlug,
+  matchesOfCompetition,
+  matchesWithRound,
+  standingsOf,
+  teamsOfCompetition,
+} from "@/lib/queries";
 
 export const revalidate = 120;
 
@@ -18,11 +27,13 @@ export default async function Page({ params }: Props) {
   const comp = await competitionBySlug(liga);
   if (!comp) notFound();
 
-  const [tabla, partidos, equipos] = await Promise.all([
+  const [tabla, partidos, equipos, conRonda] = await Promise.all([
     standingsOf(comp.id, comp.season),
     matchesOfCompetition(comp.id),
     teamsOfCompetition(comp.id),
+    matchesWithRound(comp.id, comp.season),
   ]);
+  const cuadro = armarCuadro(conRonda);
 
   return (
     <div className="flex flex-col gap-4">
@@ -31,7 +42,16 @@ export default async function Page({ params }: Props) {
         {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}
       </div>
       <UpdatedAt at={comp.standingsSyncedAt} />
-      <Card title="Tabla de posiciones"><StandingsTable rows={tabla} /></Card>
+      {cuadro && (
+        <Card title="Cuadro">
+          <CuadroView cuadro={cuadro} />
+        </Card>
+      )}
+      {(tabla.length > 0 || !cuadro) && (
+        <Card title="Tabla de posiciones">
+          {tabla.length > 0 ? <TablasPorFase rows={tabla} /> : <NoData />}
+        </Card>
+      )}
 
       <Card title={equipos.length > 0 ? `Equipos (${equipos.length})` : "Equipos"}>
         {equipos.length === 0 ? (
