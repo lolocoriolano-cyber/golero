@@ -199,7 +199,8 @@ export function mapEvent(raw: unknown, matchId: number, fetchedAt: Date) {
     (tiempo && typeof tiempo === "object" ? num((tiempo as Record<string, unknown>).elapsed) : num(tiempo));
 
   const playerName = nombreDe(o.player ?? o.playerName ?? o.scorer ?? o.playerIn);
-  const assistName = nombreDe(o.assist ?? o.assistName ?? o.assistBy ?? o.playerOut);
+  // En los cambios, «substituted» es el que sale.
+  const assistName = nombreDe(o.assist ?? o.substituted ?? o.assistName ?? o.assistBy ?? o.playerOut);
   const teamId = idDe(o.team ?? o.teamId ?? o.club);
   const detail = str(o.detail ?? o.description ?? o.comments ?? o.subType, 80);
 

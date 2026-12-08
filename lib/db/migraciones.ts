@@ -96,4 +96,10 @@ export const migraciones: Migracion[] = [
       "CREATE TABLE `signup_limits` (\n\t`clave` varchar(64) NOT NULL,\n\t`cuentas` int NOT NULL DEFAULT 0,\n\t`dia` varchar(10) NOT NULL,\n\tCONSTRAINT `signup_limits_clave` PRIMARY KEY(`clave`)\n);",
     ],
   },
+  {
+    nombre: "0009_formaciones.sql",
+    sentencias: [
+      "CREATE TABLE `match_lineups` (\n\t`match_id` int NOT NULL,\n\t`team_id` int NOT NULL,\n\t`formation` varchar(20),\n\t`titulares` text NOT NULL,\n\t`suplentes` text NOT NULL,\n\t`fetched_at` datetime NOT NULL,\n\tCONSTRAINT `match_lineups_match_id_team_id_pk` PRIMARY KEY(`match_id`,`team_id`)\n);",
+    ],
+  },
 ];

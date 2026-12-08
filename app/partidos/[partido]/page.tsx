@@ -2,7 +2,8 @@ import Link from "next/link";
 import { estado as traducirEstado, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, NoData, UpdatedAt } from "@/components/ui";
-import { eventsOfMatch, matchById } from "@/lib/queries";
+import { Cancha, Suplentes, type EventoPartido } from "@/components/Cancha";
+import { eventsOfMatch, lineupsOfMatch, matchById } from "@/lib/queries";
 
 export const revalidate = 60;
 
@@ -33,7 +34,12 @@ export default async function Page({ params }: Props) {
   const m = await matchById(id);
   if (!m) notFound();
 
-  const eventos = await eventsOfMatch(id);
+  const [eventos, formaciones] = await Promise.all([eventsOfMatch(id), lineupsOfMatch(id)]);
+  const fLocal = formaciones.find((f) => f.teamId === m.homeTeamId);
+  const fVisitante = formaciones.find((f) => f.teamId === m.awayTeamId);
+  const ogAlRival = enContraParaElRival(eventos, m.homeTeamId, m.awayTeamId, m.homeGoals, m.awayGoals);
+  const golesLocal = goleadores(eventos, m.homeTeamId, m.awayTeamId, ogAlRival);
+  const golesVisitante = goleadores(eventos, m.awayTeamId, m.homeTeamId, ogAlRival);
   const estado =
     m.status === "live"
       ? m.clock
@@ -69,7 +75,48 @@ export default async function Page({ params }: Props) {
             <span className="text-center text-sm font-semibold">{m.awayName}</span>
           </Link>
         </div>
+        {(golesLocal.length > 0 || golesVisitante.length > 0) && (
+          <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-3 text-xs">
+            <ListaGoles goles={golesLocal} alinear="right" />
+            <ListaGoles goles={golesVisitante} alinear="left" />
+          </div>
+        )}
         {m.round && <p className="mt-3 text-center text-xs text-mut">{ronda(m.round)}</p>}
+      </Card>
+
+      <Card title="Formaciones">
+        {fLocal && fVisitante ? (
+          <div className="flex flex-col gap-5">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-semibold">
+                {m.awayName}
+                {fVisitante.formation && <span className="ml-2 font-normal text-mut">{fVisitante.formation}</span>}
+              </span>
+              <span className="text-xs text-mut">arriba</span>
+            </div>
+            <Cancha local={fLocal} visitante={fVisitante} eventos={eventos as EventoPartido[]} />
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-semibold">
+                {m.homeName}
+                {fLocal.formation && <span className="ml-2 font-normal text-mut">{fLocal.formation}</span>}
+              </span>
+              <span className="text-xs text-mut">abajo</span>
+            </div>
+            <div className="grid gap-5 border-t border-line pt-4 sm:grid-cols-2">
+              <Suplentes f={fLocal} eventos={eventos as EventoPartido[]} titulo={`Suplentes de ${m.homeName}`} />
+              <Suplentes f={fVisitante} eventos={eventos as EventoPartido[]} titulo={`Suplentes de ${m.awayName}`} />
+            </div>
+            <p className="text-xs text-mut">
+              Cada jugador se ve con su número: la fuente de datos no tiene fotos de los jugadores.
+            </p>
+          </div>
+        ) : (
+          <NoData>
+            {m.status === "scheduled"
+              ? "Las formaciones se publican alrededor de una hora antes del partido."
+              : "Las formaciones de este partido todavía no se trajeron de la fuente."}
+          </NoData>
+        )}
       </Card>
 
       <Card title="Incidencias">
@@ -102,5 +149,66 @@ export default async function Page({ params }: Props) {
 
       <UpdatedAt at={m.fetchedAt} />
     </div>
+  );
+}
+
+type Gol = { jugador: string; minutos: string[] };
+
+type Ev = { kind: string; playerName: string | null; minute: number | null; teamId: number | null };
+
+/**
+ * ¿Con qué equipo anota la API un gol en contra: el del jugador que lo hizo
+ * (y entonces suma para el rival) o el que se beneficia? No está
+ * documentado, así que se decide con el marcador: se queda con la lectura
+ * que cierra con el resultado. Si las dos cierran o ninguna, se asume la
+ * primera, que es la más común.
+ */
+function enContraParaElRival(eventos: Ev[], local: number, visitante: number, gl: number | null, gv: number | null): boolean {
+  if (gl === null || gv === null || !eventos.some((e) => e.kind === "own goal")) return true;
+  const contar = (alRival: boolean) => {
+    let l = 0;
+    let v = 0;
+    for (const e of eventos) {
+      if (e.kind === "goal" || e.kind === "penalty") {
+        if (e.teamId === local) l++;
+        else if (e.teamId === visitante) v++;
+      } else if (e.kind === "own goal") {
+        const paraLocal = alRival ? e.teamId === visitante : e.teamId === local;
+        if (paraLocal) l++;
+        else v++;
+      }
+    }
+    return l === gl && v === gv;
+  };
+  const a = contar(true);
+  const b = contar(false);
+  return a || !b;
+}
+
+/** Goleadores de un equipo, agrupados: «Correa 23', 67' (p)». */
+function goleadores(eventos: Ev[], equipo: number, rival: number, ogAlRival: boolean): Gol[] {
+  const porJugador = new Map<string, string[]>();
+  for (const e of eventos) {
+    if (!e.playerName) continue;
+    const aFavor =
+      ((e.kind === "goal" || e.kind === "penalty") && e.teamId === equipo) ||
+      (e.kind === "own goal" && e.teamId === (ogAlRival ? rival : equipo));
+    if (!aFavor) continue;
+    const marca = e.kind === "penalty" ? " (p)" : e.kind === "own goal" ? " (e/c)" : "";
+    const minuto = e.minute !== null ? `${e.minute}'${marca}` : marca.trim() || "–";
+    porJugador.set(e.playerName, [...(porJugador.get(e.playerName) ?? []), minuto]);
+  }
+  return [...porJugador.entries()].map(([jugador, minutos]) => ({ jugador, minutos }));
+}
+
+function ListaGoles({ goles, alinear }: { goles: Gol[]; alinear: "left" | "right" }) {
+  return (
+    <ul className={`flex flex-col gap-1 ${alinear === "right" ? "text-right" : "text-left"}`}>
+      {goles.map((g) => (
+        <li key={g.jugador}>
+          <span className="font-medium">⚽ {g.jugador}</span> <span className="text-mut">{g.minutos.join(", ")}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -11,7 +11,7 @@ import {
   unwrapList,
 } from "@/lib/api/map";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matchDetails, matchEvents, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchDetails, matchEvents, matches, matchLineups, standings, syncRuns, teams } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
 
 const PAGINAS_MAX = 3;
@@ -460,6 +460,133 @@ export async function syncHistorico(
   return { completo: false, faltan, dias };
 }
 
+/** Eventos crudos de la API → filas de match_events, con el tipo normalizado. */
+function eventosDe(crudos: unknown[] | undefined, matchId: number, ahora: Date) {
+  return (crudos ?? [])
+    .map((e) => mapEvent(e, matchId, ahora))
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .map((e) => ({ ...e, kind: normalizarTipo(e.kind) }));
+}
+
+/**
+ * Reemplaza los eventos de un partido por los nuevos. Se borran los
+ * anteriores porque, durante el partido, un gol puede anularse (VAR) y no
+ * debe quedar el viejo.
+ */
+async function guardarEventos(matchId: number, filas: ReturnType<typeof eventosDe>) {
+  if (filas.length === 0) return;
+  await db.transaction(async (tx) => {
+    await tx.delete(matchEvents).where(eq(matchEvents.matchId, matchId));
+    await tx
+      .insert(matchEvents)
+      .values(filas)
+      .onDuplicateKeyUpdate({
+        set: { detail: sql`VALUES(detail)`, assistName: sql`VALUES(assist_name)`, fetchedAt: sql`VALUES(fetched_at)` },
+      });
+  });
+}
+
+/** Guarda la formación de los dos equipos de un partido, tal como vino. */
+async function guardarFormaciones(
+  matchId: number,
+  ids: { home: number; away: number },
+  payload: { homeTeam?: LadoFormacion & { formation?: unknown }; awayTeam?: LadoFormacion & { formation?: unknown } },
+) {
+  const ahora = new Date();
+  const limpiar = (j: JugadorFormacion) => ({
+    id: Number(j?.id) || null,
+    nombre: typeof j?.name === "string" ? j.name.trim().slice(0, 120) : "",
+    numero: Number.isFinite(Number(j?.number)) ? Number(j.number) : null,
+    puesto: typeof j?.position === "string" ? j.position.slice(0, 40) : null,
+  });
+  let guardadas = 0;
+  for (const [lado, teamId] of [
+    [payload?.homeTeam, ids.home],
+    [payload?.awayTeam, ids.away],
+  ] as const) {
+    if (!lado) continue;
+    const lineas = (lado.initialLineup ?? []).map((l) => (l ?? []).map(limpiar).filter((j) => j.nombre));
+    if (lineas.flat().length === 0) continue;
+    const suplentes = (lado.substitutes ?? []).map(limpiar).filter((j) => j.nombre);
+    const formation = typeof lado.formation === "string" ? lado.formation.slice(0, 20) : null;
+    await db
+      .insert(matchLineups)
+      .values({ matchId, teamId, formation, titulares: JSON.stringify(lineas), suplentes: JSON.stringify(suplentes), fetchedAt: ahora })
+      .onDuplicateKeyUpdate({
+        set: {
+          formation: sql`VALUES(formation)`,
+          titulares: sql`VALUES(titulares)`,
+          suplentes: sql`VALUES(suplentes)`,
+          fetchedAt: sql`VALUES(fetched_at)`,
+        },
+      });
+    guardadas++;
+  }
+  return guardadas;
+}
+
+/**
+ * Formaciones y goles de los partidos que se están jugando o están por
+ * empezar (la API publica las formaciones alrededor de una hora antes), y
+ * formaciones de los terminados en la última semana que todavía no las
+ * tengan. Los eventos de un partido en juego se refrescan cada 3 minutos.
+ */
+export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) {
+  const ahora = Date.now();
+  const desde = new Date(ahora - 150 * 60 * 1000);
+  const hasta = new Date(ahora + 70 * 60 * 1000);
+  const semana = new Date(ahora - 7 * 24 * 60 * 60 * 1000);
+  const hace10 = new Date(ahora - 10 * 60 * 1000);
+  const hace3 = new Date(ahora - 3 * 60 * 1000);
+
+  // Formaciones: en juego o por empezar sin formación (o con una de hace más
+  // de 10 minutos, por si cambió), y terminados de la semana sin formación.
+  const sinFormacion = await db.execute(sql`
+    SELECT m.id, m.home_team_id AS home, m.away_team_id AS away
+    FROM matches m
+      JOIN competitions c ON c.id = m.competition_id
+      LEFT JOIN match_lineups l ON l.match_id = m.id AND l.team_id = m.home_team_id
+    WHERE (
+        (m.kickoff_at BETWEEN ${desde} AND ${hasta} AND m.status IN ('scheduled', 'live', 'unknown')
+          AND (l.match_id IS NULL OR (l.fetched_at < ${hace10} AND m.status <> 'live')))
+        OR (m.status = 'finished' AND m.kickoff_at >= ${semana} AND l.match_id IS NULL)
+      )
+    ORDER BY (m.status = 'live') DESC, m.kickoff_at DESC
+    LIMIT ${porCorrida}`);
+  const filasF = (sinFormacion as unknown as Array<Array<{ id: number; home: number; away: number }>>)[0] ?? [];
+
+  let formaciones = 0;
+  for (const f of filasF) {
+    if ((await remaining()) <= 3) break;
+    const payload = (await apiGet(`lineups/${f.id}`, {}, counter)) as Parameters<typeof guardarFormaciones>[2];
+    formaciones += (await guardarFormaciones(f.id, { home: f.home, away: f.away }, payload)) ?? 0;
+  }
+
+  // Goles en vivo: partidos en juego con eventos de hace más de 3 minutos.
+  const enJuego = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
+    .where(and(eq(matches.status, "live"), or(isNull(matchDetails.eventsSyncedAt), lte(matchDetails.eventsSyncedAt, hace3))))
+    .limit(porCorrida);
+
+  let eventos = 0;
+  for (const { id } of enJuego) {
+    if ((await remaining()) <= 3) break;
+    const payload = await apiGet(`matches/${id}`, {}, counter);
+    const detalle = (Array.isArray(payload) ? payload[0] : payload) as { events?: unknown[] } | undefined;
+    const filas = eventosDe(detalle?.events, id, new Date());
+    await guardarEventos(id, filas);
+    await db
+      .insert(matchDetails)
+      .values({ matchId: id, eventsSyncedAt: new Date(), eventsCount: filas.length })
+      .onDuplicateKeyUpdate({ set: { eventsSyncedAt: sql`VALUES(events_synced_at)`, eventsCount: sql`VALUES(events_count)` } });
+    eventos += filas.length;
+  }
+
+  return { formaciones, partidosEnVivo: enJuego.length, eventos };
+}
+
 /**
  * Goles, tarjetas y cambios de los partidos ya terminados, y de paso el
  * estadio del local. Se pide el detalle del partido (matches/{id}), que trae
@@ -474,7 +601,17 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
     .from(matches)
     .innerJoin(competitions, eq(competitions.id, matches.competitionId))
     .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
-    .where(and(eq(matches.status, "finished"), or(isNull(matchDetails.matchId), isNull(matchDetails.eventsSyncedAt))))
+    .where(
+      and(
+        eq(matches.status, "finished"),
+        or(
+          isNull(matchDetails.matchId),
+          isNull(matchDetails.eventsSyncedAt),
+          // Se trajeron mientras se jugaba: falta la versión final.
+          sql`${matchDetails.eventsSyncedAt} < ${matches.kickoffAt} + INTERVAL 150 MINUTE`,
+        ),
+      ),
+    )
     .orderBy(asc(competitions.priority), desc(matches.kickoffAt))
     .limit(porCorrida);
 
@@ -492,19 +629,9 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
       | { events?: unknown[]; venue?: { name?: unknown; city?: unknown; country?: unknown; capacity?: unknown } | null }
       | undefined;
 
-    const filas = (detalle?.events ?? [])
-      .map((e) => mapEvent(e, id, ahora))
-      .filter((x): x is NonNullable<typeof x> => x !== null)
-      .map((e) => ({ ...e, kind: normalizarTipo(e.kind) }));
+    const filas = eventosDe(detalle?.events, id, ahora);
 
-    if (filas.length > 0) {
-      await db
-        .insert(matchEvents)
-        .values(filas)
-        .onDuplicateKeyUpdate({
-          set: { detail: sql`VALUES(detail)`, assistName: sql`VALUES(assist_name)`, fetchedAt: sql`VALUES(fetched_at)` },
-        });
-    }
+    await guardarEventos(id, filas);
 
     const v = detalle?.venue;
     if (v && typeof v.name === "string" && v.name.trim()) {
@@ -570,6 +697,7 @@ export async function syncPlanteles(counter: RequestCounter, porCorrida = 10) {
   for (const p of pendientes) {
     if ((await remaining()) <= 3) break;
     const payload = (await apiGet(`lineups/${p.id}`, {}, counter)) as { homeTeam?: LadoFormacion; awayTeam?: LadoFormacion };
+    await guardarFormaciones(p.id, { home: p.home, away: p.away }, payload);
 
     for (const [lado, teamId] of [
       [payload?.homeTeam, p.home],

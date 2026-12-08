@@ -151,6 +151,24 @@ export const matchDetails = mysqlTable("match_details", {
 });
 
 /**
+ * Formación de cada equipo en un partido, tal como la manda la API:
+ * `titulares` es una lista de líneas (arquero, defensores, mediocampistas,
+ * delanteros) y `suplentes` una lista simple. Ambas en JSON.
+ */
+export const matchLineups = mysqlTable(
+  "match_lineups",
+  {
+    matchId: int("match_id").notNull(),
+    teamId: int("team_id").notNull(),
+    formation: varchar("formation", { length: 20 }),
+    titulares: text("titulares").notNull(),
+    suplentes: text("suplentes").notNull(),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.teamId] })],
+);
+
+/**
  * Estadio de cada club: el del último partido que jugó de local, como lo
  * informa la API en el detalle del partido (nombre, ciudad, país, capacidad).
  */

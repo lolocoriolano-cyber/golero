@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, matchLineups, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
 const awayTeams = alias(teams, "away_t");
@@ -693,5 +693,26 @@ export function teamWiki(teamId: number) {
   return safe("wikidata", undefined, async () => {
     const filas = await db.select().from(teamWikidata).where(eq(teamWikidata.teamId, teamId)).limit(1);
     return filas[0]?.qid ? filas[0] : undefined;
+  });
+}
+
+export type JugadorFormacion = { id: number | null; nombre: string; numero: number | null; puesto: string | null };
+export type FormacionEquipo = {
+  teamId: number;
+  formation: string | null;
+  titulares: JugadorFormacion[][];
+  suplentes: JugadorFormacion[];
+};
+
+/** Formaciones de un partido (una por equipo), si la API ya las publicó. */
+export function lineupsOfMatch(matchId: number) {
+  return safe("formaciones", [] as FormacionEquipo[], async () => {
+    const filas = await db.select().from(matchLineups).where(eq(matchLineups.matchId, matchId));
+    return filas.map((f) => ({
+      teamId: f.teamId,
+      formation: f.formation,
+      titulares: JSON.parse(f.titulares) as JugadorFormacion[][],
+      suplentes: JSON.parse(f.suplentes) as JugadorFormacion[],
+    }));
   });
 }

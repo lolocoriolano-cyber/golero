@@ -14,6 +14,7 @@ import {
   syncEventos,
   syncTemporada,
   syncPlanteles,
+  syncFormaciones,
   syncHistorico,
   syncMatchesForDate,
   syncStandings,
@@ -31,6 +32,8 @@ async function correr(tarea: Tarea) {
       return runTask("live", (c) => syncLive(c));
     case "historico":
       return runTask("historico", (c) => syncHistorico(c));
+    case "formaciones":
+      return runTask("formaciones", (c) => syncFormaciones(c));
     case "planteles":
       return runTask("planteles", (c) => syncPlanteles(c));
     case "temporada":

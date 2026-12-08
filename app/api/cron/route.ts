@@ -17,6 +17,7 @@ import {
   syncStandings,
   syncTemporada,
   syncPlanteles,
+  syncFormaciones,
 } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,8 @@ async function correr(tarea: Tarea, grande: boolean) {
       );
     case "eventos":
       return runTask("eventos", (c) => syncEventos(c, grande ? 15 : 4));
+    case "formaciones":
+      return runTask("formaciones", (c) => syncFormaciones(c));
     case "planteles":
       return runTask("planteles", (c) => syncPlanteles(c));
     case "temporada":
