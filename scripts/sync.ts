@@ -11,6 +11,7 @@ import {
   discoverCompetitions,
   runTask,
   syncLive,
+  syncHistorico,
   syncMatchesForDate,
   syncStandings,
 } from "@/lib/sync";
@@ -25,6 +26,8 @@ async function correr(tarea: Tarea) {
       return runTask("matches", (c) => syncMatchesForDate(hoy, c));
     case "live":
       return runTask("live", (c) => syncLive(c));
+    case "historico":
+      return runTask("historico", (c) => syncHistorico(c));
     case "standings": {
       const comp = await competicionMasVieja();
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };

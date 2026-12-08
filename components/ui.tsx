@@ -21,6 +21,34 @@ const fechaHoraFmt = new Intl.DateTimeFormat("es-AR", {
   timeZone: TZ,
 });
 
+/**
+ * Escudo del equipo. Las imágenes vienen de la API y las carga el navegador
+ * del visitante; si falta o falla, queda el círculo de relleno.
+ */
+export function Escudo({ src, alt, size = 18 }: { src: string | null; alt: string; size?: number }) {
+  if (!src) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-block shrink-0 rounded-full border border-dashed border-mut"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+      className="shrink-0 rounded-full object-contain"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 export function PageTitle({ children }: { children: React.ReactNode }) {
   return <h1 className="font-display text-2xl font-bold md:text-[28px]">{children}</h1>;
 }
@@ -88,13 +116,23 @@ export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: 
         <Estado m={m} />
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="truncate">{m.homeName}</span>
-        <span className="truncate">{m.awayName}</span>
+        <Link href={`/equipos/${m.homeTeamId}`} className="flex min-w-0 items-center gap-2 hover:text-acc">
+          <Escudo src={m.homeLogo} alt={m.homeName} />
+          <span className="truncate">{m.homeName}</span>
+        </Link>
+        <Link href={`/equipos/${m.awayTeamId}`} className="flex min-w-0 items-center gap-2 hover:text-acc">
+          <Escudo src={m.awayLogo} alt={m.awayName} />
+          <span className="truncate">{m.awayName}</span>
+        </Link>
       </div>
-      <div className="flex flex-col gap-1.5 text-right font-semibold">
+      <Link
+        href={`/partidos/${m.id}`}
+        aria-label={`Detalle de ${m.homeName} contra ${m.awayName}`}
+        className="flex flex-col gap-1.5 text-right font-semibold hover:text-acc"
+      >
         <Marcador v={m.homeGoals} />
         <Marcador v={m.awayGoals} />
-      </div>
+      </Link>
     </div>
   );
 }
@@ -158,7 +196,12 @@ export function StandingsTable({ rows, compacta = false }: { rows: StandingView[
               {filas.map((r) => (
                 <tr key={r.teamId} className="border-t border-line">
                   <td className="py-2 text-mut tabular-nums">{r.position}</td>
-                  <td className="truncate py-2 pr-2">{r.teamName}</td>
+                  <td className="py-2 pr-2">
+                    <Link href={`/equipos/${r.teamId}`} className="flex min-w-0 items-center gap-2 hover:text-acc">
+                      <Escudo src={r.teamLogo} alt={r.teamName} size={16} />
+                      <span className="truncate">{r.teamName}</span>
+                    </Link>
+                  </td>
                   <td className="py-2 text-right tabular-nums">{r.played}</td>
                   {!compacta && (
                     <>

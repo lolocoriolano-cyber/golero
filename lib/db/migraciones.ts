@@ -22,4 +22,14 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `teams_name_idx` ON `teams` (`name`);",
     ],
   },
+  {
+    nombre: "0001_quiet_centennial.sql",
+    sentencias: [
+      "CREATE TABLE `date_syncs` (\n\t`day` varchar(10) NOT NULL,\n\t`synced_at` datetime NOT NULL,\n\t`saved` int NOT NULL DEFAULT 0,\n\t`seen` int NOT NULL DEFAULT 0,\n\tCONSTRAINT `date_syncs_day` PRIMARY KEY(`day`)\n);",
+      "CREATE TABLE `match_details` (\n\t`match_id` int NOT NULL,\n\t`events_synced_at` datetime,\n\t`events_count` int NOT NULL DEFAULT 0,\n\tCONSTRAINT `match_details_match_id` PRIMARY KEY(`match_id`)\n);",
+      "CREATE TABLE `match_events` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`match_id` int NOT NULL,\n\t`team_id` int,\n\t`minute` int,\n\t`kind` varchar(40) NOT NULL,\n\t`detail` varchar(80),\n\t`player_name` varchar(120),\n\t`assist_name` varchar(120),\n\t`fetched_at` datetime NOT NULL,\n\tCONSTRAINT `match_events_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `match_events_unico_idx` UNIQUE(`match_id`,`minute`,`kind`,`player_name`)\n);",
+      "CREATE INDEX `match_events_match_idx` ON `match_events` (`match_id`);",
+      "CREATE INDEX `match_events_jugador_idx` ON `match_events` (`kind`,`player_name`);",
+    ],
+  },
 ];

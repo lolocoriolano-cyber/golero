@@ -94,7 +94,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const [comps, totales, ultimas] = await Promise.all([
+    const [comps, totales, ultimas, recientes] = await Promise.all([
       db
         .select({ id: competitions.id, slug: competitions.slug, name: competitions.name, season: competitions.season })
         .from(competitions)
@@ -111,6 +111,11 @@ export async function GET(req: Request) {
         .from(syncRuns)
         .orderBy(desc(syncRuns.id))
         .limit(8),
+      db
+        .select({ id: matches.id, status: matches.status, kickoffAt: matches.kickoffAt })
+        .from(matches)
+        .orderBy(desc(matches.kickoffAt))
+        .limit(6),
     ]);
 
     return NextResponse.json({
@@ -118,6 +123,7 @@ export async function GET(req: Request) {
       totales: totales[0],
       quedanHoy: await remaining(),
       ultimasCorridas: ultimas.map((u) => ({ ...u, message: u.message?.slice(0, 300) })),
+      partidosRecientes: recientes,
     });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

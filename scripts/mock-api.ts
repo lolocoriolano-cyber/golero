@@ -10,8 +10,10 @@ import { competitions as semilla } from "../lib/site";
 
 const puerto = Number(process.argv[2] ?? 4010);
 
+// Usa los ids reales de la semilla para que el filtro de competiciones
+// seguidas funcione igual que en producción.
 const ligas = semilla.map((c, i) => ({
-  id: 9000 + i,
+  id: c.apiId ?? 9000 + i,
   name: c.apiQuery ?? c.name,
   logo: `https://ejemplo.invalid/liga-${i}.png`,
   season: 2026,

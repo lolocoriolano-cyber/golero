@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
-import { competitions, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teams } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
 const awayTeams = alias(teams, "away_t");
@@ -33,6 +33,11 @@ export type MatchRow = {
   competitionSlug: string;
   homeName: string;
   awayName: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  homeTeamId: number;
+  awayTeamId: number;
+  round: string | null;
   fetchedAt: Date;
 };
 
@@ -53,6 +58,11 @@ function selectMatches() {
       competitionSlug: competitions.slug,
       homeName: homeTeams.name,
       awayName: awayTeams.name,
+      homeLogo: homeTeams.logoUrl,
+      awayLogo: awayTeams.logoUrl,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+      round: matches.round,
       fetchedAt: matches.fetchedAt,
     })
     .from(matches)
@@ -130,6 +140,7 @@ export type StandingView = {
   goalsAgainst: number;
   teamName: string;
   teamId: number;
+  teamLogo: string | null;
   fetchedAt: Date;
 };
 
@@ -152,6 +163,7 @@ export function standingsOf(competitionId: number, season?: number | null): Prom
         goalsAgainst: standings.goalsAgainst,
         teamName: teams.name,
         teamId: teams.id,
+        teamLogo: teams.logoUrl,
         fetchedAt: standings.fetchedAt,
       })
       .from(standings)
@@ -214,4 +226,198 @@ export function lastSync() {
       .limit(1);
     return filas[0] ?? null;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Equipos
+// ---------------------------------------------------------------------------
+
+export function teamById(id: number) {
+  return safe("equipo", undefined, async () => {
+    const filas = await db.select().from(teams).where(eq(teams.id, id)).limit(1);
+    return filas[0];
+  });
+}
+
+/** Equipos que ya tienen algún partido o fila de tabla cargada. */
+export function listTeams(limit = 300) {
+  return safe("lista-de-equipos", [] as Array<{ id: number; name: string; logoUrl: string | null; partidos: number }>, () =>
+    db
+      .select({
+        id: teams.id,
+        name: teams.name,
+        logoUrl: teams.logoUrl,
+        partidos: sql<number>`(
+          SELECT COUNT(*) FROM matches m
+          WHERE m.home_team_id = ${teams.id} OR m.away_team_id = ${teams.id}
+        )`,
+      })
+      .from(teams)
+      .orderBy(desc(sql`partidos`), asc(teams.name))
+      .limit(limit),
+  );
+}
+
+export function teamMatches(id: number, limit = 30): Promise<MatchRow[]> {
+  return safe("partidos-de-equipo", [], () =>
+    selectMatches()
+      .where(or(eq(matches.homeTeamId, id), eq(matches.awayTeamId, id)))
+      .orderBy(desc(matches.kickoffAt))
+      .limit(limit),
+  );
+}
+
+/** En qué tablas aparece el equipo y en qué puesto. */
+export function teamStandings(id: number) {
+  return safe("posiciones-de-equipo", [] as Array<{
+    competitionName: string;
+    competitionSlug: string;
+    groupName: string;
+    position: number;
+    points: number;
+    played: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goalsFor: number;
+    goalsAgainst: number;
+  }>, () =>
+    db
+      .select({
+        competitionName: competitions.name,
+        competitionSlug: competitions.slug,
+        groupName: standings.groupName,
+        position: standings.position,
+        points: standings.points,
+        played: standings.played,
+        wins: standings.wins,
+        draws: standings.draws,
+        losses: standings.losses,
+        goalsFor: standings.goalsFor,
+        goalsAgainst: standings.goalsAgainst,
+      })
+      .from(standings)
+      .innerJoin(competitions, eq(competitions.id, standings.competitionId))
+      .where(eq(standings.teamId, id))
+      .orderBy(asc(competitions.priority)),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Estadísticas
+// ---------------------------------------------------------------------------
+
+/**
+ * Goleadores. La API no tiene un endpoint de goleadores, así que se arman
+ * sumando los goles de los eventos de cada partido ya sincronizado.
+ */
+export function topScorers(limit = 20) {
+  return safe("goleadores", [] as Array<{ playerName: string; goles: number; equipos: string | null }>, () =>
+    db
+      .select({
+        playerName: sql<string>`player_name`,
+        goles: sql<number>`COUNT(*)`,
+        equipos: sql<string | null>`GROUP_CONCAT(DISTINCT (SELECT name FROM teams WHERE teams.id = match_events.team_id))`,
+      })
+      .from(matchEvents)
+      .where(and(eq(matchEvents.kind, "goal"), isNotNull(matchEvents.playerName)))
+      .groupBy(sql`player_name`)
+      .orderBy(desc(sql`COUNT(*)`))
+      .limit(limit),
+  );
+}
+
+export function topAssists(limit = 20) {
+  return safe("asistentes", [] as Array<{ playerName: string; asistencias: number }>, () =>
+    db
+      .select({
+        playerName: sql<string>`assist_name`,
+        asistencias: sql<number>`COUNT(*)`,
+      })
+      .from(matchEvents)
+      .where(and(eq(matchEvents.kind, "goal"), isNotNull(matchEvents.assistName)))
+      .groupBy(sql`assist_name`)
+      .orderBy(desc(sql`COUNT(*)`))
+      .limit(limit),
+  );
+}
+
+/** Mejores ataques y defensas, calculados de las tablas ya cargadas. */
+export function teamRankings(limit = 10) {
+  return safe("ranking-de-equipos", { ataque: [], defensa: [] } as {
+    ataque: Array<{ teamName: string; teamLogo: string | null; competitionName: string; goalsFor: number; played: number }>;
+    defensa: Array<{ teamName: string; teamLogo: string | null; competitionName: string; goalsAgainst: number; played: number }>;
+  }, async () => {
+    const base = () =>
+      db
+        .select({
+          teamName: teams.name,
+          teamLogo: teams.logoUrl,
+          competitionName: competitions.name,
+          goalsFor: standings.goalsFor,
+          goalsAgainst: standings.goalsAgainst,
+          played: standings.played,
+        })
+        .from(standings)
+        .innerJoin(teams, eq(teams.id, standings.teamId))
+        .innerJoin(competitions, eq(competitions.id, standings.competitionId))
+        .where(gte(standings.played, 1));
+
+    const [ataque, defensa] = await Promise.all([
+      base().orderBy(desc(standings.goalsFor)).limit(limit),
+      base().orderBy(asc(standings.goalsAgainst)).limit(limit),
+    ]);
+    return { ataque, defensa };
+  });
+}
+
+/** Cuántos días de calendario ya se trajeron, para informarlo en la página. */
+export function coberturaFechas() {
+  return safe("cobertura", null as { dias: number; desde: string; hasta: string } | null, async () => {
+    const filas = await db
+      .select({
+        dias: sql<number>`COUNT(*)`,
+        desde: sql<string>`MIN(day)`,
+        hasta: sql<string>`MAX(day)`,
+      })
+      .from(dateSyncs);
+    const f = filas[0];
+    if (!f || Number(f.dias) === 0) return null;
+    return { dias: Number(f.dias), desde: f.desde, hasta: f.hasta };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Detalle de partido
+// ---------------------------------------------------------------------------
+
+export function matchById(id: number): Promise<MatchRow | undefined> {
+  return safe("partido", undefined, async () => {
+    const filas = await selectMatches().where(eq(matches.id, id)).limit(1);
+    return filas[0];
+  });
+}
+
+export function eventsOfMatch(id: number) {
+  return safe("eventos", [] as Array<{
+    minute: number | null;
+    kind: string;
+    detail: string | null;
+    playerName: string | null;
+    assistName: string | null;
+    teamId: number | null;
+  }>, () =>
+    db
+      .select({
+        minute: matchEvents.minute,
+        kind: matchEvents.kind,
+        detail: matchEvents.detail,
+        playerName: matchEvents.playerName,
+        assistName: matchEvents.assistName,
+        teamId: matchEvents.teamId,
+      })
+      .from(matchEvents)
+      .where(eq(matchEvents.matchId, id))
+      .orderBy(asc(matchEvents.minute)),
+  );
 }

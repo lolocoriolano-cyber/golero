@@ -110,6 +110,42 @@ export const syncRuns = mysqlTable(
   (t) => [index("sync_runs_task_idx").on(t.task, t.startedAt)],
 );
 
+/** Qué días ya se trajeron de la API, para ir completando el histórico de a poco. */
+export const dateSyncs = mysqlTable("date_syncs", {
+  day: varchar("day", { length: 10 }).primaryKey(),
+  syncedAt: datetime("synced_at", { mode: "date" }).notNull(),
+  saved: int("saved").notNull().default(0),
+  seen: int("seen").notNull().default(0),
+});
+
+/** Goles, tarjetas y cambios de un partido. */
+export const matchEvents = mysqlTable(
+  "match_events",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    matchId: int("match_id").notNull(),
+    teamId: int("team_id"),
+    minute: int("minute"),
+    kind: varchar("kind", { length: 40 }).notNull(),
+    detail: varchar("detail", { length: 80 }),
+    playerName: varchar("player_name", { length: 120 }),
+    assistName: varchar("assist_name", { length: 120 }),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("match_events_unico_idx").on(t.matchId, t.minute, t.kind, t.playerName),
+    index("match_events_match_idx").on(t.matchId),
+    index("match_events_jugador_idx").on(t.kind, t.playerName),
+  ],
+);
+
+/** Qué partidos ya tienen sus eventos traídos. */
+export const matchDetails = mysqlTable("match_details", {
+  matchId: int("match_id").primaryKey(),
+  eventsSyncedAt: datetime("events_synced_at", { mode: "date" }),
+  eventsCount: int("events_count").notNull().default(0),
+});
+
 export type Competition = typeof competitions.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Match = typeof matches.$inferSelect;

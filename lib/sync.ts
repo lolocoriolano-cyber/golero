@@ -9,7 +9,7 @@ import {
   unwrapList,
 } from "@/lib/api/map";
 import { db } from "@/lib/db";
-import { competitions, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, matches, standings, syncRuns, teams } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
 
 const PAGINAS_MAX = 3;
@@ -298,6 +298,53 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
   }
 
   return { encontradas, sinResultado, corregidas, yaEstaban: yaEstan.size };
+}
+
+/**
+ * Completa el histórico y el calendario de a poco, un día por corrida.
+ * Con 100 consultas diarias no se puede traer una temporada entera de golpe,
+ * así que cada corrida toma el día que falta más cercano a hoy y lo guarda.
+ * Los días pasados se traen una sola vez: sus resultados ya no cambian.
+ */
+export async function syncHistorico(
+  counter: RequestCounter,
+  { atras = 90, adelante = 30, porCorrida = 3 } = {},
+) {
+  const hechas = new Set((await db.select({ day: dateSyncs.day }).from(dateSyncs)).map((f) => f.day));
+  const hoy = new Date();
+  const dia = (desplazamiento: number) => {
+    const d = new Date(hoy);
+    d.setUTCDate(d.getUTCDate() + desplazamiento);
+    return d.toISOString().slice(0, 10);
+  };
+
+  // Orden: lo más cercano a hoy primero; en empate, el pasado antes que el futuro.
+  const candidatos: number[] = [];
+  for (let i = 1; i <= Math.max(atras, adelante); i++) {
+    if (i <= atras) candidatos.push(-i);
+    if (i <= adelante) candidatos.push(i);
+  }
+
+  const pendientes = candidatos.map(dia).filter((d) => !hechas.has(d)).slice(0, porCorrida);
+  if (pendientes.length === 0) {
+    return { completo: true, faltan: 0, dias: [] as string[] };
+  }
+
+  const dias: Array<{ dia: string; guardados: number; vistos: number }> = [];
+  for (const d of pendientes) {
+    if ((await remaining()) <= 3) break;
+    const r = await syncMatchesForDate(d, counter, 2);
+    await db
+      .insert(dateSyncs)
+      .values({ day: d, syncedAt: new Date(), saved: r.guardados, seen: r.vistos })
+      .onDuplicateKeyUpdate({
+        set: { syncedAt: sql`VALUES(synced_at)`, saved: sql`VALUES(saved)`, seen: sql`VALUES(seen)` },
+      });
+    dias.push({ dia: d, guardados: r.guardados, vistos: r.vistos });
+  }
+
+  const faltan = candidatos.map(dia).filter((d) => !hechas.has(d)).length - dias.length;
+  return { completo: false, faltan, dias };
 }
 
 /** Envuelve una tarea y deja constancia en sync_runs, también si falla. */
