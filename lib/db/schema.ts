@@ -301,6 +301,39 @@ export const gamePeriodScores = mysqlTable(
   ],
 );
 
+/**
+ * Jugadas de los minijuegos de opciones («¿Quién ganó?», «¿Quién tiene más
+ * puntos?», «¿De quién es esta campaña?»). Un solo formato para todos: la
+ * pregunta que ve el navegador va en `pregunta`, la respuesta correcta en
+ * `correcta` y lo que se muestra después de contestar en `revelado`.
+ * `correcta` y `revelado` nunca salen del servidor antes de responder.
+ * `ref` identifica de dónde salió la pregunta, para no repetirla.
+ */
+export const quizRounds = mysqlTable(
+  "quiz_rounds",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    juego: varchar("juego", { length: 40 }).notNull(),
+    ref: varchar("ref", { length: 120 }).notNull(),
+    pregunta: text("pregunta").notNull(),
+    correcta: varchar("correcta", { length: 40 }).notNull(),
+    revelado: text("revelado").notNull(),
+    servidaEl: datetime("servida_el", { mode: "date" }).notNull(),
+    venceEl: datetime("vence_el", { mode: "date" }).notNull(),
+    respondidaEl: datetime("respondida_el", { mode: "date" }),
+    respuesta: varchar("respuesta", { length: 40 }),
+    acerto: boolean("acerto"),
+    eloDelta: int("elo_delta"),
+    /** abierta | respondida | vencida */
+    estado: varchar("estado", { length: 20 }).notNull().default("abierta"),
+  },
+  (t) => [
+    index("quiz_usuario_idx").on(t.userId, t.juego, t.estado),
+    index("quiz_vistas_idx").on(t.userId, t.juego, t.ref),
+  ],
+);
+
 export type Competition = typeof competitions.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Match = typeof matches.$inferSelect;

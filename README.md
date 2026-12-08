@@ -101,6 +101,36 @@ evento (`golero:fichas`) cuando gasta una, para que el número baje sin recargar
 Lo que falta: más partidos históricos, y ajustar los premios cuando haya jugadas
 reales para medir los porcentajes de acierto.
 
+### Juegos de opciones
+
+Tres juegos más, todos con el mismo motor (`lib/juegos/opciones.ts`) y una sola
+tabla (`quiz_rounds`):
+
+| Juego | Ruta | De dónde salen las preguntas |
+| --- | --- | --- |
+| ¿Quién ganó? | `/minijuegos/ganador` | `trivia_matches` (históricos + partidos de la API) |
+| ¿Quién tiene más puntos? | `/minijuegos/tabla` | `standings`, temporada más nueva de cada competición |
+| ¿De quién es esta campaña? | `/minijuegos/campana` | `standings`, equipos con 3 o más partidos |
+
+Usan las mismas fichas y las mismas reglas de fondo que «Adiviná el resultado»
+(la ficha se cobra al servir, el tiempo vencido es error, la respuesta correcta
+no sale del servidor). Cada juego tiene su ELO y su ranking, separados por la
+columna `juego`. Las piezas comunes (cobrar la ficha y anotar el ELO) están en
+`lib/juegos/puntaje.ts`.
+
+Decisiones que conviene recordar:
+
+- **En «¿Quién ganó?» los equipos van en orden al azar.** En los históricos el
+  ganador suele estar cargado primero (en las finales, casi siempre), y mostrarlo
+  así regalaría la respuesta. Si se definió por penales, la respuesta es «Empate».
+- **En los juegos de tablas nunca hay dos respuestas correctas.** No se eligen
+  parejas empatadas en puntos, ni opciones con la misma campaña exacta.
+- **Para agregar un juego**: sumarlo a `JUEGOS_OPCIONES` en
+  `lib/juegos/opciones-reglas.ts` y escribir su generador en `GENERADORES`. La
+  página, el ranking y el listado de `/minijuegos` salen solos.
+- Premios y castigos están calculados para que contestar al azar dé ELO negativo;
+  la cuenta está al principio de `opciones-reglas.ts`.
+
 ## Desarrollo
 
 ```bash

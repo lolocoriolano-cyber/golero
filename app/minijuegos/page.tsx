@@ -2,6 +2,7 @@ import Link from "next/link";
 import { RankingLateral } from "@/components/juegos/RankingLateral";
 import { Card, PageTitle } from "@/components/ui";
 import { usuarioActual } from "@/lib/cuentas/sesion";
+import { JUEGOS_OPCIONES } from "@/lib/juegos/opciones-reglas";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
 
 export const metadata = { title: "Minijuegos" };
@@ -30,12 +31,25 @@ export default async function Page() {
           </Link>
         </Card>
 
-        <Card title="Más juegos">
-          <p className="text-sm text-mut">
-            Por ahora hay uno solo. Los que vengan van a usar las mismas fichas y tener su propio
-            ranking.
-          </p>
-        </Card>
+        {JUEGOS_OPCIONES.map((j) => (
+          <Card key={j.id} title={j.nombre} href={`/minijuegos/${j.id}`}>
+            <p className="text-sm text-mut">{j.resumen}</p>
+            <p className="mt-3 text-sm text-mut">
+              {j.segundos} segundos por pregunta · +{j.premio} / −{j.castigo} ELO · 1 ficha
+            </p>
+            <Link
+              href={`/minijuegos/${j.id}`}
+              className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg"
+            >
+              Jugar
+            </Link>
+          </Card>
+        ))}
+
+        <p className="text-sm text-mut">
+          Las fichas son las mismas para todos los juegos. Cada juego tiene su propio ELO y su propio
+          ranking; el de la derecha es el de «Adiviná el resultado».
+        </p>
       </div>
 
       <div className="lg:sticky lg:top-4">

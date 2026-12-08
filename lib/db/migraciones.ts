@@ -59,4 +59,12 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `trivia_equipo_b_idx` ON `trivia_matches` (`equipo_b`);",
     ],
   },
+  {
+    nombre: "0004_quiz_rounds.sql",
+    sentencias: [
+      "CREATE TABLE `quiz_rounds` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`user_id` int NOT NULL,\n\t`juego` varchar(40) NOT NULL,\n\t`ref` varchar(120) NOT NULL,\n\t`pregunta` text NOT NULL,\n\t`correcta` varchar(40) NOT NULL,\n\t`revelado` text NOT NULL,\n\t`servida_el` datetime NOT NULL,\n\t`vence_el` datetime NOT NULL,\n\t`respondida_el` datetime,\n\t`respuesta` varchar(40),\n\t`acerto` boolean,\n\t`elo_delta` int,\n\t`estado` varchar(20) NOT NULL DEFAULT 'abierta',\n\tCONSTRAINT `quiz_rounds_id` PRIMARY KEY(`id`)\n);",
+      "CREATE INDEX `quiz_usuario_idx` ON `quiz_rounds` (`user_id`,`juego`,`estado`);",
+      "CREATE INDEX `quiz_vistas_idx` ON `quiz_rounds` (`user_id`,`juego`,`ref`);",
+    ],
+  },
 ];

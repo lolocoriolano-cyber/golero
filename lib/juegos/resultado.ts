@@ -21,16 +21,14 @@
  * la dificultad) dé ELO negativo. Ver scripts/revisar-historicos.ts.
  */
 import { and, desc, eq, lt, sql } from "drizzle-orm";
-import { calcularFichas } from "@/lib/cuentas/fichas";
 import { db } from "@/lib/db";
-import { gamePeriodScores, gameRounds, gameScores, triviaMatches, users } from "@/lib/db/schema";
-import { periodosDe } from "./periodos";
+import { gameRounds, triviaMatches } from "@/lib/db/schema";
+import { anotar as anotarComun, cobrarFicha, puntajeDe as puntajeComun, type Puntaje } from "./puntaje";
 
 /** Margen para que no pierda quien tiene internet lenta. */
 const MARGEN_MS = 3000;
 import {
   castigoDe,
-  ELO_INICIAL,
   JUEGO,
   type PreguntaVisible,
   premioDe,
@@ -42,55 +40,9 @@ export * from "./reglas";
 
 // ---------------------------------------------------------------------------
 
-/** Suma el resultado de una jugada al total y a los rankings del período. */
-async function anotar(
-  tx: typeof db,
-  userId: number,
-  delta: number,
-  acerto: boolean,
-  ahora: Date,
-): Promise<number> {
-  const acierto = acerto ? 1 : 0;
-
-  await tx
-    .insert(gameScores)
-    .values({
-      userId,
-      juego: JUEGO,
-      elo: Math.max(0, ELO_INICIAL + delta),
-      jugadas: 1,
-      aciertos: acierto,
-      actualizadoEl: ahora,
-    })
-    .onDuplicateKeyUpdate({
-      set: {
-        elo: sql`GREATEST(0, ${gameScores.elo} + ${delta})`,
-        jugadas: sql`${gameScores.jugadas} + 1`,
-        aciertos: sql`${gameScores.aciertos} + ${acierto}`,
-        actualizadoEl: ahora,
-      },
-    });
-
-  for (const p of periodosDe(ahora)) {
-    await tx
-      .insert(gamePeriodScores)
-      .values({ userId, juego: JUEGO, tipo: p.tipo, clave: p.clave, elo: delta, jugadas: 1, aciertos: acierto })
-      .onDuplicateKeyUpdate({
-        set: {
-          elo: sql`${gamePeriodScores.elo} + ${delta}`,
-          jugadas: sql`${gamePeriodScores.jugadas} + 1`,
-          aciertos: sql`${gamePeriodScores.aciertos} + ${acierto}`,
-        },
-      });
-  }
-
-  const fila = await tx
-    .select({ elo: gameScores.elo })
-    .from(gameScores)
-    .where(and(eq(gameScores.userId, userId), eq(gameScores.juego, JUEGO)))
-    .limit(1);
-  return fila[0]?.elo ?? ELO_INICIAL;
-}
+/** El ELO de este juego, con las reglas comunes de lib/juegos/puntaje.ts. */
+const anotar = (tx: typeof db, userId: number, delta: number, acerto: boolean, ahora: Date) =>
+  anotarComun(tx, JUEGO, userId, delta, acerto, ahora);
 
 /**
  * Cierra como error las jugadas a las que se les acabó el tiempo.
@@ -184,28 +136,8 @@ export async function nuevaRonda(
   const vence = new Date(ahora.getTime() + SEGUNDOS * 1000 + MARGEN_MS);
 
   return db.transaction(async (tx) => {
-    const filas = await tx
-      .select({ fichas: users.fichas, fichasAt: users.fichasAt })
-      .from(users)
-      .where(eq(users.id, userId))
-      .for("update")
-      .limit(1);
-
-    const u = filas[0];
-    if (!u) return { ok: false as const, error: "La cuenta no existe." };
-
-    const estado = calcularFichas(u.fichas, u.fichasAt, ahora);
-    if (estado.fichas < 1) {
-      if (estado.cambio) {
-        await tx.update(users).set({ fichas: estado.fichas, fichasAt: estado.fichasAt }).where(eq(users.id, userId));
-      }
-      return { ok: false as const, error: "Te quedaste sin fichas. Esperá a la próxima recarga." };
-    }
-
-    await tx
-      .update(users)
-      .set({ fichas: estado.fichas - 1, fichasAt: estado.fichasAt })
-      .where(eq(users.id, userId));
+    const problema = await cobrarFicha(tx, userId, ahora);
+    if (problema) return { ok: false as const, error: problema };
 
     const res = await tx.insert(gameRounds).values({
       userId,
@@ -310,16 +242,9 @@ export async function responder(
   };
 }
 
-export type Puntaje = { elo: number; jugadas: number; aciertos: number };
+export type { Puntaje };
 
-export async function puntajeDe(userId: number): Promise<Puntaje> {
-  const filas = await db
-    .select({ elo: gameScores.elo, jugadas: gameScores.jugadas, aciertos: gameScores.aciertos })
-    .from(gameScores)
-    .where(and(eq(gameScores.userId, userId), eq(gameScores.juego, JUEGO)))
-    .limit(1);
-  return filas[0] ?? { elo: ELO_INICIAL, jugadas: 0, aciertos: 0 };
-}
+export const puntajeDe = (userId: number): Promise<Puntaje> => puntajeComun(userId, JUEGO);
 
 /** Equipos con suficientes partidos como para elegirlos en el filtro. */
 export async function equiposDisponibles(dificultad: number): Promise<Array<{ equipo: string; n: number }>> {

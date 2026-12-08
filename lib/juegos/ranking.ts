@@ -8,7 +8,7 @@
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { gamePeriodScores, gameScores, users } from "@/lib/db/schema";
-import { JUEGO } from "./resultado";
+import { JUEGO } from "./reglas";
 
 export type FilaRanking = {
   puesto: number;
@@ -25,6 +25,7 @@ export async function rankingPeriodo(
   tipo: "semana" | "mes",
   clave: string,
   limite = 30,
+  juego: string = JUEGO,
 ): Promise<FilaRanking[]> {
   const filas = await db
     .select({
@@ -38,7 +39,7 @@ export async function rankingPeriodo(
     .innerJoin(users, eq(users.id, gamePeriodScores.userId))
     .where(
       and(
-        eq(gamePeriodScores.juego, JUEGO),
+        eq(gamePeriodScores.juego, juego),
         eq(gamePeriodScores.tipo, tipo),
         eq(gamePeriodScores.clave, clave),
       ),
@@ -56,7 +57,7 @@ export async function rankingPeriodo(
   }));
 }
 
-export async function rankingGeneral(limite = 30): Promise<FilaRanking[]> {
+export async function rankingGeneral(limite = 30, juego: string = JUEGO): Promise<FilaRanking[]> {
   const filas = await db
     .select({
       userId: gameScores.userId,
@@ -67,7 +68,7 @@ export async function rankingGeneral(limite = 30): Promise<FilaRanking[]> {
     })
     .from(gameScores)
     .innerJoin(users, eq(users.id, gameScores.userId))
-    .where(and(eq(gameScores.juego, JUEGO), gt(gameScores.jugadas, 0)))
+    .where(and(eq(gameScores.juego, juego), gt(gameScores.jugadas, 0)))
     .orderBy(desc(gameScores.elo), desc(gameScores.aciertos))
     .limit(limite);
 
@@ -86,6 +87,7 @@ export async function miPuestoPeriodo(
   userId: number,
   tipo: "semana" | "mes",
   clave: string,
+  juego: string = JUEGO,
 ): Promise<{ puesto: number; elo: number; jugadas: number } | null> {
   const mios = await db
     .select({ elo: gamePeriodScores.elo, jugadas: gamePeriodScores.jugadas })
@@ -93,7 +95,7 @@ export async function miPuestoPeriodo(
     .where(
       and(
         eq(gamePeriodScores.userId, userId),
-        eq(gamePeriodScores.juego, JUEGO),
+        eq(gamePeriodScores.juego, juego),
         eq(gamePeriodScores.tipo, tipo),
         eq(gamePeriodScores.clave, clave),
       ),
@@ -108,7 +110,7 @@ export async function miPuestoPeriodo(
     .from(gamePeriodScores)
     .where(
       and(
-        eq(gamePeriodScores.juego, JUEGO),
+        eq(gamePeriodScores.juego, juego),
         eq(gamePeriodScores.tipo, tipo),
         eq(gamePeriodScores.clave, clave),
         gt(gamePeriodScores.elo, mio.elo),

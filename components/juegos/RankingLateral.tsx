@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui";
 import { claveMes, claveSemana, nombrePeriodo } from "@/lib/juegos/periodos";
 import { type FilaRanking, rankingPeriodo } from "@/lib/juegos/ranking";
+import { JUEGO } from "@/lib/juegos/reglas";
 
 /**
  * El ranking como columna de la derecha, al lado del juego.
@@ -32,12 +33,20 @@ function Lista({ filas, yo }: { filas: FilaRanking[]; yo: number | null }) {
   );
 }
 
-export async function RankingLateral({ yo }: { yo: number | null }) {
+export async function RankingLateral({
+  yo,
+  juego = JUEGO,
+  rankingHref = "/minijuegos/resultado/ranking",
+}: {
+  yo: number | null;
+  juego?: string;
+  rankingHref?: string;
+}) {
   const semana = claveSemana();
   const mes = claveMes();
   const [porSemana, porMes] = await Promise.all([
-    rankingPeriodo("semana", semana, 12),
-    rankingPeriodo("mes", mes, 8),
+    rankingPeriodo("semana", semana, 12, juego),
+    rankingPeriodo("mes", mes, 8, juego),
   ]);
 
   return (
@@ -53,7 +62,7 @@ export async function RankingLateral({ yo }: { yo: number | null }) {
       </Card>
 
       <Link
-        href="/minijuegos/resultado/ranking"
+        href={rankingHref}
         className="flex h-11 items-center justify-center rounded-[10px] border border-line text-sm font-medium hover:text-acc"
       >
         Ver el ranking completo
