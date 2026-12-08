@@ -1,0 +1,310 @@
+import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { apiGet, RequestCounter } from "@/lib/api/client";
+import { BudgetExhausted, remaining } from "@/lib/api/budget";
+import {
+  type ApiMatch,
+  type ApiStandingRow,
+  mapMatch,
+  mapStandingRow,
+  unwrapList,
+} from "@/lib/api/map";
+import { db } from "@/lib/db";
+import { competitions, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions as semilla } from "@/lib/site";
+
+const PAGINAS_MAX = 3;
+const POR_PAGINA = 100;
+
+type Equipo = NonNullable<ReturnType<typeof mapMatch>>["teams"][number];
+
+async function guardarEquipos(lista: Equipo[]) {
+  const unicos = new Map(lista.map((t) => [t.id, t]));
+  if (unicos.size === 0) return;
+  await db
+    .insert(teams)
+    .values([...unicos.values()])
+    .onDuplicateKeyUpdate({
+      set: {
+        name: sql`VALUES(name)`,
+        logoUrl: sql`VALUES(logo_url)`,
+        kind: sql`VALUES(kind)`,
+        countryName: sql`COALESCE(VALUES(country_name), country_name)`,
+      },
+    });
+}
+
+/** Ids de las competiciones que seguimos; lo demás se descarta. */
+async function idsSeguidos(): Promise<Set<number>> {
+  const filas = await db.select({ id: competitions.id }).from(competitions);
+  return new Set(filas.map((f) => f.id));
+}
+
+/**
+ * Partidos de un día. Una consulta por página, con tope, porque en un día
+ * hay cientos de partidos en el mundo y el plan tiene 100 consultas.
+ */
+export async function syncMatchesForDate(fecha: string, counter: RequestCounter, paginasMax = PAGINAS_MAX) {
+  const seguidos = await idsSeguidos();
+  const ahora = new Date();
+  let guardados = 0;
+  let vistos = 0;
+  let truncado = false;
+
+  for (let pagina = 0; pagina < paginasMax; pagina++) {
+    const payload = await apiGet(
+      "matches",
+      { date: fecha, limit: POR_PAGINA, offset: pagina * POR_PAGINA, timezone: "Etc/UTC" },
+      counter,
+    );
+    const crudos = unwrapList<ApiMatch>(payload);
+    vistos += crudos.length;
+
+    const filas = crudos
+      .map((m) => mapMatch(m, ahora))
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .filter((x) => seguidos.has(x.match.competitionId));
+
+    if (filas.length > 0) {
+      await guardarEquipos(filas.flatMap((f) => f.teams));
+      await db
+        .insert(matches)
+        .values(filas.map((f) => f.match))
+        .onDuplicateKeyUpdate({
+          set: {
+            status: sql`VALUES(status)`,
+            statusText: sql`VALUES(status_text)`,
+            clock: sql`VALUES(clock)`,
+            homeGoals: sql`VALUES(home_goals)`,
+            awayGoals: sql`VALUES(away_goals)`,
+            penalties: sql`VALUES(penalties)`,
+            kickoffAt: sql`VALUES(kickoff_at)`,
+            round: sql`VALUES(round)`,
+            season: sql`VALUES(season)`,
+            fetchedAt: sql`VALUES(fetched_at)`,
+          },
+        });
+      guardados += filas.length;
+    }
+
+    if (crudos.length < POR_PAGINA) return { guardados, vistos, truncado: false };
+    truncado = pagina === paginasMax - 1;
+  }
+
+  return { guardados, vistos, truncado };
+}
+
+/**
+ * Las competiciones con algún partido en curso según lo ya guardado:
+ * los que la API marcó en vivo, más los que están por empezar o
+ * deberían haber terminado y todavía no lo dicen.
+ */
+export async function competicionesEnJuego(): Promise<number[]> {
+  const desde = new Date(Date.now() - 4 * 60 * 60 * 1000);
+  const hasta = new Date(Date.now() + 30 * 60 * 1000);
+  const filas = await db
+    .selectDistinct({ id: matches.competitionId, priority: competitions.priority })
+    .from(matches)
+    .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+    .where(
+      or(
+        eq(matches.status, "live"),
+        and(
+          gte(matches.kickoffAt, desde),
+          lte(matches.kickoffAt, hasta),
+          inArray(matches.status, ["scheduled", "unknown"]),
+        ),
+      ),
+    )
+    .orderBy(competitions.priority);
+  return filas.map((f) => f.id);
+}
+
+/**
+ * Refresca solo las ligas que están jugando. Así el costo del vivo depende
+ * de cuántos partidos hay, no de cuántas competiciones seguimos.
+ */
+export async function syncLive(counter: RequestCounter, maxLigas = 6) {
+  const ligas = (await competicionesEnJuego()).slice(0, maxLigas);
+  const hoy = new Date().toISOString().slice(0, 10);
+  const ahora = new Date();
+  let actualizados = 0;
+
+  for (const leagueId of ligas) {
+    const payload = await apiGet("matches", { leagueId, date: hoy, limit: POR_PAGINA }, counter);
+    const filas = unwrapList<ApiMatch>(payload)
+      .map((m) => mapMatch(m, ahora))
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (filas.length === 0) continue;
+    await guardarEquipos(filas.flatMap((f) => f.teams));
+    await db
+      .insert(matches)
+      .values(filas.map((f) => f.match))
+      .onDuplicateKeyUpdate({
+        set: {
+          status: sql`VALUES(status)`,
+          statusText: sql`VALUES(status_text)`,
+          clock: sql`VALUES(clock)`,
+          homeGoals: sql`VALUES(home_goals)`,
+          awayGoals: sql`VALUES(away_goals)`,
+          penalties: sql`VALUES(penalties)`,
+          fetchedAt: sql`VALUES(fetched_at)`,
+        },
+      });
+    actualizados += filas.length;
+  }
+
+  return { ligas: ligas.length, actualizados };
+}
+
+/** Tabla de posiciones de una competición: una consulta. */
+export async function syncStandings(competitionId: number, season: number, counter: RequestCounter) {
+  const payload = await apiGet("standings", { leagueId: competitionId, season }, counter);
+  const ahora = new Date();
+
+  // La respuesta trae grupos; cada grupo tiene su propio array de filas.
+  const grupos: Array<{ name?: string; standings?: ApiStandingRow[] }> = Array.isArray(payload)
+    ? (payload as Array<{ name?: string; standings?: ApiStandingRow[] }>)
+    : unwrapList<{ name?: string; standings?: ApiStandingRow[] }>(payload);
+
+  const procesadas = grupos.flatMap((g) =>
+    (g.standings ?? []).map((r) => mapStandingRow(r, competitionId, season, g.name ?? "", ahora)),
+  );
+  const filas = procesadas.filter((x): x is NonNullable<typeof x> => x !== null);
+
+  if (filas.length > 0) {
+    await guardarEquipos(filas.map((f) => f.team));
+    await db
+      .insert(standings)
+      .values(filas.map((f) => f.row))
+      .onDuplicateKeyUpdate({
+        set: {
+          position: sql`VALUES(position)`,
+          points: sql`VALUES(points)`,
+          played: sql`VALUES(played)`,
+          wins: sql`VALUES(wins)`,
+          draws: sql`VALUES(draws)`,
+          losses: sql`VALUES(losses)`,
+          goalsFor: sql`VALUES(goals_for)`,
+          goalsAgainst: sql`VALUES(goals_against)`,
+          fetchedAt: sql`VALUES(fetched_at)`,
+        },
+      });
+  }
+
+  await db
+    .update(competitions)
+    .set({ standingsSyncedAt: ahora, season })
+    .where(eq(competitions.id, competitionId));
+
+  return { filas: filas.length };
+}
+
+/** La competición cuya tabla lleva más tiempo sin actualizarse. */
+export async function competicionMasVieja() {
+  const filas = await db
+    .select({ id: competitions.id, season: competitions.season, name: competitions.name })
+    .from(competitions)
+    .orderBy(sql`standings_synced_at IS NOT NULL, standings_synced_at ASC, priority ASC`)
+    .limit(1);
+  return filas[0];
+}
+
+/**
+ * Busca en la API los ids de las competiciones de lib/site.ts.
+ * Una consulta por nombre. Se corre una vez y después casi nunca.
+ */
+export async function discoverCompetitions(counter: RequestCounter, soloFaltantes = true) {
+  const yaEstan = await idsSeguidos();
+  const existentes = await db.select({ slug: competitions.slug }).from(competitions);
+  const slugs = new Set(existentes.map((e) => e.slug));
+
+  const encontradas: Array<{ slug: string; id: number; name: string; candidatos: string[] }> = [];
+  const sinResultado: string[] = [];
+
+  const normal = (s?: string | null) =>
+    (s ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim();
+
+  for (const [i, c] of semilla.entries()) {
+    if (soloFaltantes && slugs.has(c.slug)) continue;
+
+    // Si ya sabemos el id (fijado a mano tras revisar los candidatos), no se gasta consulta.
+    if (typeof c.apiId === "number") {
+      await db
+        .insert(competitions)
+        .values({ id: c.apiId, slug: c.slug, name: c.name, countryName: c.area.slice(0, 80), priority: i })
+        .onDuplicateKeyUpdate({ set: { slug: sql`VALUES(slug)`, name: sql`VALUES(name)`, priority: sql`VALUES(priority)` } });
+      encontradas.push({ slug: c.slug, id: c.apiId, name: c.name, candidatos: ["id fijado en lib/site.ts"] });
+      continue;
+    }
+
+    if ((await remaining()) <= 2) break;
+
+    const buscado = c.apiQuery ?? c.name;
+    const payload = await apiGet("leagues", { leagueName: buscado, limit: 10 }, counter);
+    const lista = unwrapList<{ id?: number; name?: string; country?: { name?: string; code?: string }; logo?: string; season?: number }>(payload);
+
+    if (lista.length === 0) {
+      sinResultado.push(c.name);
+      continue;
+    }
+
+    // Preferimos el nombre exacto; si hay varias (hay muchas "Serie A"),
+    // la primera queda elegida y los candidatos se registran para revisarlos.
+    const conId = lista.filter((l) => typeof l.id === "number");
+    const elegida = conId.find((l) => normal(l.name) === normal(buscado)) ?? conId[0];
+    if (!elegida || typeof elegida.id !== "number") {
+      sinResultado.push(c.name);
+      continue;
+    }
+
+    await db
+      .insert(competitions)
+      .values({
+        id: elegida.id,
+        slug: c.slug,
+        name: c.name,
+        countryName: elegida.country?.name?.slice(0, 80) ?? c.area.slice(0, 80),
+        countryCode: elegida.country?.code?.slice(0, 8) ?? null,
+        logoUrl: elegida.logo?.slice(0, 400) ?? null,
+        season: typeof elegida.season === "number" ? elegida.season : null,
+        priority: i,
+      })
+      .onDuplicateKeyUpdate({
+        set: { slug: sql`VALUES(slug)`, name: sql`VALUES(name)`, logoUrl: sql`VALUES(logo_url)`, priority: sql`VALUES(priority)` },
+      });
+
+    encontradas.push({
+      slug: c.slug,
+      id: elegida.id,
+      name: c.name,
+      candidatos: lista.map((l) => `${l.name ?? "?"} (${l.id ?? "?"}, ${l.country?.name ?? "?"})`),
+    });
+  }
+
+  return { encontradas, sinResultado, yaEstaban: yaEstan.size };
+}
+
+/** Envuelve una tarea y deja constancia en sync_runs, también si falla. */
+export async function runTask<T>(task: string, fn: (c: RequestCounter) => Promise<T>) {
+  const counter = new RequestCounter();
+  const startedAt = new Date();
+  const [insertado] = await db.insert(syncRuns).values({ task, startedAt }).$returningId();
+
+  try {
+    const resultado = await fn(counter);
+    await db
+      .update(syncRuns)
+      .set({ finishedAt: new Date(), ok: true, requests: counter.used, message: JSON.stringify(resultado).slice(0, 2000) })
+      .where(eq(syncRuns.id, insertado.id));
+    return { ok: true as const, resultado, requests: counter.used };
+  } catch (e) {
+    const agotado = e instanceof BudgetExhausted;
+    const message = e instanceof Error ? e.message : String(e);
+    await db
+      .update(syncRuns)
+      .set({ finishedAt: new Date(), ok: agotado, requests: counter.used, message: message.slice(0, 2000) })
+      .where(eq(syncRuns.id, insertado.id));
+    return { ok: false as const, error: message, agotado, requests: counter.used };
+  }
+}

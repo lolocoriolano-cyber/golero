@@ -1,0 +1,116 @@
+import {
+  boolean,
+  datetime,
+  index,
+  int,
+  mysqlTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/mysql-core";
+
+/** Competiciones que seguimos. El id es el que usa la API. */
+export const competitions = mysqlTable(
+  "competitions",
+  {
+    id: int("id").primaryKey(),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    countryName: varchar("country_name", { length: 80 }),
+    countryCode: varchar("country_code", { length: 8 }),
+    logoUrl: varchar("logo_url", { length: 400 }),
+    season: int("season"),
+    priority: int("priority").notNull().default(100),
+    standingsSyncedAt: datetime("standings_synced_at", { mode: "date" }),
+  },
+  (t) => [uniqueIndex("competitions_slug_idx").on(t.slug), index("competitions_priority_idx").on(t.priority)],
+);
+
+export const teams = mysqlTable(
+  "teams",
+  {
+    id: int("id").primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    logoUrl: varchar("logo_url", { length: 400 }),
+    kind: varchar("kind", { length: 40 }),
+    countryName: varchar("country_name", { length: 80 }),
+  },
+  (t) => [index("teams_name_idx").on(t.name)],
+);
+
+/** status: scheduled | live | finished | postponed | unknown */
+export const matches = mysqlTable(
+  "matches",
+  {
+    id: int("id").primaryKey(),
+    competitionId: int("competition_id").notNull(),
+    season: int("season"),
+    round: varchar("round", { length: 120 }),
+    kickoffAt: datetime("kickoff_at", { mode: "date" }).notNull(),
+    homeTeamId: int("home_team_id").notNull(),
+    awayTeamId: int("away_team_id").notNull(),
+    status: varchar("status", { length: 24 }).notNull().default("scheduled"),
+    statusText: varchar("status_text", { length: 80 }),
+    clock: int("clock"),
+    homeGoals: int("home_goals"),
+    awayGoals: int("away_goals"),
+    penalties: varchar("penalties", { length: 40 }),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [
+    index("matches_kickoff_idx").on(t.kickoffAt),
+    index("matches_status_kickoff_idx").on(t.status, t.kickoffAt),
+    index("matches_competition_kickoff_idx").on(t.competitionId, t.kickoffAt),
+  ],
+);
+
+export const standings = mysqlTable(
+  "standings",
+  {
+    competitionId: int("competition_id").notNull(),
+    season: int("season").notNull(),
+    groupName: varchar("group_name", { length: 80 }).notNull().default(""),
+    teamId: int("team_id").notNull(),
+    position: int("position").notNull(),
+    points: int("points").notNull(),
+    played: int("played").notNull(),
+    wins: int("wins").notNull(),
+    draws: int("draws").notNull(),
+    losses: int("losses").notNull(),
+    goalsFor: int("goals_for").notNull(),
+    goalsAgainst: int("goals_against").notNull(),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.competitionId, t.season, t.groupName, t.teamId] }),
+    index("standings_order_idx").on(t.competitionId, t.season, t.position),
+  ],
+);
+
+/** Una fila por día (UTC): cuántas consultas del plan gastamos. */
+export const apiBudget = mysqlTable("api_budget", {
+  day: varchar("day", { length: 10 }).primaryKey(),
+  used: int("used").notNull().default(0),
+  dailyLimit: int("daily_limit").notNull().default(100),
+  updatedAt: datetime("updated_at", { mode: "date" }).notNull(),
+});
+
+export const syncRuns = mysqlTable(
+  "sync_runs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    task: varchar("task", { length: 40 }).notNull(),
+    startedAt: datetime("started_at", { mode: "date" }).notNull(),
+    finishedAt: datetime("finished_at", { mode: "date" }),
+    ok: boolean("ok").notNull().default(false),
+    requests: int("requests").notNull().default(0),
+    message: text("message"),
+  },
+  (t) => [index("sync_runs_task_idx").on(t.task, t.startedAt)],
+);
+
+export type Competition = typeof competitions.$inferSelect;
+export type Team = typeof teams.$inferSelect;
+export type Match = typeof matches.$inferSelect;
+export type StandingRow = typeof standings.$inferSelect;

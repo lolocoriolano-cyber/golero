@@ -1,0 +1,212 @@
+import Link from "next/link";
+import type { MatchRow, StandingView } from "@/lib/queries";
+
+/** La audiencia principal está en Argentina, así que los horarios van en esa zona. */
+export const TZ = "America/Argentina/Buenos_Aires";
+
+// Reloj de 24 horas: "21:30" entra en una línea angosta, "09:30 p. m." no.
+const horaFmt = new Intl.DateTimeFormat("es-AR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: TZ,
+});
+const fechaFmt = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", timeZone: TZ });
+const fechaHoraFmt = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: TZ,
+});
+
+export function PageTitle({ children }: { children: React.ReactNode }) {
+  return <h1 className="font-display text-2xl font-bold md:text-[28px]">{children}</h1>;
+}
+
+export function Card({ title, href, children }: { title?: string; href?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[14px] border border-line bg-card">
+      {title && (
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
+          {href ? (
+            <Link href={href} className="hover:text-acc">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+        </h2>
+      )}
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
+
+export function NoData({ children = "Todavía no hay datos cargados para esta sección." }: { children?: React.ReactNode }) {
+  return (
+    <p className="text-sm leading-relaxed text-mut">
+      <strong className="font-semibold text-ink">Dato no disponible.</strong> {children}
+    </p>
+  );
+}
+
+export function UpdatedAt({ at }: { at: Date | null | undefined }) {
+  if (!at) return null;
+  return (
+    <p className="text-xs text-mut">
+      Actualizado el <time dateTime={at.toISOString()}>{fechaHoraFmt.format(at)}</time> (hora de Argentina)
+    </p>
+  );
+}
+
+/** El estado se muestra tal como lo informa la fuente; nunca se deduce. */
+function Estado({ m }: { m: MatchRow }) {
+  if (m.status === "live") {
+    return (
+      <span className="font-semibold text-[color:var(--live,#FF8A7A)]">
+        {m.clock ? `${m.clock}'` : (m.statusText ?? "En juego")}
+      </span>
+    );
+  }
+  if (m.status === "finished") return <span className="text-mut">Final</span>;
+  if (m.status === "postponed") return <span className="text-mut">{m.statusText ?? "Suspendido"}</span>;
+  if (m.status === "scheduled") return <span className="text-mut">{horaFmt.format(m.kickoffAt)}</span>;
+  return <span className="text-mut">{m.statusText ?? "Sin dato"}</span>;
+}
+
+function Marcador({ v }: { v: number | null }) {
+  return <span className="tabular-nums">{v === null ? "–" : v}</span>;
+}
+
+export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: boolean }) {
+  return (
+    <div className="grid grid-cols-[64px_minmax(0,1fr)_28px] items-center gap-3 border-b border-line py-3 last:border-0">
+      <div className="text-xs font-medium">
+        {conFecha && <span className="mr-1 text-mut">{fechaFmt.format(m.kickoffAt)}</span>}
+        <Estado m={m} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="truncate">{m.homeName}</span>
+        <span className="truncate">{m.awayName}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 text-right font-semibold">
+        <Marcador v={m.homeGoals} />
+        <Marcador v={m.awayGoals} />
+      </div>
+    </div>
+  );
+}
+
+/** Partidos agrupados por competición, en el orden en que vinieron. */
+export function MatchGroups({ rows, conFecha = false }: { rows: MatchRow[]; conFecha?: boolean }) {
+  if (rows.length === 0) return <Card><NoData /></Card>;
+
+  const grupos = new Map<number, { name: string; slug: string; items: MatchRow[] }>();
+  for (const m of rows) {
+    const g = grupos.get(m.competitionId) ?? { name: m.competitionName, slug: m.competitionSlug, items: [] };
+    g.items.push(m);
+    grupos.set(m.competitionId, g);
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {[...grupos.values()].map((g) => (
+        <Card key={g.slug} title={g.name} href={`/ligas/${g.slug}`}>
+          {g.items.map((m) => (
+            <MatchRowView key={m.id} m={m} conFecha={conFecha} />
+          ))}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function StandingsTable({ rows, compacta = false }: { rows: StandingView[]; compacta?: boolean }) {
+  if (rows.length === 0) return <NoData />;
+
+  const grupos = new Map<string, StandingView[]>();
+  for (const r of rows) grupos.set(r.groupName, [...(grupos.get(r.groupName) ?? []), r]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {[...grupos.entries()].map(([nombre, filas]) => (
+        <div key={nombre || "general"} className="min-w-0">
+          {nombre && <h3 className="mb-2 text-sm font-semibold">{nombre}</h3>}
+          {/* En pantallas angostas se ocultan las columnas secundarias para que
+              el nombre del equipo entre entero, en lugar de recortarlo. */}
+          <table className="w-full table-fixed text-sm">
+            <thead>
+              <tr className="text-left text-xs text-mut">
+                <th scope="col" className="w-7 py-1 font-medium">#</th>
+                <th scope="col" className="py-1 font-medium">Equipo</th>
+                <th scope="col" className="w-9 py-1 text-right font-medium">PJ</th>
+                {!compacta && (
+                  <>
+                    <th scope="col" className="hidden w-9 py-1 text-right font-medium sm:table-cell">G</th>
+                    <th scope="col" className="hidden w-9 py-1 text-right font-medium sm:table-cell">E</th>
+                    <th scope="col" className="hidden w-9 py-1 text-right font-medium sm:table-cell">P</th>
+                    <th scope="col" className="hidden w-14 py-1 text-right font-medium md:table-cell">GF:GC</th>
+                  </>
+                )}
+                <th scope="col" className="w-10 py-1 text-right font-medium">DG</th>
+                <th scope="col" className="w-10 py-1 text-right font-medium">Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((r) => (
+                <tr key={r.teamId} className="border-t border-line">
+                  <td className="py-2 text-mut tabular-nums">{r.position}</td>
+                  <td className="truncate py-2 pr-2">{r.teamName}</td>
+                  <td className="py-2 text-right tabular-nums">{r.played}</td>
+                  {!compacta && (
+                    <>
+                      <td className="hidden py-2 text-right tabular-nums sm:table-cell">{r.wins}</td>
+                      <td className="hidden py-2 text-right tabular-nums sm:table-cell">{r.draws}</td>
+                      <td className="hidden py-2 text-right tabular-nums sm:table-cell">{r.losses}</td>
+                      <td className="hidden py-2 text-right tabular-nums md:table-cell">
+                        {r.goalsFor}:{r.goalsAgainst}
+                      </td>
+                    </>
+                  )}
+                  <td className="py-2 text-right tabular-nums">{r.goalsFor - r.goalsAgainst}</td>
+                  <td className="py-2 text-right font-semibold tabular-nums">{r.points}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CompetitionList({ items }: { items: Array<{ slug: string; name: string }> }) {
+  if (items.length === 0) return <NoData>Las competiciones se cargan en la primera sincronización.</NoData>;
+  return (
+    <ul>
+      {items.map((c) => (
+        <li key={c.slug}>
+          <Link href={`/ligas/${c.slug}`} className="block py-2.5 text-sm hover:text-acc">
+            {c.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function SimplePage({ title, blocks, nota }: { title: string; blocks: string[]; nota?: string }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>{title}</PageTitle>
+      {nota && <p className="text-sm text-mut">{nota}</p>}
+      {blocks.map((b) => (
+        <Card key={b} title={b}>
+          <NoData />
+        </Card>
+      ))}
+    </div>
+  );
+}

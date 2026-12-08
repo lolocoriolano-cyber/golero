@@ -1,0 +1,16 @@
+import Link from "next/link";
+import { Card, PageTitle } from "@/components/ui";
+import { sections } from "@/lib/site";
+
+export const metadata = { title: "Más secciones" };
+
+export default function Page() {
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>Todas las secciones</PageTitle>
+      <Card>
+        <ul>{sections.map((s) => <li key={s.href}><Link href={s.href} className="block py-3 hover:text-acc">{s.label}</Link></li>)}</ul>
+      </Card>
+    </div>
+  );
+}
