@@ -44,6 +44,34 @@ export async function GET(req: Request) {
     return NextResponse.json({ reintentarTablas: true, afectadas: (r as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0 });
   }
 
+  // Pregunta directa a la API, salteando el contador propio: sirve para saber
+  // si el límite lo pone Highlightly o nuestra cuenta por día UTC.
+  if (url.searchParams.get("probarApi")) {
+    const clave = process.env.HIGHLIGHTLY_API_KEY;
+    const base = process.env.HIGHLIGHTLY_BASE_URL || "https://soccer.highlightly.net";
+    if (!clave) return NextResponse.json({ error: "falta la clave" }, { status: 500 });
+    try {
+      const res = await fetch(`${base}/leagues?limit=1`, {
+        headers: { "x-rapidapi-key": clave, accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+        cache: "no-store",
+      });
+      const cuerpo = await res.text();
+      return NextResponse.json({
+        estadoHttp: res.status,
+        limiteCabeceras: {
+          limite: res.headers.get("x-ratelimit-requests-limit"),
+          restantes: res.headers.get("x-ratelimit-requests-remaining"),
+          reinicio: res.headers.get("x-ratelimit-requests-reset"),
+        },
+        cuerpo: cuerpo.slice(0, 300),
+        nuestroContador: await remaining(),
+      });
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    }
+  }
+
   try {
     // Devuelve la respuesta tal cual la manda la API, recortada.
     // Sirve para ver la forma real de los datos cuando algo no coincide.
