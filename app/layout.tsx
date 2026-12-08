@@ -7,9 +7,19 @@ import "./globals.css";
 import { Header } from "@/components/Header";
 import { BottomNav } from "@/components/NavLinks";
 
+/**
+ * Cuenta de Google AdSense. Va el script en el <head> de todas las páginas y,
+ * además, la etiqueta meta: las dos sirven para que Google verifique que el
+ * sitio es nuestro. El archivo public/ads.txt declara la misma cuenta.
+ * Es un <script> común a propósito: AdSense no acepta el atributo extra que
+ * agrega el componente <Script> de Next.
+ */
+const ADSENSE_CLIENTE = "ca-pub-7866315159051028";
+
 export const metadata: Metadata = {
   title: { default: "Golero", template: "%s | Golero" },
   description: "Partidos, resultados, tablas y estadísticas del fútbol mundial.",
+  other: { "google-adsense-account": ADSENSE_CLIENTE },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
@@ -18,7 +28,14 @@ const themeScript = `try{if(localStorage.getItem("theme")==="light")document.doc
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es-AR" data-theme="dark" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script
+          async
+          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENTE}`}
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className="font-sans antialiased">
         <Header />
         <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-6 md:px-6 md:pb-10">{children}</main>
