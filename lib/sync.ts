@@ -194,12 +194,14 @@ export async function syncStandings(competitionId: number, season: number, count
       });
   }
 
+  // Si no vino ninguna fila, la competición queda sin marcar para que se
+  // reintente: puede ser una copa todavía sin grupos, o un fallo pasajero.
   await db
     .update(competitions)
-    .set({ standingsSyncedAt: ahora, season })
+    .set(filas.length > 0 ? { standingsSyncedAt: ahora, season } : { season })
     .where(eq(competitions.id, competitionId));
 
-  return { filas: filas.length };
+  return { filas: filas.length, grupos: grupos.length };
 }
 
 /** La competición cuya tabla lleva más tiempo sin actualizarse. */
@@ -207,7 +209,12 @@ export async function competicionMasVieja() {
   const filas = await db
     .select({ id: competitions.id, season: competitions.season, name: competitions.name })
     .from(competitions)
-    .orderBy(sql`standings_synced_at IS NOT NULL, standings_synced_at ASC, priority ASC`)
+    .orderBy(
+      sql`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = competitions.id) > 0,
+          standings_synced_at IS NOT NULL,
+          standings_synced_at ASC,
+          priority ASC`,
+    )
     .limit(1);
   return filas[0];
 }

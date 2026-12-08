@@ -34,6 +34,16 @@ export async function GET(req: Request) {
   const buscarPais = url.searchParams.get("buscarPais");
   const crudo = url.searchParams.get("crudo");
 
+  // Deja listas para reintentar las competiciones cuya tabla quedó vacía.
+  // No consulta la API: solo borra la marca de sincronizado.
+  if (url.searchParams.get("reintentarTablas")) {
+    const r = await db
+      .update(competitions)
+      .set({ standingsSyncedAt: null })
+      .where(sql`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = competitions.id) = 0`);
+    return NextResponse.json({ reintentarTablas: true, afectadas: (r as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0 });
+  }
+
   try {
     // Devuelve la respuesta tal cual la manda la API, recortada.
     // Sirve para ver la forma real de los datos cuando algo no coincide.
