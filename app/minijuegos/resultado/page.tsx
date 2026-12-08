@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Comenzar, type ListasEquipos } from "@/components/juegos/Comenzar";
 import { Jugar } from "@/components/juegos/Jugar";
+import { RankingLateral } from "@/components/juegos/RankingLateral";
 import { Card, NoData, PageTitle } from "@/components/ui";
 import { usuarioActual } from "@/lib/cuentas/sesion";
 import { FUENTES } from "@/lib/juegos/partidos-historicos";
@@ -18,6 +18,18 @@ import {
 export const metadata = { title: "Adiviná el resultado" };
 export const dynamic = "force-dynamic";
 
+/** El juego a la izquierda y el ranking a la derecha, de arriba abajo. */
+function Columnas({ yo, children }: { yo: number; children: React.ReactNode }) {
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
+      <div className="lg:sticky lg:top-4">
+        <RankingLateral yo={yo} />
+      </div>
+    </div>
+  );
+}
+
 export default async function Page() {
   const usuario = await usuarioActual();
   if (!usuario) redirect("/ingresar?volverA=/minijuegos/resultado");
@@ -30,12 +42,12 @@ export default async function Page() {
 
   if (pregunta) {
     return (
-      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4">
+      <Columnas yo={usuario.id}>
         <PageTitle>Adiviná el resultado</PageTitle>
         <Card>
           <Jugar pregunta={pregunta} />
         </Card>
-      </div>
+      </Columnas>
     );
   }
 
@@ -51,7 +63,7 @@ export default async function Page() {
   const acierto = puntaje.jugadas > 0 ? Math.round((puntaje.aciertos / puntaje.jugadas) * 100) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4">
+    <Columnas yo={usuario.id}>
       <PageTitle>Adiviná el resultado</PageTitle>
 
       <Card>
@@ -112,25 +124,11 @@ export default async function Page() {
         </ul>
       </Card>
 
-      <div className="flex gap-2">
-        <Link
-          href="/minijuegos/resultado/ranking"
-          className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-line text-sm font-medium hover:text-acc"
-        >
-          Ver el ranking
-        </Link>
-        <Link
-          href="/cuenta"
-          className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-line text-sm font-medium hover:text-acc"
-        >
-          Mis fichas
-        </Link>
-      </div>
-
       <Card title="De dónde salen los partidos">
         <p className="mb-2 text-sm text-mut">
-          Son {total} partidos históricos reales, transcritos de estas fuentes públicas. No hay ninguno
-          inventado.
+          Son {total} partidos reales, no hay ninguno inventado. Los históricos están transcritos de
+          estas fuentes públicas, y a esos se suman los partidos ya jugados que va trayendo la API de
+          las ligas que seguimos.
         </p>
         <ul className="flex flex-col gap-1 text-sm">
           {Object.entries(FUENTES).map(([clave, f]) => (
@@ -142,6 +140,6 @@ export default async function Page() {
           ))}
         </ul>
       </Card>
-    </div>
+    </Columnas>
   );
 }

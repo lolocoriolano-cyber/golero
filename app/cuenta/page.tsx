@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";
 import { FormNombre } from "@/components/cuenta/Formularios";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
 import { accionSalir } from "@/lib/cuentas/acciones";
 import {
@@ -27,9 +28,50 @@ const fechaFmt = new Intl.DateTimeFormat("es-AR", {
   timeZone: TZ,
 });
 
+function Apariencia() {
+  return (
+    <Card title="Apariencia">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-mut">El sitio arranca en oscuro. Podés pasarlo a claro cuando quieras.</p>
+        <ThemeToggle />
+      </div>
+    </Card>
+  );
+}
+
 export default async function Page() {
   const usuario = await usuarioActual();
-  if (!usuario) redirect("/ingresar?volverA=/cuenta");
+
+  // Sin sesión no se redirige: el botón «Cuenta» está en todas las páginas y
+  // acá vive el cambio de tema, que tiene que seguir al alcance de quien
+  // todavía no se registró.
+  if (!usuario) {
+    return (
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
+        <PageTitle>Mi cuenta</PageTitle>
+        <Card>
+          <p className="mb-4 text-sm text-mut">
+            Con una cuenta tenés fichas para los minijuegos y entrás en los rankings.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Link
+              href="/registro"
+              className="flex h-11 flex-1 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg"
+            >
+              Crear una cuenta
+            </Link>
+            <Link
+              href="/ingresar?volverA=/cuenta"
+              className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-line px-4 text-sm font-medium hover:text-acc"
+            >
+              Ya tengo cuenta
+            </Link>
+          </div>
+        </Card>
+        <Apariencia />
+      </div>
+    );
+  }
 
   const { fichas } = usuario.estado;
   const proxima = proximaRecarga(usuario.estado);
@@ -92,6 +134,8 @@ export default async function Page() {
         </dl>
         <FormNombre actual={usuario.displayName} />
       </Card>
+
+      <Apariencia />
 
       <form action={accionSalir}>
         <button

@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { avisarFichas } from "@/components/Fichas";
 import { accionResponder, type EstadoJuego } from "@/lib/juegos/acciones";
 import type { PreguntaVisible, Resolucion } from "@/lib/juegos/reglas";
 
@@ -17,6 +18,12 @@ export function Jugar({ pregunta }: { pregunta: PreguntaVisible }) {
   const vencida = useRef<HTMLInputElement>(null);
   const yaMandado = useRef(false);
   const router = useRouter();
+
+  // Este componente aparece justo después de que la jugada cobró la ficha,
+  // así que es el momento de avisarle al encabezado que el número cambió.
+  useEffect(() => {
+    avisarFichas();
+  }, []);
 
   // El reloj es solo para que el jugador lo vea. El límite de verdad lo
   // controla el servidor: aunque alguien lo frene, la respuesta tardía se

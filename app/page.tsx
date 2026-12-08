@@ -1,16 +1,22 @@
 import Link from "next/link";
 import { Card, MatchGroups, NoData, PageTitle, StandingsTable, UpdatedAt } from "@/components/ui";
 import { CompetitionList } from "@/components/ui";
+import { claveSemana } from "@/lib/juegos/periodos";
+import { rankingPeriodo } from "@/lib/juegos/ranking";
+import { SEGUNDOS } from "@/lib/juegos/reglas";
 import { featuredStandings, lastSync, listCompetitions, matchesOfDay } from "@/lib/queries";
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const [partidos, comps, destacada, sync] = await Promise.all([
+  const [partidos, comps, destacada, sync, ranking] = await Promise.all([
     matchesOfDay(new Date()),
     listCompetitions(),
     featuredStandings(),
     lastSync(),
+    // Se calcula al rearmar la página, no en cada visita: la portada sigue
+    // cacheada y el ranking queda, como mucho, un minuto atrasado.
+    rankingPeriodo("semana", claveSemana(), 5).catch(() => []),
   ]);
 
   return (
@@ -43,6 +49,32 @@ export default async function Home() {
         )}
         <Card title="Goleadores"><NoData>Los datos de jugadores se suman en una etapa posterior.</NoData></Card>
         <Card title="Noticias"><NoData>Las noticias se suman en una etapa posterior.</NoData></Card>
+
+        <Card title="Minijuegos" href="/minijuegos">
+          <p className="text-sm text-mut">
+            Adiviná el resultado de un partido en {SEGUNDOS} segundos y subí en el ranking.
+          </p>
+          {ranking.length > 0 && (
+            <ol className="mt-3 flex flex-col">
+              {ranking.map((f) => (
+                <li key={f.userId} className="flex items-center gap-2 border-b border-line py-2 text-sm last:border-0">
+                  <span className="w-4 shrink-0 tabular-nums text-mut">{f.puesto}</span>
+                  <span className="min-w-0 flex-1 truncate">{f.nombre}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    {f.elo > 0 ? "+" : ""}
+                    {f.elo}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Link
+            href="/minijuegos/resultado"
+            className="mt-3 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg"
+          >
+            Jugar
+          </Link>
+        </Card>
       </div>
     </div>
   );

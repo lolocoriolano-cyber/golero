@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { Fichas } from "./Fichas";
 import { TopNav } from "./NavLinks";
-import { ThemeToggle } from "./ThemeToggle";
 
 export function Header() {
   return (
@@ -13,11 +13,12 @@ export function Header() {
         </form>
         <div className="flex gap-2">
           <Link href="/favoritos" className="hidden h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc md:flex">Mis favoritos</Link>
-          {/* Enlace fijo a propósito: si el encabezado leyera la cookie de sesión,
-              todas las páginas pasarían a generarse en cada visita y perderíamos
-              el cacheo de las tablas y los partidos. /cuenta decide qué mostrar. */}
+          {/* Las fichas las pide el navegador aparte. El encabezado no lee la
+              cookie a propósito: si lo hiciera, todas las páginas pasarían a
+              generarse en cada visita y perderíamos el cacheo de las tablas y
+              los partidos. */}
+          <Fichas />
           <Link href="/cuenta" className="flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Cuenta</Link>
-          <ThemeToggle />
         </div>
       </div>
       <TopNav />

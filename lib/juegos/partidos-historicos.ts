@@ -28,6 +28,8 @@ export const FUENTES: Record<string, { nombre: string; url: string }> = {
   "rsssf-champions": { nombre: "RSSSF — European Cup / Champions League finals", url: "https://rsssf.org/ec/ec1stats.html" },
   "rsssf-euro": { nombre: "RSSSF — European Championship", url: "https://rsssf.org/tablese/eurochamp.html" },
   "rsssf-libertadores": { nombre: "RSSSF — Copa Libertadores de América", url: "https://rsssf.org/sacups/copalib.html" },
+  "rsssf-mundial-2022": { nombre: "RSSSF — World Cup 2022", url: "https://rsssf.org/tables/2022f.html" },
+  "rsssf-mundial-2018": { nombre: "RSSSF — World Cup 2018", url: "https://rsssf.org/tables/2018f.html" },
   "wikipedia-copa-america": { nombre: "Wikipedia — List of Copa América finals", url: "https://en.wikipedia.org/wiki/List_of_Copa_Am%C3%A9rica_finals" },
   "espn-mundial-2026": { nombre: "ESPN — Spain win the 2026 World Cup", url: "https://www.espn.com/soccer/story/_/id/49402253/world-cup-spain-win-lionel-messi-argentina-reaction-analysis-ferran-torres" },
 };
@@ -73,6 +75,140 @@ const MUNDIAL = `
 2018|Mundial|Final|Francia|4|2|Croacia|1|Moscú||
 2022|Mundial|Final|Argentina|3|3|Francia|1|Lusail|Tras alargue. Argentina ganó 4-2 en penales|
 2026|Mundial|Final|España|1|0|Argentina|1|East Rutherford|Tras alargue|2026-07-19
+`;
+
+// Todos los partidos de dos mundiales, no solo las finales: fase de grupos
+// incluida. Las finales de 2022 y 2018 no están acá porque ya figuran arriba.
+const MUNDIAL_2022 = `
+2022|Mundial|Grupo A|Catar|0|2|Ecuador|3|||2022-11-20
+2022|Mundial|Grupo A|Senegal|0|2|Países Bajos|3|||2022-11-21
+2022|Mundial|Grupo A|Catar|1|3|Senegal|3|||2022-11-25
+2022|Mundial|Grupo A|Países Bajos|1|1|Ecuador|3|||2022-11-25
+2022|Mundial|Grupo A|Ecuador|1|2|Senegal|3|||2022-11-29
+2022|Mundial|Grupo A|Catar|0|2|Países Bajos|3|||2022-11-29
+2022|Mundial|Grupo B|Inglaterra|6|2|Irán|3|||2022-11-21
+2022|Mundial|Grupo B|Estados Unidos|1|1|Gales|3|||2022-11-21
+2022|Mundial|Grupo B|Gales|0|2|Irán|3|||2022-11-25
+2022|Mundial|Grupo B|Inglaterra|0|0|Estados Unidos|3|||2022-11-25
+2022|Mundial|Grupo B|Gales|0|3|Inglaterra|3|||2022-11-29
+2022|Mundial|Grupo B|Irán|0|1|Estados Unidos|3|||2022-11-29
+2022|Mundial|Grupo C|Argentina|1|2|Arabia Saudita|2|||2022-11-22
+2022|Mundial|Grupo C|México|0|0|Polonia|3|||2022-11-22
+2022|Mundial|Grupo C|Polonia|2|0|Arabia Saudita|3|||2022-11-26
+2022|Mundial|Grupo C|Argentina|2|0|México|3|||2022-11-26
+2022|Mundial|Grupo C|Polonia|0|2|Argentina|3|||2022-11-30
+2022|Mundial|Grupo C|Arabia Saudita|1|2|México|3|||2022-11-30
+2022|Mundial|Grupo D|Dinamarca|0|0|Túnez|3|||2022-11-22
+2022|Mundial|Grupo D|Francia|4|1|Australia|3|||2022-11-22
+2022|Mundial|Grupo D|Túnez|0|1|Australia|3|||2022-11-26
+2022|Mundial|Grupo D|Francia|2|1|Dinamarca|3|||2022-11-26
+2022|Mundial|Grupo D|Australia|1|0|Dinamarca|3|||2022-11-30
+2022|Mundial|Grupo D|Túnez|1|0|Francia|3|||2022-11-30
+2022|Mundial|Grupo E|Alemania|1|2|Japón|2|||2022-11-23
+2022|Mundial|Grupo E|España|7|0|Costa Rica|2|||2022-11-23
+2022|Mundial|Grupo E|Japón|0|1|Costa Rica|3|||2022-11-27
+2022|Mundial|Grupo E|España|1|1|Alemania|3|||2022-11-27
+2022|Mundial|Grupo E|Japón|2|1|España|3|||2022-12-01
+2022|Mundial|Grupo E|Costa Rica|2|4|Alemania|3|||2022-12-01
+2022|Mundial|Grupo F|Marruecos|0|0|Croacia|3|||2022-11-23
+2022|Mundial|Grupo F|Bélgica|1|0|Canadá|3|||2022-11-23
+2022|Mundial|Grupo F|Bélgica|0|2|Marruecos|3|||2022-11-27
+2022|Mundial|Grupo F|Croacia|4|1|Canadá|3|||2022-11-27
+2022|Mundial|Grupo F|Croacia|0|0|Bélgica|3|||2022-12-01
+2022|Mundial|Grupo F|Canadá|1|2|Marruecos|3|||2022-12-01
+2022|Mundial|Grupo G|Suiza|1|0|Camerún|3|||2022-11-24
+2022|Mundial|Grupo G|Brasil|2|0|Serbia|3|||2022-11-24
+2022|Mundial|Grupo G|Camerún|3|3|Serbia|3|||2022-11-28
+2022|Mundial|Grupo G|Brasil|1|0|Suiza|3|||2022-11-28
+2022|Mundial|Grupo G|Serbia|2|3|Suiza|3|||2022-12-02
+2022|Mundial|Grupo G|Camerún|1|0|Brasil|3|||2022-12-02
+2022|Mundial|Grupo H|Uruguay|0|0|Corea del Sur|3|||2022-11-24
+2022|Mundial|Grupo H|Portugal|3|2|Ghana|3|||2022-11-24
+2022|Mundial|Grupo H|Corea del Sur|2|3|Ghana|3|||2022-11-28
+2022|Mundial|Grupo H|Portugal|2|0|Uruguay|3|||2022-11-28
+2022|Mundial|Grupo H|Ghana|0|2|Uruguay|3|||2022-12-02
+2022|Mundial|Grupo H|Corea del Sur|2|1|Portugal|3|||2022-12-02
+2022|Mundial|Octavos de final|Países Bajos|3|1|Estados Unidos|2|||2022-12-03
+2022|Mundial|Octavos de final|Argentina|2|1|Australia|2|||2022-12-03
+2022|Mundial|Octavos de final|Francia|3|1|Polonia|2|||2022-12-04
+2022|Mundial|Octavos de final|Inglaterra|3|0|Senegal|2|||2022-12-04
+2022|Mundial|Octavos de final|Japón|1|1|Croacia|2||Tras alargue. Croacia ganó 3-1 en penales|2022-12-05
+2022|Mundial|Octavos de final|Brasil|4|1|Corea del Sur|2|||2022-12-05
+2022|Mundial|Octavos de final|Marruecos|0|0|España|2||Tras alargue. Marruecos ganó 3-0 en penales|2022-12-06
+2022|Mundial|Octavos de final|Portugal|6|1|Suiza|2|||2022-12-06
+2022|Mundial|Cuartos de final|Croacia|1|1|Brasil|2||Tras alargue. Croacia ganó 4-2 en penales|2022-12-09
+2022|Mundial|Cuartos de final|Países Bajos|2|2|Argentina|2||Tras alargue. Argentina ganó 4-3 en penales|2022-12-09
+2022|Mundial|Cuartos de final|Marruecos|1|0|Portugal|2|||2022-12-10
+2022|Mundial|Cuartos de final|Inglaterra|1|2|Francia|2|||2022-12-10
+2022|Mundial|Semifinal|Argentina|3|0|Croacia|2|||2022-12-13
+2022|Mundial|Semifinal|Francia|2|0|Marruecos|2|||2022-12-14
+2022|Mundial|Tercer puesto|Croacia|2|1|Marruecos|2|||2022-12-17
+`;
+
+const MUNDIAL_2018 = `
+2018|Mundial|Grupo A|Rusia|5|0|Arabia Saudita|3|Moscú||2018-06-14
+2018|Mundial|Grupo A|Egipto|0|1|Uruguay|3|Ekaterimburgo||2018-06-15
+2018|Mundial|Grupo A|Rusia|3|1|Egipto|3|San Petersburgo||2018-06-19
+2018|Mundial|Grupo A|Uruguay|1|0|Arabia Saudita|3|Rostov del Don||2018-06-20
+2018|Mundial|Grupo A|Arabia Saudita|2|1|Egipto|3|Volgogrado||2018-06-25
+2018|Mundial|Grupo A|Rusia|0|3|Uruguay|3|Samara||2018-06-25
+2018|Mundial|Grupo B|Marruecos|0|1|Irán|3|San Petersburgo||2018-06-15
+2018|Mundial|Grupo B|Portugal|3|3|España|2|Sochi||2018-06-15
+2018|Mundial|Grupo B|Portugal|1|0|Marruecos|3|Moscú||2018-06-20
+2018|Mundial|Grupo B|Irán|0|1|España|3|Kazán||2018-06-20
+2018|Mundial|Grupo B|Irán|1|1|Portugal|3|Saransk||2018-06-25
+2018|Mundial|Grupo B|España|2|2|Marruecos|3|Kaliningrado||2018-06-25
+2018|Mundial|Grupo C|Francia|2|1|Australia|3|Kazán||2018-06-16
+2018|Mundial|Grupo C|Perú|0|1|Dinamarca|3|Saransk||2018-06-16
+2018|Mundial|Grupo C|Dinamarca|1|1|Australia|3|Samara||2018-06-21
+2018|Mundial|Grupo C|Francia|1|0|Perú|3|Ekaterimburgo||2018-06-21
+2018|Mundial|Grupo C|Australia|0|2|Perú|3|Sochi||2018-06-26
+2018|Mundial|Grupo C|Dinamarca|0|0|Francia|3|Moscú||2018-06-26
+2018|Mundial|Grupo D|Argentina|1|1|Islandia|3|Moscú||2018-06-16
+2018|Mundial|Grupo D|Croacia|2|0|Nigeria|3|Kaliningrado||2018-06-16
+2018|Mundial|Grupo D|Argentina|0|3|Croacia|2|Nizhni Nóvgorod||2018-06-21
+2018|Mundial|Grupo D|Nigeria|2|0|Islandia|3|Volgogrado||2018-06-22
+2018|Mundial|Grupo D|Islandia|1|2|Croacia|3|Rostov del Don||2018-06-26
+2018|Mundial|Grupo D|Nigeria|1|2|Argentina|3|San Petersburgo||2018-06-26
+2018|Mundial|Grupo E|Costa Rica|0|1|Serbia|3|Samara||2018-06-17
+2018|Mundial|Grupo E|Brasil|1|1|Suiza|3|Rostov del Don||2018-06-17
+2018|Mundial|Grupo E|Brasil|2|0|Costa Rica|3|San Petersburgo||2018-06-22
+2018|Mundial|Grupo E|Serbia|1|2|Suiza|3|Kaliningrado||2018-06-22
+2018|Mundial|Grupo E|Serbia|0|2|Brasil|3|Moscú||2018-06-27
+2018|Mundial|Grupo E|Suiza|2|2|Costa Rica|3|Nizhni Nóvgorod||2018-06-27
+2018|Mundial|Grupo F|Alemania|0|1|México|2|Moscú||2018-06-17
+2018|Mundial|Grupo F|Suecia|1|0|Corea del Sur|3|Nizhni Nóvgorod||2018-06-18
+2018|Mundial|Grupo F|Corea del Sur|1|2|México|3|Rostov del Don||2018-06-23
+2018|Mundial|Grupo F|Alemania|2|1|Suecia|3|Sochi||2018-06-23
+2018|Mundial|Grupo F|Corea del Sur|2|0|Alemania|2|Kazán||2018-06-27
+2018|Mundial|Grupo F|México|0|3|Suecia|3|Ekaterimburgo||2018-06-27
+2018|Mundial|Grupo G|Bélgica|3|0|Panamá|3|Sochi||2018-06-18
+2018|Mundial|Grupo G|Túnez|1|2|Inglaterra|3|Volgogrado||2018-06-18
+2018|Mundial|Grupo G|Bélgica|5|2|Túnez|3|Moscú||2018-06-23
+2018|Mundial|Grupo G|Inglaterra|6|1|Panamá|3|Nizhni Nóvgorod||2018-06-24
+2018|Mundial|Grupo G|Inglaterra|0|1|Bélgica|3|Kaliningrado||2018-06-28
+2018|Mundial|Grupo G|Panamá|1|2|Túnez|3|Saransk||2018-06-28
+2018|Mundial|Grupo H|Colombia|1|2|Japón|3|Saransk||2018-06-19
+2018|Mundial|Grupo H|Polonia|1|2|Senegal|3|Moscú||2018-06-19
+2018|Mundial|Grupo H|Japón|2|2|Senegal|3|Ekaterimburgo||2018-06-24
+2018|Mundial|Grupo H|Polonia|0|3|Colombia|3|Kazán||2018-06-24
+2018|Mundial|Grupo H|Japón|0|1|Polonia|3|Volgogrado||2018-06-28
+2018|Mundial|Grupo H|Senegal|0|1|Colombia|3|Samara||2018-06-28
+2018|Mundial|Octavos de final|Francia|4|3|Argentina|2|Kazán||2018-06-30
+2018|Mundial|Octavos de final|Uruguay|2|1|Portugal|2|Sochi||2018-06-30
+2018|Mundial|Octavos de final|Rusia|1|1|España|2|Moscú|Tras alargue. Rusia ganó 4-3 en penales|2018-07-01
+2018|Mundial|Octavos de final|Croacia|1|1|Dinamarca|2|Nizhni Nóvgorod|Tras alargue. Croacia ganó 3-2 en penales|2018-07-01
+2018|Mundial|Octavos de final|Brasil|2|0|México|2|Samara||2018-07-02
+2018|Mundial|Octavos de final|Bélgica|3|2|Japón|2|Rostov del Don||2018-07-02
+2018|Mundial|Octavos de final|Suecia|1|0|Suiza|2|San Petersburgo||2018-07-03
+2018|Mundial|Octavos de final|Colombia|1|1|Inglaterra|2|Moscú|Tras alargue. Inglaterra ganó 4-3 en penales|2018-07-03
+2018|Mundial|Cuartos de final|Uruguay|0|2|Francia|2|Nizhni Nóvgorod||2018-07-06
+2018|Mundial|Cuartos de final|Brasil|1|2|Bélgica|2|Kazán||2018-07-06
+2018|Mundial|Cuartos de final|Suecia|0|2|Inglaterra|2|Samara||2018-07-07
+2018|Mundial|Cuartos de final|Rusia|2|2|Croacia|2|Sochi|Tras alargue. Croacia ganó 4-3 en penales|2018-07-07
+2018|Mundial|Semifinal|Francia|1|0|Bélgica|2|San Petersburgo||2018-07-10
+2018|Mundial|Semifinal|Croacia|2|1|Inglaterra|2|Moscú|Tras alargue|2018-07-11
+2018|Mundial|Tercer puesto|Bélgica|2|0|Inglaterra|2|San Petersburgo||2018-07-14
 `;
 
 const EUROCOPA = `
@@ -238,6 +374,8 @@ const LIBERTADORES = `
 
 const BLOQUES: Array<[string, string]> = [
   [MUNDIAL, "rsssf-mundial"],
+  [MUNDIAL_2022, "rsssf-mundial-2022"],
+  [MUNDIAL_2018, "rsssf-mundial-2018"],
   [EUROCOPA, "rsssf-euro"],
   [CHAMPIONS, "rsssf-champions"],
   [COPA_AMERICA, "wikipedia-copa-america"],

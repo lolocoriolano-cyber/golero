@@ -14,17 +14,17 @@ export const ELO_INICIAL = 1000;
  * Premios y castigos.
  *
  * Están elegidos para que repetir siempre el marcador más común no sea
- * negocio. El 1-0 aparece en el 30% de los partidos fáciles, el 17% de los
- * medios y el 18% de los difíciles, así que contestar siempre 1-0 da ELO
- * negativo en las tres. Lo verifica scripts/revisar-historicos.ts.
+ * negocio. El 1-0 aparece en el 30% de los partidos fáciles y en el 14% de
+ * los medios y difíciles, así que contestar siempre 1-0 da ELO negativo en
+ * las tres. Lo verifica scripts/revisar-historicos.ts.
  *
  * Son un primer cálculo: cuando haya jugadas reales conviene revisarlos con
  * los porcentajes de acierto que se vean de verdad.
  */
 export const DIFICULTADES = [
   { nivel: 1, nombre: "Fácil", detalle: "Finales muy conocidas", premio: 25, castigo: 15 },
-  { nivel: 2, nombre: "Media", detalle: "Finales clásicas", premio: 45, castigo: 18 },
-  { nivel: 3, nombre: "Difícil", detalle: "Partidos viejos y rebuscados", premio: 80, castigo: 25 },
+  { nivel: 2, nombre: "Media", detalle: "Finales y partidos de mundial", premio: 45, castigo: 18 },
+  { nivel: 3, nombre: "Difícil", detalle: "Partidos sueltos, grupos y liga", premio: 80, castigo: 25 },
 ] as const;
 
 export const premioDe = (n: number) => DIFICULTADES.find((d) => d.nivel === n)?.premio ?? 25;

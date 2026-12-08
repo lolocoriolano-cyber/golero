@@ -49,3 +49,44 @@ export async function cargarHistoricos(): Promise<{ enElArchivo: number; enLaBas
   const cuenta = await db.select({ n: sql<number>`COUNT(*)` }).from(triviaMatches);
   return { enElArchivo: filas.length, enLaBase: Number(cuenta[0]?.n ?? 0) };
 }
+
+/**
+ * Copia al minijuego los partidos ya jugados que trajo la API.
+ *
+ * Es lo que hace que el juego no sea solo de finales: a medida que la
+ * sincronización completa el histórico, el pozo de preguntas crece solo con
+ * partidos de liga cualquiera. No gasta ninguna consulta de la API: copia de
+ * una tabla a otra dentro de la misma base.
+ *
+ * Entran como dificultad 3 porque nadie se acuerda del resultado de un
+ * partido suelto, salvo que sea de su equipo, y para eso está el filtro.
+ */
+export async function importarDesdeApi(): Promise<{ copiados: number }> {
+  const res = await db.execute(sql`
+    INSERT INTO trivia_matches
+      (clave, anio, competicion, instancia, equipo_a, goles_a, goles_b, equipo_b,
+       dificultad, sede, nota, fecha, fuente)
+    SELECT
+      CONCAT('api-', m.id),
+      YEAR(m.kickoff_at),
+      c.name,
+      COALESCE(NULLIF(m.round, ''), 'Partido de liga'),
+      ta.name, m.home_goals, m.away_goals, tb.name,
+      3, NULL, NULL, DATE(m.kickoff_at), 'api'
+    FROM matches m
+      JOIN competitions c ON c.id = m.competition_id
+      JOIN teams ta ON ta.id = m.home_team_id
+      JOIN teams tb ON tb.id = m.away_team_id
+    WHERE m.status = 'finished'
+      AND m.home_goals IS NOT NULL
+      AND m.away_goals IS NOT NULL
+      AND ta.name <> tb.name
+    ON DUPLICATE KEY UPDATE
+      goles_a = VALUES(goles_a),
+      goles_b = VALUES(goles_b),
+      competicion = VALUES(competicion),
+      instancia = VALUES(instancia)
+  `);
+  const afectadas = (res as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0;
+  return { copiados: afectadas };
+}

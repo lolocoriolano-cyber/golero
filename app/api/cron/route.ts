@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
+import { importarDesdeApi } from "@/lib/juegos/cargar";
 import { elegirTarea, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
@@ -72,5 +73,15 @@ export async function GET(req: Request) {
   }
 
   const resultado = await correr(tarea);
-  return NextResponse.json({ tarea, ...resultado, quedan: await remaining() });
+
+  // Pasa al minijuego los partidos nuevos que ya terminaron. No gasta
+  // consultas de la API: es una copia dentro de la misma base.
+  let alJuego = 0;
+  try {
+    alJuego = (await importarDesdeApi()).copiados;
+  } catch (e) {
+    console.error("importarDesdeApi", e);
+  }
+
+  return NextResponse.json({ tarea, ...resultado, alJuego, quedan: await remaining() });
 }

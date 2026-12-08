@@ -57,12 +57,18 @@ Primer juego: «Adiviná el resultado». Cuesta una ficha por pregunta, hay 20
 segundos para escribir el resultado exacto, y se gana o pierde ELO con rankings
 semanal, mensual e histórico.
 
-Los partidos **no salen de la API**. Están transcritos a mano en
+Los partidos vienen de dos lados. Los históricos están transcritos a mano en
 `lib/juegos/partidos-historicos.ts` desde RSSSF y Wikipedia, con la fuente
 anotada, y van a su propia tabla (`trivia_matches`) para no mezclarse ni
 duplicarse con los partidos reales de las ligas, que usan otros identificadores.
 `npx tsx scripts/revisar-historicos.ts` busca errores de carga y duplicados.
 `/api/migrate` los vuelve a cargar en cada llamada; es idempotente.
+
+Los otros los copia `importarDesdeApi()` desde la tabla `matches`: cada partido
+ya jugado que trae la sincronización pasa al minijuego como dificultad difícil.
+Corre en cada vuelta del cron y no gasta ninguna consulta de la API, porque es
+una copia dentro de la misma base. Es lo que hace que el juego no sea solo de
+finales y que el pozo de preguntas crezca solo.
 
 Decisiones que conviene recordar:
 
@@ -86,8 +92,14 @@ Decisiones que conviene recordar:
   «Jugador 12».
 - Las semanas y los meses se cortan con hora de Argentina, no UTC.
 
-Lo que falta: más partidos (hoy son 170, y un jugador constante los agota),
-y sumar los partidos que va trayendo la API para que el pozo crezca solo.
+**El encabezado no lee la cookie.** Las fichas que se ven arriba las pide el
+navegador a `/api/mi-estado` después de cargar la página. Si el encabezado leyera
+la sesión en el servidor, todas las páginas pasarían a generarse en cada visita y
+se perdería el cacheo de tablas, partidos y resultados. El minijuego avisa con un
+evento (`golero:fichas`) cuando gasta una, para que el número baje sin recargar.
+
+Lo que falta: más partidos históricos, y ajustar los premios cuando haya jugadas
+reales para medir los porcentajes de acierto.
 
 ## Desarrollo
 
