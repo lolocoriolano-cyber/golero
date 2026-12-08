@@ -421,3 +421,65 @@ export function eventsOfMatch(id: number) {
       .orderBy(asc(matchEvents.minute)),
   );
 }
+
+/**
+ * Equipos de una competición, con lo que ya está guardado: los que figuran
+ * en su tabla de posiciones y los que jugaron algún partido suyo.
+ * No consulta la API.
+ */
+export function teamsOfCompetition(competitionId: number) {
+  return safe("equipos-de-liga", [] as Array<{
+    id: number;
+    name: string;
+    logoUrl: string | null;
+    position: number | null;
+    groupName: string | null;
+  }>, async () => {
+    const deTabla = await db
+      .select({
+        id: teams.id,
+        name: teams.name,
+        logoUrl: teams.logoUrl,
+        position: standings.position,
+        groupName: standings.groupName,
+      })
+      .from(standings)
+      .innerJoin(teams, eq(teams.id, standings.teamId))
+      .where(eq(standings.competitionId, competitionId))
+      .orderBy(asc(standings.groupName), asc(standings.position));
+
+    const yaEstan = new Set(deTabla.map((t) => t.id));
+
+    // Equipos que jugaron en la competición pero todavía no figuran en su tabla
+    // (copas sin tabla, grupos que aún no empezaron).
+    const dePartidos = await db
+      .selectDistinct({ id: teams.id, name: teams.name, logoUrl: teams.logoUrl })
+      .from(matches)
+      .innerJoin(
+        teams,
+        or(eq(teams.id, matches.homeTeamId), eq(teams.id, matches.awayTeamId)),
+      )
+      .where(eq(matches.competitionId, competitionId))
+      .orderBy(asc(teams.name));
+
+    const extra = dePartidos
+      .filter((t) => !yaEstan.has(t.id))
+      .map((t) => ({ ...t, position: null, groupName: null }));
+
+    return [...deTabla, ...extra];
+  });
+}
+
+/** Cuántos equipos tiene cargada cada competición. */
+export function teamCountByCompetition() {
+  return safe("equipos-por-liga", [] as Array<{ slug: string; name: string; equipos: number }>, () =>
+    db
+      .select({
+        slug: competitions.slug,
+        name: competitions.name,
+        equipos: sql<number>`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = ${competitions.id})`,
+      })
+      .from(competitions)
+      .orderBy(asc(competitions.priority)),
+  );
+}
