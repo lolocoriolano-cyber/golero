@@ -96,7 +96,13 @@ export async function GET(req: Request) {
 
     const [comps, totales, ultimas, recientes] = await Promise.all([
       db
-        .select({ id: competitions.id, slug: competitions.slug, name: competitions.name, season: competitions.season })
+        .select({
+          slug: competitions.slug,
+          name: competitions.name,
+          season: competitions.season,
+          equipos: sql<number>`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = ${competitions.id})`,
+          partidos: sql<number>`(SELECT COUNT(*) FROM matches m WHERE m.competition_id = ${competitions.id})`,
+        })
         .from(competitions)
         .orderBy(asc(competitions.priority)),
       db
