@@ -1,8 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { migraciones } from "@/lib/db/migraciones";
+import { aplicarMigraciones } from "@/lib/db/migrar";
 import { aplicarRegalos } from "@/lib/cuentas/regalos";
 import { cargarHistoricos, importarDesdeApi } from "@/lib/juegos/cargar";
 
@@ -30,26 +29,7 @@ export async function GET(req: Request) {
   if (!claveValida(req)) return NextResponse.json({ error: "no autorizado" }, { status: 401 });
 
   try {
-    await db.execute(
-      sql`CREATE TABLE IF NOT EXISTS _migraciones (
-            nombre VARCHAR(255) NOT NULL,
-            aplicada_el DATETIME NOT NULL,
-            PRIMARY KEY (nombre)
-          )`,
-    );
-
-    const filas = await db.execute(sql`SELECT nombre FROM _migraciones`);
-    const hechas = new Set(
-      ((filas as unknown as Array<Array<{ nombre: string }>>)[0] ?? []).map((f) => f.nombre),
-    );
-
-    const aplicadas: string[] = [];
-    for (const m of migraciones) {
-      if (hechas.has(m.nombre)) continue;
-      for (const s of m.sentencias) await db.execute(sql.raw(s));
-      await db.execute(sql`INSERT INTO _migraciones (nombre, aplicada_el) VALUES (${m.nombre}, NOW())`);
-      aplicadas.push(m.nombre);
-    }
+    const resumen = await aplicarMigraciones();
 
     // Los partidos del minijuego no vienen de la API: se cargan del archivo.
     // Es idempotente, así que se puede correr en cada despliegue.
@@ -60,9 +40,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      aplicadas,
-      yaEstaban: migraciones.length - aplicadas.length,
-      total: migraciones.length,
+      ...resumen,
       historicos,
       desdeApi,
       regalos,
