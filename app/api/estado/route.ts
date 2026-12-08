@@ -31,19 +31,32 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const buscarLiga = url.searchParams.get("buscarLiga");
+  const buscarPais = url.searchParams.get("buscarPais");
 
   try {
-    if (buscarLiga) {
+    if (buscarLiga || buscarPais) {
       const counter = new RequestCounter();
       const payload = await apiGet(
         "leagues",
-        { leagueName: buscarLiga, limit: 10 },
+        buscarPais
+          ? { countryCode: buscarPais, limit: 40 }
+          : { leagueName: buscarLiga ?? "", limit: 20 },
         counter,
       );
-      const lista = unwrapList<{ id?: number; name?: string; country?: { name?: string; code?: string }; season?: number }>(payload);
+      const lista = unwrapList<{
+        id?: number;
+        name?: string;
+        country?: { name?: string; code?: string };
+        seasons?: Array<{ season?: number }>;
+      }>(payload);
       return NextResponse.json({
-        buscado: buscarLiga,
-        candidatos: lista.map((l) => ({ id: l.id, nombre: l.name, pais: l.country?.name, temporada: l.season })),
+        buscado: buscarPais ? `país ${buscarPais}` : buscarLiga,
+        candidatos: lista.map((l) => ({
+          id: l.id,
+          nombre: l.name,
+          pais: l.country?.name,
+          temporadas: (l.seasons ?? []).map((s) => s.season).slice(-3),
+        })),
         consultasUsadas: counter.used,
         quedan: await remaining(),
       });
