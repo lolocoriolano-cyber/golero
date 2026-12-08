@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { pais } from "@/lib/traducir";
+import { pais, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
 import { hinchasDe, teamById, teamWiki, teamFinished, teamUpcoming, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
@@ -107,7 +107,7 @@ export default async function Page({ params }: Props) {
                 <Link href={`/ligas/${p.competitionSlug}`} className="font-semibold hover:text-acc">
                   {p.competitionName}
                 </Link>
-                {p.groupName && <span className="text-mut"> · {p.groupName}</span>}
+                {p.groupName && <span className="text-mut"> · {ronda(p.groupName)}</span>}
                 <div className="mt-1 text-mut">
                   Puesto {p.position} · {p.points} puntos en {p.played} partidos · {p.wins}G {p.draws}E {p.losses}P ·
                   goles {p.goalsFor}:{p.goalsAgainst} (diferencia {p.goalsFor - p.goalsAgainst >= 0 ? "+" : ""}

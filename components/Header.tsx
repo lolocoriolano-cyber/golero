@@ -18,6 +18,7 @@ export function Header() {
               generarse en cada visita y perderíamos el cacheo de las tablas y
               los partidos. */}
           <Fichas />
+          <Link href="/censo" className="flex h-11 items-center rounded-[10px] border border-line px-3 text-sm hover:text-acc sm:px-4">Censo</Link>
           <Link href="/cuenta" className="flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Cuenta</Link>
         </div>
       </div>
