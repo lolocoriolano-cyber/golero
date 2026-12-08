@@ -100,11 +100,33 @@ export function finishedMatches(limit = 60): Promise<MatchRow[]> {
   );
 }
 
-export function upcomingMatches(limit = 60): Promise<MatchRow[]> {
-  return safe("proximos", [], () =>
+/**
+ * Próximos partidos (y los que se están jugando), de acá a `dias` días.
+ * Con `competitionId`, solo esa competición.
+ */
+export function upcomingMatches(limit = 60, competitionId?: number, dias = 45): Promise<MatchRow[]> {
+  return safe("proximos", [], () => {
+    const desde = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    const hasta = new Date(Date.now() + dias * 24 * 60 * 60 * 1000);
+    const condiciones = [
+      gte(matches.kickoffAt, desde),
+      lt(matches.kickoffAt, hasta),
+      inArray(matches.status, ["scheduled", "unknown", "live", "postponed"]),
+    ];
+    if (competitionId) condiciones.push(eq(matches.competitionId, competitionId));
+    return selectMatches()
+      .where(and(...condiciones))
+      .orderBy(asc(matches.kickoffAt), asc(competitions.priority))
+      .limit(limit);
+  });
+}
+
+/** Últimos resultados de una competición. */
+export function finishedOfCompetition(competitionId: number, limit = 20): Promise<MatchRow[]> {
+  return safe("resultados-de-liga", [], () =>
     selectMatches()
-      .where(and(gte(matches.kickoffAt, new Date()), inArray(matches.status, ["scheduled", "unknown"])))
-      .orderBy(asc(matches.kickoffAt))
+      .where(and(eq(matches.competitionId, competitionId), eq(matches.status, "finished")))
+      .orderBy(desc(matches.kickoffAt))
       .limit(limit),
   );
 }

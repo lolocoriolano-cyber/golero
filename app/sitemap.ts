@@ -29,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...filas<{ slug: string }>(ligas).flatMap((l) => [
         { url: `${SITE_URL}/ligas/${l.slug}`, changeFrequency: "hourly" as const, priority: 0.7 },
         { url: `${SITE_URL}/estadisticas/${l.slug}`, changeFrequency: "daily" as const, priority: 0.6 },
+        { url: `${SITE_URL}/calendario/${l.slug}`, changeFrequency: "daily" as const, priority: 0.6 },
       ]),
       ...filas<{ id: number }>(equipos).map((e) => ({
         url: `${SITE_URL}/equipos/${e.id}`,

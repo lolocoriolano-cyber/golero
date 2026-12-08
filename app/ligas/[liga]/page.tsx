@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CalendarioPorDia } from "@/components/Calendario";
 import { CuadroView } from "@/components/Cuadro";
 import { TablasPorFase } from "@/components/TablasPorFase";
 import { Card, Escudo, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
 import { armarCuadro } from "@/lib/cuadro";
 import {
   competitionBySlug,
-  matchesOfCompetition,
+  finishedOfCompetition,
+  upcomingMatches,
   matchesWithRound,
   standingsOf,
   teamsOfCompetition,
@@ -27,9 +29,10 @@ export default async function Page({ params }: Props) {
   const comp = await competitionBySlug(liga);
   if (!comp) notFound();
 
-  const [tabla, partidos, equipos, conRonda] = await Promise.all([
+  const [tabla, proximos, resultados, equipos, conRonda] = await Promise.all([
     standingsOf(comp.id, comp.season),
-    matchesOfCompetition(comp.id),
+    upcomingMatches(30, comp.id, 60),
+    finishedOfCompetition(comp.id, 20),
     teamsOfCompetition(comp.id),
     matchesWithRound(comp.id, comp.season),
   ]);
@@ -72,8 +75,16 @@ export default async function Page({ params }: Props) {
           </ul>
         )}
       </Card>
-      <h2 className="mt-2 font-display text-lg font-bold">Partidos</h2>
-      <MatchGroups rows={partidos} conFecha />
+      <div className="mt-2 flex items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">Próximos partidos</h2>
+        <Link href={`/calendario/${comp.slug}`} className="text-sm text-acc hover:underline">
+          Fixture completo
+        </Link>
+      </div>
+      <CalendarioPorDia rows={proximos} mostrarCompeticion={false} />
+
+      <h2 className="mt-2 font-display text-lg font-bold">Últimos resultados</h2>
+      <MatchGroups rows={resultados} conFecha />
     </div>
   );
 }
