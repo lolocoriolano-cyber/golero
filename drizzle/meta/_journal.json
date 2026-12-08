@@ -71,6 +71,13 @@
       "when": 1796768289025,
       "tag": "0009_formaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796769405289,
+      "tag": "0010_descripciones",
+      "breakpoints": true
     }
   ]
 }

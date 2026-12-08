@@ -102,4 +102,12 @@ export const migraciones: Migracion[] = [
       "CREATE TABLE `match_lineups` (\n\t`match_id` int NOT NULL,\n\t`team_id` int NOT NULL,\n\t`formation` varchar(20),\n\t`titulares` text NOT NULL,\n\t`suplentes` text NOT NULL,\n\t`fetched_at` datetime NOT NULL,\n\tCONSTRAINT `match_lineups_match_id_team_id_pk` PRIMARY KEY(`match_id`,`team_id`)\n);",
     ],
   },
+  {
+    nombre: "0010_descripciones.sql",
+    sentencias: [
+      "ALTER TABLE `team_wikidata` ADD `description` text;",
+      "ALTER TABLE `team_wikidata` ADD `wiki_url` varchar(300);",
+      "ALTER TABLE `team_wikidata` ADD `desc_checked_at` datetime;",
+    ],
+  },
 ];

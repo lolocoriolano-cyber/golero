@@ -87,7 +87,7 @@ export default function Page() {
         <p>
           Partidos, resultados, tablas, formaciones, estadios y estadísticas vienen de la API de{" "}
           <strong>Highlightly</strong>. La fecha de fundación de los clubes y la inauguración de los estadios vienen de{" "}
-          <strong>Wikidata</strong>. No inventamos datos: si algo no está en esas fuentes, no lo mostramos.
+          <strong>Wikidata</strong>, y la descripción de cada club es el resumen de su artículo de <strong>Wikipedia</strong> (licencia CC BY-SA 4.0). No inventamos datos: si algo no está en esas fuentes, no lo mostramos.
         </p>
       </Seccion>
 

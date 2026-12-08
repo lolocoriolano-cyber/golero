@@ -14,10 +14,10 @@
  * Los títulos no se toman de acá a propósito: en Wikidata están incompletos
  * (River figura con 22 ligas) y mezclados con torneos juveniles.
  */
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { competitions, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
-import { encontrarClub, type Elegido } from "@/lib/wikidata-clubes";
+import { encontrarClub, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
 
 /**
  * Completa de a pocos clubes por vez. Los encontrados se revisan cada 90
@@ -85,4 +85,35 @@ export async function completarWikidata(cantidad = 3) {
     hechos.push({ equipo: t.name, qid: fila.qid });
   }
   return hechos;
+}
+
+/**
+ * Descripciones de los clubes ya encontrados en Wikidata, de a pocos por
+ * vez. Se revisan cada 60 días por si el artículo cambió.
+ */
+export async function completarDescripciones(cantidad = 3) {
+  const ahora = new Date();
+  const hace60 = new Date(ahora.getTime() - 60 * 24 * 60 * 60 * 1000);
+  const pendientes = await db
+    .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid })
+    .from(teamWikidata)
+    .where(and(isNotNull(teamWikidata.qid), or(isNull(teamWikidata.descChecked), lt(teamWikidata.descChecked, hace60))))
+    .limit(cantidad);
+
+  let hechas = 0;
+  for (const p of pendientes) {
+    let r: Awaited<ReturnType<typeof resumenWikipedia>> = null;
+    try {
+      r = await resumenWikipedia(p.qid as string);
+    } catch (e) {
+      console.error("wikipedia", p.qid, e);
+      continue;
+    }
+    await db
+      .update(teamWikidata)
+      .set({ description: r?.texto ?? null, wikiUrl: r?.url ?? null, descChecked: ahora })
+      .where(eq(teamWikidata.teamId, p.teamId));
+    if (r) hechas++;
+  }
+  return { revisados: pendientes.length, conDescripcion: hechas };
 }

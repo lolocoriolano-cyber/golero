@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pais } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
-import { hinchasDe, teamById, teamWiki, teamMatches, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
+import { hinchasDe, teamById, teamWiki, teamFinished, teamUpcoming, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -23,8 +23,9 @@ export default async function Page({ params }: Props) {
   const t = await teamById(id);
   if (!t) notFound();
 
-  const [partidos, posiciones, estadio, plantel, goleadores, hinchas] = await Promise.all([
-    teamMatches(id),
+  const [proximos, resultados, posiciones, estadio, plantel, goleadores, hinchas] = await Promise.all([
+    teamUpcoming(id),
+    teamFinished(id),
     teamStandings(id),
     teamVenue(id),
     teamSquad(id),
@@ -45,6 +46,27 @@ export default async function Page({ params }: Props) {
           </p>
         </div>
       </div>
+
+      {wiki?.description && (
+        <Card title={esClub ? "Sobre el club" : "Sobre el equipo"}>
+          <p className="text-sm leading-relaxed">{wiki.description}</p>
+          <p className="mt-3 text-xs text-mut">
+            Fuente:{" "}
+            <a href={wiki.wikiUrl ?? "#"} target="_blank" rel="noopener noreferrer" className="hover:text-acc">
+              Wikipedia
+            </a>{" "}
+            · Texto bajo licencia{" "}
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/deed.es"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-acc"
+            >
+              CC BY-SA 4.0
+            </a>
+          </p>
+        </Card>
+      )}
 
       <Card title={esClub ? "Información del club" : "Información"}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
@@ -121,8 +143,11 @@ export default async function Page({ params }: Props) {
         </Card>
       )}
 
-      <h2 className="mt-2 font-display text-lg font-bold">Partidos</h2>
-      <MatchGroups rows={partidos} conFecha />
+      <h2 className="mt-2 font-display text-lg font-bold">Próximos partidos</h2>
+      {proximos.length > 0 ? <MatchGroups rows={proximos} conFecha /> : <Card><NoData>No tiene partidos programados por ahora.</NoData></Card>}
+
+      <h2 className="mt-2 font-display text-lg font-bold">Últimos resultados</h2>
+      <MatchGroups rows={resultados} conFecha />
     </div>
   );
 }

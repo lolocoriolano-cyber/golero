@@ -195,6 +195,10 @@ export const teamWikidata = mysqlTable("team_wikidata", {
   venueName: varchar("venue_name", { length: 160 }),
   venueOpened: varchar("venue_opened", { length: 10 }),
   checkedAt: datetime("checked_at", { mode: "date" }).notNull(),
+  /** Resumen del artículo de Wikipedia del club (CC BY-SA), con su dirección. */
+  description: text("description"),
+  wikiUrl: varchar("wiki_url", { length: 300 }),
+  descChecked: datetime("desc_checked_at", { mode: "date" }),
 });
 
 /**

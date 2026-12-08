@@ -309,6 +309,32 @@ export function teamMatches(id: number, limit = 30): Promise<MatchRow[]> {
   );
 }
 
+/** Próximos partidos de un equipo (y el que esté jugando). */
+export function teamUpcoming(id: number, limit = 10): Promise<MatchRow[]> {
+  return safe("proximos-de-equipo", [], () =>
+    selectMatches()
+      .where(
+        and(
+          or(eq(matches.homeTeamId, id), eq(matches.awayTeamId, id)),
+          gte(matches.kickoffAt, new Date(Date.now() - 3 * 60 * 60 * 1000)),
+          inArray(matches.status, ["scheduled", "unknown", "live", "postponed"]),
+        ),
+      )
+      .orderBy(asc(matches.kickoffAt))
+      .limit(limit),
+  );
+}
+
+/** Últimos resultados de un equipo. */
+export function teamFinished(id: number, limit = 15): Promise<MatchRow[]> {
+  return safe("resultados-de-equipo", [], () =>
+    selectMatches()
+      .where(and(or(eq(matches.homeTeamId, id), eq(matches.awayTeamId, id)), eq(matches.status, "finished")))
+      .orderBy(desc(matches.kickoffAt))
+      .limit(limit),
+  );
+}
+
 /** En qué tablas aparece el equipo y en qué puesto. */
 export function teamStandings(id: number) {
   return safe("posiciones-de-equipo", [] as Array<{

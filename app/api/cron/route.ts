@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
-import { completarWikidata } from "@/lib/wikidata";
+import { completarDescripciones, completarWikidata } from "@/lib/wikidata";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
@@ -133,11 +133,17 @@ export async function GET(req: Request) {
   // Fundación y estadios desde Wikidata, de a pocos clubes por vuelta. No
   // gasta consultas de Highlightly. Solo si quedó tiempo en esta vuelta.
   let wikidata: Awaited<ReturnType<typeof completarWikidata>> | string = [];
+  let descripciones: Awaited<ReturnType<typeof completarDescripciones>> | string | null = null;
   if (pedida === "auto" && Date.now() - inicio < 70_000) {
     try {
       wikidata = await completarWikidata(3);
     } catch (e) {
       wikidata = e instanceof Error ? e.message : String(e);
+    }
+    try {
+      descripciones = await completarDescripciones(3);
+    } catch (e) {
+      descripciones = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -149,6 +155,7 @@ export async function GET(req: Request) {
     planGrande: grande,
     alJuego,
     wikidata,
+    descripciones,
     quedan: await remaining(),
   });
 }

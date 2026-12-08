@@ -223,3 +223,26 @@ export async function encontrarClub(nombre: string, pais: string | null, estadio
   };
 }
 
+
+/**
+ * Resumen del artículo de Wikipedia en castellano del club (el primer
+ * párrafo, como lo da la API de Wikipedia). El texto es CC BY-SA: la página
+ * lo muestra citando la fuente con su enlace y la licencia.
+ * Si el club no tiene artículo en castellano, no se muestra nada.
+ */
+export async function resumenWikipedia(qid: string): Promise<{ texto: string; url: string } | null> {
+  const filas = await sparql(`
+    SELECT ?art WHERE { ?art schema:about wd:${qid} ; schema:isPartOf <https://es.wikipedia.org/> . } LIMIT 1`);
+  const art = filas[0]?.art?.value;
+  if (!art) return null;
+  const titulo = art.split("/wiki/")[1];
+  if (!titulo) return null;
+  const r = (await pedir(`https://es.wikipedia.org/api/rest_v1/page/summary/${titulo}`)) as {
+    type?: string;
+    extract?: string;
+    content_urls?: { desktop?: { page?: string } };
+  };
+  const texto = (r.extract ?? "").trim();
+  if (r.type !== "standard" || texto.length < 80) return null;
+  return { texto: texto.slice(0, 1500), url: r.content_urls?.desktop?.page ?? art };
+}
