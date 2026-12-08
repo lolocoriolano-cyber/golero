@@ -153,7 +153,7 @@ export function mapStandingRow(
 export function unwrapList<T>(payload: unknown): T[] {
   if (Array.isArray(payload)) return payload as T[];
   if (payload && typeof payload === "object") {
-    for (const k of ["data", "matches", "results", "standings", "leagues", "response"]) {
+    for (const k of ["data", "groups", "matches", "results", "standings", "leagues", "response"]) {
       const v = (payload as Record<string, unknown>)[k];
       if (Array.isArray(v)) return v as T[];
     }
