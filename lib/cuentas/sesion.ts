@@ -27,6 +27,8 @@ export type UsuarioSesion = {
   estado: EstadoFichas;
   /** Equipo del censo: null si todavía no eligió, 0 si no es hincha de ninguno. */
   favoriteTeamId: number | null;
+  /** Nombre público para amigos y perfil; null si todavía no lo eligió. */
+  username: string | null;
 };
 
 /** Crea la sesión y deja la cookie. Solo se puede llamar desde una acción del servidor. */
@@ -78,6 +80,7 @@ export async function usuarioActual(): Promise<UsuarioSesion | null> {
     fichas: number;
     fichasAt: Date;
     favoriteTeamId: number | null;
+    username: string | null;
   }>;
   try {
     filas = await db
@@ -89,6 +92,7 @@ export async function usuarioActual(): Promise<UsuarioSesion | null> {
         fichas: users.fichas,
         fichasAt: users.fichasAt,
         favoriteTeamId: users.favoriteTeamId,
+        username: users.username,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -109,6 +113,7 @@ export async function usuarioActual(): Promise<UsuarioSesion | null> {
     createdAt: u.createdAt,
     estado: calcularFichas(u.fichas, u.fichasAt),
     favoriteTeamId: u.favoriteTeamId,
+    username: u.username,
   };
 }
 

@@ -110,4 +110,18 @@ export const migraciones: Migracion[] = [
       "ALTER TABLE `team_wikidata` ADD `desc_checked_at` datetime;",
     ],
   },
+  {
+    nombre: "0011_ambitious_cannonball.sql",
+    sentencias: [
+      "CREATE TABLE `duel_answers` (\n\t`duel_id` int NOT NULL,\n\t`n` int NOT NULL,\n\t`user_id` int NOT NULL,\n\t`answer` varchar(80) NOT NULL,\n\t`correct` boolean NOT NULL,\n\t`points` int NOT NULL DEFAULT 0,\n\t`answered_at` datetime(3) NOT NULL,\n\tCONSTRAINT `duel_answers_duel_id_n_user_id_pk` PRIMARY KEY(`duel_id`,`n`,`user_id`)\n);",
+      "CREATE TABLE `duel_rounds` (\n\t`duel_id` int NOT NULL,\n\t`n` int NOT NULL,\n\t`team_id` int NOT NULL,\n\t`team_name` varchar(120) NOT NULL,\n\t`logo_url` varchar(400) NOT NULL,\n\tCONSTRAINT `duel_rounds_duel_id_n_pk` PRIMARY KEY(`duel_id`,`n`)\n);",
+      "CREATE TABLE `duels` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`challenger_id` int NOT NULL,\n\t`opponent_id` int NOT NULL,\n\t`status` varchar(12) NOT NULL DEFAULT 'invitado',\n\t`total_rounds` int NOT NULL DEFAULT 10,\n\t`current_round` int NOT NULL DEFAULT 0,\n\t`round_started_at` datetime(3),\n\t`round_ended_at` datetime(3),\n\t`score_challenger` int NOT NULL DEFAULT 0,\n\t`score_opponent` int NOT NULL DEFAULT 0,\n\t`winner_id` int,\n\t`created_at` datetime NOT NULL,\n\t`started_at` datetime,\n\t`finished_at` datetime,\n\t`challenger_seen_at` datetime,\n\t`opponent_seen_at` datetime,\n\tCONSTRAINT `duels_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `friendships` (\n\t`user_low` int NOT NULL,\n\t`user_high` int NOT NULL,\n\t`requested_by` int NOT NULL,\n\t`status` varchar(12) NOT NULL DEFAULT 'pendiente',\n\t`created_at` datetime NOT NULL,\n\t`accepted_at` datetime,\n\tCONSTRAINT `friendships_user_low_user_high_pk` PRIMARY KEY(`user_low`,`user_high`)\n);",
+      "ALTER TABLE `users` ADD `username` varchar(20);",
+      "ALTER TABLE `users` ADD CONSTRAINT `users_username_idx` UNIQUE(`username`);",
+      "CREATE INDEX `duels_challenger_idx` ON `duels` (`challenger_id`,`status`);",
+      "CREATE INDEX `duels_opponent_idx` ON `duels` (`opponent_id`,`status`);",
+      "CREATE INDEX `friendships_high_idx` ON `friendships` (`user_high`);",
+    ],
+  },
 ];

@@ -145,6 +145,15 @@ Desde 1.000 consultas diarias (`PLAN_GRANDE` en `lib/planificador.ts`):
   no una sola. Con el cron cada minuto, el vivo se refresca a cada minuto.
 - Las cuotas por tarea son partes del límite (`PARTES`), no números fijos.
 
+## Amigos, perfiles y desafíos
+
+- **Usuario público**: cada cuenta puede elegir uno (`users.username`, único, minúsculas/números/guion bajo, 3–20). Sin usuario no hay perfil ni amigos. Se elige en `/cuenta`.
+- **Amigos** (`friendships`): solicitud y aceptación; una fila por pareja con el id menor primero. Perfil público en `/perfil/[usuario]` (usuario, equipo, puntajes, desafíos); `/amigos` administra todo.
+- **Desafío «Escudos»** (`duels`, `duel_rounds`, `duel_answers`): 1 contra 1 en vivo entre amigos, 10 escudos de equipos reales (los que tienen escudo en las 25 competiciones principales), 15 s cada uno, respuesta escrita. Acertar da 100 y la rapidez suma hasta 50. No gasta fichas y no mueve el ELO.
+- **Cómo funciona el en vivo**: no hay procesos aparte. Cada jugador consulta `GET /api/duelos/[id]` cada 1,2 s; el servidor bloquea la fila del desafío, pone al día lo vencido (cierra la ronda, pasa a la siguiente, termina) y responde. La respuesta correcta sale recién al cerrarse la ronda. Reglas en `lib/duelos/reglas.ts`, motor en `lib/duelos/motor.ts`.
+- **Avisos**: `AvisoDesafio` (en el layout) consulta `/api/duelos/pendientes` cada 6 s con la pestaña visible y solo si hay sesión.
+- Al borrar la cuenta se borran amistades y desafíos.
+
 ## Desarrollo
 
 ```bash

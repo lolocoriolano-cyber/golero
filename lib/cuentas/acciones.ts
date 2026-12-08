@@ -1,9 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { gamePeriodScores, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
+import { duelAnswers, duelRounds, duels, friendships, gamePeriodScores, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
+import { revisarUsuario } from "@/lib/duelos/reglas";
 import { CAMPO_TRAMPA, reservarCuentaPorIp, revisarMarca } from "./antibot";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
 import { abrirSesion, cerrarSesion, limpiarSesionesVencidas, usuarioActual } from "./sesion";
@@ -111,6 +112,24 @@ export async function accionNombre(_previo: EstadoForm, datos: FormData): Promis
   return { aviso: nombre ? "Nombre guardado." : "Nombre borrado." };
 }
 
+/** El usuario público: único, en minúsculas. Lo usan el perfil y los amigos. */
+export async function accionUsuario(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const usuario = await usuarioActual();
+  if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
+  const v = revisarUsuario(texto(datos.get("usuario")));
+  if (!v.ok) return { error: v.error };
+  if (v.usuario === usuario.username) return { aviso: "Ese ya es tu usuario." };
+  try {
+    await db.update(users).set({ username: v.usuario }).where(eq(users.id, usuario.id));
+  } catch (e) {
+    const codigos = [e, (e as { cause?: unknown })?.cause].map((x) => (x as { errno?: number } | undefined)?.errno);
+    if (codigos.includes(1062)) return { error: "Ese usuario ya está en uso. Probá con otro." };
+    console.error("usuario", e);
+    return { error: "No se pudo guardar el usuario." };
+  }
+  return { aviso: `Listo: ahora sos @${v.usuario}.` };
+}
+
 export async function accionEquipo(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const usuario = await usuarioActual();
   if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
@@ -142,6 +161,18 @@ export async function accionBorrarCuenta(_previo: EstadoForm, datos: FormData): 
 
   try {
     await db.transaction(async (tx) => {
+      // Amigos y desafíos: se borran los de la persona y todo lo que cuelga de ellos.
+      const suyos = await tx
+        .select({ id: duels.id })
+        .from(duels)
+        .where(or(eq(duels.challengerId, usuario.id), eq(duels.opponentId, usuario.id)));
+      if (suyos.length) {
+        const ids = suyos.map((d) => d.id);
+        await tx.delete(duelAnswers).where(inArray(duelAnswers.duelId, ids));
+        await tx.delete(duelRounds).where(inArray(duelRounds.duelId, ids));
+        await tx.delete(duels).where(inArray(duels.id, ids));
+      }
+      await tx.delete(friendships).where(or(eq(friendships.userLow, usuario.id), eq(friendships.userHigh, usuario.id)));
       await tx.delete(quizRounds).where(eq(quizRounds.userId, usuario.id));
       await tx.delete(gameRounds).where(eq(gameRounds.userId, usuario.id));
       await tx.delete(gamePeriodScores).where(eq(gamePeriodScores.userId, usuario.id));

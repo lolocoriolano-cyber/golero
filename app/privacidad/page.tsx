@@ -50,7 +50,10 @@ export default function Page() {
           </li>
           <li>
             <strong>Tu equipo</strong>, para el censo de hinchas. En el censo solo publicamos totales por equipo, nunca
-            quién eligió qué.
+            quién eligió qué. Si además elegís un usuario, tu equipo se ve en tu perfil público (ver más abajo).
+          </li>
+          <li>
+            <strong>Tu usuario, tus amigos y tus desafíos</strong>, si elegís un usuario para jugar con otras personas.
           </li>
           <li>
             <strong>Tus fichas, jugadas y puntajes</strong> de los minijuegos.
@@ -61,6 +64,22 @@ export default function Page() {
           funcione y no sirve para seguirte en otros sitios.
         </p>
         <p>No vendemos ni compartimos tus datos con nadie.</p>
+      </Seccion>
+
+      <Seccion titulo="Usuario, perfil público y amigos">
+        <p>
+          Elegir un usuario es <strong>opcional</strong>. Mientras no lo elijas, no tenés perfil público ni podés ser
+          encontrado por otras personas.
+        </p>
+        <p>
+          Si lo elegís, cualquiera que conozca tu usuario puede ver tu perfil: <strong>tu usuario, el equipo del que
+          sos hincha, desde cuándo estás en Golero, tus puntajes en los minijuegos y tus últimos desafíos</strong>. No
+          se muestra tu correo ni tu nombre para mostrar. Los perfiles no aparecen en buscadores.
+        </p>
+        <p>
+          Solo tus amigos (los que aceptaron tu solicitud) pueden desafiarte. Podés quitar a un amigo o cambiar tu
+          usuario cuando quieras, y si borrás tu cuenta se borran también tus amistades y tus desafíos.
+        </p>
       </Seccion>
 
       <Seccion titulo="Publicidad (Google AdSense)">

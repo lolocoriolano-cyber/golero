@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FormBorrarCuenta, FormEquipo, FormNombre } from "@/components/cuenta/Formularios";
+import { FormBorrarCuenta, FormEquipo, FormNombre, FormUsuario } from "@/components/cuenta/Formularios";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
 import { accionSalir } from "@/lib/cuentas/acciones";
@@ -117,8 +117,7 @@ export default async function Page() {
         </div>
 
         <p className="mt-3 text-xs text-mut">
-          Se recargan {FICHAS_POR_CICLO} cada {HORAS_CICLO} horas. Los minijuegos todavía no están hechos:
-          por ahora las fichas se juntan y no se gastan en nada.
+          Se recargan {FICHAS_POR_CICLO} cada {HORAS_CICLO} horas. Se gastan al jugar los minijuegos.
         </p>
       </Card>
 
@@ -134,6 +133,23 @@ export default async function Page() {
           </div>
         </dl>
         <FormNombre actual={usuario.displayName} />
+      </Card>
+
+      <Card title="Amigos y desafíos">
+        <p className="mb-4 text-sm text-mut">
+          Elegí un usuario para tener perfil público, agregar amigos y desafiarlos a adivinar escudos en vivo.
+        </p>
+        <FormUsuario actual={usuario.username} />
+        {usuario.username && (
+          <div className="mt-4 flex flex-wrap gap-2 text-sm">
+            <Link href={`/perfil/${usuario.username}`} className="flex h-11 items-center rounded-[10px] border border-line px-4 hover:text-acc">
+              Mi perfil
+            </Link>
+            <Link href="/amigos" className="flex h-11 items-center rounded-[10px] border border-line px-4 hover:text-acc">
+              Mis amigos
+            </Link>
+          </div>
+        )}
       </Card>
 
       <Card title="Tu equipo">

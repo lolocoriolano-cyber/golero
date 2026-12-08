@@ -5,6 +5,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "./globals.css";
 import { Header } from "@/components/Header";
+import { AvisoDesafio } from "@/components/amigos/AvisoDesafio";
 import { Pie } from "@/components/Pie";
 import { BottomNav } from "@/components/NavLinks";
 import { SITE_URL } from "@/lib/site";
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="mx-auto max-w-[1200px] px-4 pb-8 pt-6 md:px-6 md:pb-10">{children}</main>
         <Pie />
         <BottomNav />
+        <AvisoDesafio />
       </body>
     </html>
   );

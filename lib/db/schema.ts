@@ -245,8 +245,14 @@ export const users = mysqlTable(
     lastLoginAt: datetime("last_login_at", { mode: "date" }),
     /** El equipo del que es hincha, para el censo. 0 = de ninguno; null = no eligió. */
     favoriteTeamId: int("favorite_team_id"),
+    /** Nombre público para el perfil y los amigos: minúsculas, números y guion bajo. Único; null = todavía no eligió. */
+    username: varchar("username", { length: 20 }),
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_equipo_idx").on(t.favoriteTeamId)],
+  (t) => [
+    uniqueIndex("users_email_idx").on(t.email),
+    index("users_equipo_idx").on(t.favoriteTeamId),
+    uniqueIndex("users_username_idx").on(t.username),
+  ],
 );
 
 /**
@@ -282,6 +288,84 @@ export const signupLimits = mysqlTable("signup_limits", {
   cuentas: int("cuentas").notNull().default(0),
   dia: varchar("dia", { length: 10 }).notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Amigos y desafíos
+// ---------------------------------------------------------------------------
+
+/**
+ * Una fila por pareja. `userLow` es siempre el id menor, así la pareja no se
+ * puede repetir al revés. `requestedBy` es quien mandó la solicitud.
+ * status: pendiente | aceptada
+ */
+export const friendships = mysqlTable(
+  "friendships",
+  {
+    userLow: int("user_low").notNull(),
+    userHigh: int("user_high").notNull(),
+    requestedBy: int("requested_by").notNull(),
+    status: varchar("status", { length: 12 }).notNull().default("pendiente"),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    acceptedAt: datetime("accepted_at", { mode: "date" }),
+  },
+  (t) => [primaryKey({ columns: [t.userLow, t.userHigh] }), index("friendships_high_idx").on(t.userHigh)],
+);
+
+/**
+ * Desafío en vivo entre dos amigos: adivinar de qué equipo es cada escudo.
+ * status: invitado | jugando | terminado | rechazado | cancelado | vencido
+ * `currentRound` es la pregunta en curso (1, 2, ...); 0 mientras no empezó.
+ * `roundEndedAt` queda vacío mientras la pregunta está abierta.
+ */
+export const duels = mysqlTable(
+  "duels",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    challengerId: int("challenger_id").notNull(),
+    opponentId: int("opponent_id").notNull(),
+    status: varchar("status", { length: 12 }).notNull().default("invitado"),
+    totalRounds: int("total_rounds").notNull().default(10),
+    currentRound: int("current_round").notNull().default(0),
+    roundStartedAt: datetime("round_started_at", { mode: "date", fsp: 3 }),
+    roundEndedAt: datetime("round_ended_at", { mode: "date", fsp: 3 }),
+    scoreChallenger: int("score_challenger").notNull().default(0),
+    scoreOpponent: int("score_opponent").notNull().default(0),
+    winnerId: int("winner_id"),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    startedAt: datetime("started_at", { mode: "date" }),
+    finishedAt: datetime("finished_at", { mode: "date" }),
+    challengerSeenAt: datetime("challenger_seen_at", { mode: "date" }),
+    opponentSeenAt: datetime("opponent_seen_at", { mode: "date" }),
+  },
+  (t) => [index("duels_challenger_idx").on(t.challengerId, t.status), index("duels_opponent_idx").on(t.opponentId, t.status)],
+);
+
+/** Los escudos del desafío, sorteados al aceptar. La respuesta nunca sale de la base hasta que cierra la ronda. */
+export const duelRounds = mysqlTable(
+  "duel_rounds",
+  {
+    duelId: int("duel_id").notNull(),
+    n: int("n").notNull(),
+    teamId: int("team_id").notNull(),
+    teamName: varchar("team_name", { length: 120 }).notNull(),
+    logoUrl: varchar("logo_url", { length: 400 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.n] })],
+);
+
+export const duelAnswers = mysqlTable(
+  "duel_answers",
+  {
+    duelId: int("duel_id").notNull(),
+    n: int("n").notNull(),
+    userId: int("user_id").notNull(),
+    answer: varchar("answer", { length: 80 }).notNull(),
+    correct: boolean("correct").notNull(),
+    points: int("points").notNull().default(0),
+    answeredAt: datetime("answered_at", { mode: "date", fsp: 3 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.n, t.userId] })],
+);
 
 // ---------------------------------------------------------------------------
 // Minijuegos

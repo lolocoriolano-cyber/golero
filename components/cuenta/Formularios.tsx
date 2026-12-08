@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { accionBorrarCuenta, accionEquipo, accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
+import { accionBorrarCuenta, accionEquipo, accionIngreso, accionNombre, accionRegistro, accionUsuario, type EstadoForm } from "@/lib/cuentas/acciones";
+import { USUARIO_MAX } from "@/lib/duelos/reglas";
 import {
   MAX_LARGO_CLAVE,
   MAX_LARGO_CORREO,
@@ -245,6 +246,38 @@ export function FormBorrarCuenta() {
         className="h-11 rounded-[10px] border border-[color:var(--live,#FF8A7A)] px-4 text-sm font-medium text-[color:var(--live,#FF8A7A)] disabled:opacity-60"
       >
         {pendiente ? "Borrando…" : "Borrar mi cuenta"}
+      </button>
+    </form>
+  );
+}
+
+export function FormUsuario({ actual }: { actual: string | null }) {
+  const [estado, accion, pendiente] = useActionState(accionUsuario, inicial);
+
+  return (
+    <form action={accion} className="flex flex-col gap-3">
+      <Aviso estado={estado} />
+      <div>
+        <Etiqueta htmlFor="usuario">Tu usuario</Etiqueta>
+        <input
+          id="usuario"
+          name="usuario"
+          type="text"
+          maxLength={USUARIO_MAX + 1}
+          defaultValue={actual ?? ""}
+          placeholder="ej: juan_10"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-describedby="ayuda-usuario"
+          className={claseCampo}
+        />
+        <p id="ayuda-usuario" className="mt-1.5 text-xs text-mut">
+          Es el nombre con el que te buscan tus amigos y el de tu perfil público. Letras sin tildes, números y guion bajo.
+        </p>
+      </div>
+      <button type="submit" disabled={pendiente} className="h-11 rounded-[10px] border border-line px-4 text-sm font-medium hover:text-acc disabled:opacity-60">
+        {pendiente ? "Guardando…" : actual ? "Cambiar usuario" : "Elegir usuario"}
       </button>
     </form>
   );
