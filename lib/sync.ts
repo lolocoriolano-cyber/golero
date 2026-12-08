@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { apiGet, RequestCounter } from "@/lib/api/client";
 import { BudgetExhausted, remaining } from "@/lib/api/budget";
 import {
@@ -221,6 +221,7 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
 
   const encontradas: Array<{ slug: string; id: number; name: string; candidatos: string[] }> = [];
   const sinResultado: string[] = [];
+  const corregidas: string[] = [];
 
   const normal = (s?: string | null) =>
     (s ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim();
@@ -230,6 +231,20 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
 
     // Si ya sabemos el id (fijado a mano tras revisar los candidatos), no se gasta consulta.
     if (typeof c.apiId === "number") {
+      // El slug es único: si lo ocupa otro id (porque antes se detectó mal, como
+      // la Serie A de Brasil en lugar de la de Italia), se libera junto con sus datos.
+      const ocupado = await db
+        .select({ id: competitions.id })
+        .from(competitions)
+        .where(and(eq(competitions.slug, c.slug), ne(competitions.id, c.apiId)));
+
+      for (const viejo of ocupado) {
+        await db.delete(standings).where(eq(standings.competitionId, viejo.id));
+        await db.delete(matches).where(eq(matches.competitionId, viejo.id));
+        await db.delete(competitions).where(eq(competitions.id, viejo.id));
+        corregidas.push(`${c.slug}: ${viejo.id} -> ${c.apiId}`);
+      }
+
       await db
         .insert(competitions)
         .values({ id: c.apiId, slug: c.slug, name: c.name, countryName: c.area.slice(0, 80), priority: i })
@@ -282,7 +297,7 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
     });
   }
 
-  return { encontradas, sinResultado, yaEstaban: yaEstan.size };
+  return { encontradas, sinResultado, corregidas, yaEstaban: yaEstan.size };
 }
 
 /** Envuelve una tarea y deja constancia en sync_runs, también si falla. */
