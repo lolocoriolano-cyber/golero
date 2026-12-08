@@ -36,27 +36,38 @@ export async function GET(req: Request) {
   try {
     if (buscarLiga || buscarPais) {
       const counter = new RequestCounter();
-      const payload = await apiGet(
-        "leagues",
-        buscarPais
-          ? { countryCode: buscarPais, limit: 40 }
-          : { leagueName: buscarLiga ?? "", limit: 20 },
-        counter,
-      );
-      const lista = unwrapList<{
+      type Liga = {
         id?: number;
         name?: string;
         country?: { name?: string; code?: string };
         seasons?: Array<{ season?: number }>;
-      }>(payload);
-      return NextResponse.json({
-        buscado: buscarPais ? `país ${buscarPais}` : buscarLiga,
-        candidatos: lista.map((l) => ({
+      };
+
+      // Varios países separados por coma, para verificar todo en una pasada.
+      const paises = (buscarPais ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+      const consultas = paises.length > 0 ? paises : [null];
+      const resultados: Record<string, unknown> = {};
+
+      for (const pais of consultas) {
+        const payload = await apiGet(
+          "leagues",
+          pais ? { countryCode: pais, limit: 40 } : { leagueName: buscarLiga ?? "", limit: 20 },
+          counter,
+        );
+        // Solo las ligas grandes: las regionales y juveniles ensucian la lista.
+        const lista = unwrapList<Liga>(payload)
+          .filter((l) => !/( U\d|women|youth|- [23]|femin)/i.test(l.name ?? ""))
+          .slice(0, 12);
+        resultados[pais ?? (buscarLiga as string)] = lista.map((l) => ({
           id: l.id,
           nombre: l.name,
           pais: l.country?.name,
-          temporadas: (l.seasons ?? []).map((s) => s.season).slice(-3),
-        })),
+          temporadaMax: Math.max(...(l.seasons ?? []).map((s) => s.season ?? 0), 0) || null,
+        }));
+      }
+
+      return NextResponse.json({
+        resultados,
         consultasUsadas: counter.used,
         quedan: await remaining(),
       });
