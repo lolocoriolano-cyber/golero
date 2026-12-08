@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstalarApp } from "./InstalarApp";
 
 /** Pie de página: enlaces legales y de dónde salen los datos. */
 export function Pie() {
@@ -16,6 +17,7 @@ export function Pie() {
           <Link href="/estadisticas" className="hover:text-acc">
             Estadísticas
           </Link>
+          <InstalarApp />
         </nav>
       </div>
     </footer>

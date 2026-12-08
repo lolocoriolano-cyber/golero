@@ -29,9 +29,12 @@ export const metadata: Metadata = {
     description: "Partidos en vivo, resultados, tablas, cuadros y estadísticas del fútbol mundial.",
   },
   twitter: { card: "summary" },
+  applicationName: "Golero",
+  appleWebApp: { capable: true, title: "Golero", statusBarStyle: "black-translucent" },
+  icons: { icon: [{ url: "/icons/favicon-48.png", sizes: "48x48" }, { url: "/icons/icon-192.png", sizes: "192x192" }], apple: "/icons/apple-touch-icon.png" },
   other: { "google-adsense-account": ADSENSE_CLIENTE },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0E1116" };
 
 const themeScript = `try{if(localStorage.getItem("theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`;
 
