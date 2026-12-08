@@ -45,12 +45,12 @@ export function InstalarApp() {
   }
 
   return (
-    <div className="inline-block">
-      <button type="button" onClick={tocar} className="hover:text-acc">
+    <div className="relative">
+      <button type="button" onClick={tocar} className="flex h-11 items-center whitespace-nowrap rounded-[10px] border border-line px-3 text-sm hover:text-acc sm:px-4">
         Instalar app
       </button>
       {ayuda && (
-        <p className="mt-1 max-w-xs rounded-[10px] border border-line bg-card p-3 text-xs text-mut">
+        <p className="absolute right-0 top-12 z-20 w-64 rounded-[10px] border border-line bg-card p-3 text-xs text-mut shadow-lg">
           En Safari tocá el botón Compartir y elegí «Agregar a pantalla de inicio».
         </p>
       )}

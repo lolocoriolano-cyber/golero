@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Fichas } from "./Fichas";
+import { InstalarApp } from "./InstalarApp";
 import { TopNav } from "./NavLinks";
 
 export function Header() {
@@ -20,6 +21,7 @@ export function Header() {
           <Fichas />
           <Link href="/censo" className="flex h-11 items-center rounded-[10px] border border-line px-3 text-sm hover:text-acc sm:px-4">Censo</Link>
           <Link href="/cuenta" className="flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Cuenta</Link>
+          <InstalarApp />
         </div>
       </div>
       <TopNav />
