@@ -32,8 +32,29 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const buscarLiga = url.searchParams.get("buscarLiga");
   const buscarPais = url.searchParams.get("buscarPais");
+  const crudo = url.searchParams.get("crudo");
 
   try {
+    // Devuelve la respuesta tal cual la manda la API, recortada.
+    // Sirve para ver la forma real de los datos cuando algo no coincide.
+    if (crudo) {
+      const counter = new RequestCounter();
+      const params: Record<string, string> = {};
+      for (const [k, v] of url.searchParams) {
+        if (k !== "crudo" && k !== "key") params[k] = v;
+      }
+      const payload = await apiGet(crudo, params, counter);
+      const texto = JSON.stringify(payload);
+      return NextResponse.json({
+        endpoint: crudo,
+        params,
+        largo: texto.length,
+        muestra: texto.slice(0, 2500),
+        consultasUsadas: counter.used,
+        quedan: await remaining(),
+      });
+    }
+
     if (buscarLiga || buscarPais) {
       const counter = new RequestCounter();
       type Liga = {
