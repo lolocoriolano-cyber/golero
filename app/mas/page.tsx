@@ -14,6 +14,7 @@ export default function Page() {
       <Card title="Mi cuenta">
         <ul>
           <li><Link href="/cuenta" className="block py-3 hover:text-acc">Mis fichas y mis datos</Link></li>
+          <li><Link href="/misiones" className="block py-3 hover:text-acc">Misiones: ganá fichas</Link></li>
           <li><Link href="/amigos" className="block py-3 hover:text-acc">Amigos y desafíos</Link></li>
           <li><Link href="/registro" className="block py-3 hover:text-acc">Crear una cuenta</Link></li>
         </ul>

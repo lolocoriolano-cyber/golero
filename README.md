@@ -53,9 +53,11 @@ automático (hoy nada impide que un robot cree muchas cuentas).
 
 ## Minijuegos
 
-Primer juego: «Adiviná el resultado». Cuesta una ficha por pregunta, hay 20
-segundos para escribir el resultado exacto, y se gana o pierde ELO con rankings
-semanal, mensual e histórico.
+Hay tres juegos de opciones (ver más abajo): cuestan una ficha por pregunta y se
+gana o pierde ELO con rankings semanal, mensual e histórico. El juego «Adiviná el
+resultado» (escribir el marcador exacto) se **retiró**: ya no tiene páginas ni
+código; sus puntajes viejos siguen en la base (`game_scores`, `game_rounds`) pero
+no se muestran.
 
 Los partidos vienen de dos lados. Los históricos están transcritos a mano en
 `lib/juegos/partidos-historicos.ts` desde RSSSF y Wikipedia, con la fuente
@@ -73,7 +75,7 @@ finales y que el pozo de preguntas crezca solo.
 Decisiones que conviene recordar:
 
 - **La respuesta correcta nunca sale del servidor.** Al navegador le llegan los
-  equipos, la competencia y el año; la corrección se hace en `lib/juegos/resultado.ts`.
+  equipos, la competencia y el año; la corrección se hace en `lib/juegos/opciones.ts`.
 - **La ficha se cobra al servir la pregunta, no al responder.** Si se cobrara
   después, se podría mirar la pregunta y abandonar las difíciles gratis.
 - **Que se acabe el tiempo cuenta como error**, por lo mismo. Las jugadas que
@@ -112,8 +114,7 @@ tabla (`quiz_rounds`):
 | ¿Quién tiene más puntos? | `/minijuegos/tabla` | `standings`, temporada más nueva de cada competición |
 | ¿De quién es esta campaña? | `/minijuegos/campana` | `standings`, equipos con 3 o más partidos |
 
-Usan las mismas fichas y las mismas reglas de fondo que «Adiviná el resultado»
-(la ficha se cobra al servir, el tiempo vencido es error, la respuesta correcta
+Usan las mismas fichas y las mismas reglas de fondo (la ficha se cobra al servir, el tiempo vencido es error, la respuesta correcta
 no sale del servidor). Cada juego tiene su ELO y su ranking, separados por la
 columna `juego`. Las piezas comunes (cobrar la ficha y anotar el ELO) están en
 `lib/juegos/puntaje.ts`.
@@ -153,6 +154,12 @@ Desde 1.000 consultas diarias (`PLAN_GRANDE` en `lib/planificador.ts`):
 - **Cómo funciona el en vivo**: no hay procesos aparte. Cada jugador consulta `GET /api/duelos/[id]` cada 1,2 s; el servidor bloquea la fila del desafío, pone al día lo vencido (cierra la ronda, pasa a la siguiente, termina) y responde. La respuesta correcta sale recién al cerrarse la ronda. Reglas en `lib/duelos/reglas.ts`, motor en `lib/duelos/motor.ts`.
 - **Avisos**: `AvisoDesafio` (en el layout) consulta `/api/duelos/pendientes` cada 6 s con la pestaña visible y solo si hay sesión.
 - Al borrar la cuenta se borran amistades y desafíos.
+
+## Fichas, regalos y misiones
+
+- Las fichas se recargan solas (10 cada 8 horas) **hasta 30**. El tope solo frena la recarga: los regalos y las misiones pueden dejar el saldo por encima y esas fichas no se pierden; la recarga se reanuda cuando el saldo baja de 30. Todo en `lib/cuentas/fichas.ts`; para sumar fichas hay que usar `acreditarFichas` (`lib/cuentas/usuarios.ts`).
+- **Regalo de bienvenida**: `/api/migrate` aplica una sola vez (marca en la tabla `_regalos`) +10 fichas a cada cuenta existente. Es idempotente.
+- **Misiones** (`lib/misiones/`): diarias y semanales, siempre de acertar (preguntas de los minijuegos y escudos de los desafíos). El progreso se calcula desde `quiz_rounds` y `duel_answers`/`duels`; reclamar guarda una fila en `mission_claims` (clave única por usuario, misión y período) y suma las fichas en la misma transacción, así no se cobra dos veces. Días y semanas cortan con hora de Argentina.
 
 ## Desarrollo
 

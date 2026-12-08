@@ -3,7 +3,7 @@
 import { eq, inArray, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { duelAnswers, duelRounds, duels, friendships, gamePeriodScores, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
+import { duelAnswers, duelRounds, duels, friendships, gamePeriodScores, missionClaims, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
 import { revisarUsuario } from "@/lib/duelos/reglas";
 import { CAMPO_TRAMPA, reservarCuentaPorIp, revisarMarca } from "./antibot";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
@@ -47,7 +47,7 @@ export async function accionRegistro(_previo: EstadoForm, datos: FormData): Prom
   if (problema) return { error: problema, correo };
 
   const equipo = await equipoElegido(texto(datos.get("equipo")));
-  if (equipo === null) return { error: "Elegí tu equipo (o «No soy hincha de ningún club»).", correo };
+  // El equipo es opcional: sin elegir queda en null y se puede completar después en Mi cuenta.
   if (equipo === "invalido") return { error: "Ese equipo no existe. Elegilo de la lista.", correo };
 
   let id: number;
@@ -55,7 +55,7 @@ export async function accionRegistro(_previo: EstadoForm, datos: FormData): Prom
     if (!(await reservarCuentaPorIp())) {
       return { error: "Se crearon demasiadas cuentas desde esta conexión hoy. Probá mañana.", correo };
     }
-    const res = await crearUsuario(correo, clave, equipo);
+    const res = await crearUsuario(correo, clave, equipo === null ? null : equipo);
     if (!res.ok) return { error: res.error, correo };
     id = res.id;
     await abrirSesion(id);
@@ -173,6 +173,7 @@ export async function accionBorrarCuenta(_previo: EstadoForm, datos: FormData): 
         await tx.delete(duels).where(inArray(duels.id, ids));
       }
       await tx.delete(friendships).where(or(eq(friendships.userLow, usuario.id), eq(friendships.userHigh, usuario.id)));
+      await tx.delete(missionClaims).where(eq(missionClaims.userId, usuario.id));
       await tx.delete(quizRounds).where(eq(quizRounds.userId, usuario.id));
       await tx.delete(gameRounds).where(eq(gameRounds.userId, usuario.id));
       await tx.delete(gamePeriodScores).where(eq(gamePeriodScores.userId, usuario.id));

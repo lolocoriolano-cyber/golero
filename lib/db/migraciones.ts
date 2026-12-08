@@ -124,4 +124,10 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `friendships_high_idx` ON `friendships` (`user_high`);",
     ],
   },
+  {
+    nombre: "0012_broken_trauma.sql",
+    sentencias: [
+      "CREATE TABLE `mission_claims` (\n\t`user_id` int NOT NULL,\n\t`mision_id` varchar(40) NOT NULL,\n\t`periodo` varchar(12) NOT NULL,\n\t`fichas` int NOT NULL,\n\t`claimed_at` datetime NOT NULL,\n\tCONSTRAINT `mission_claims_user_id_mision_id_periodo_pk` PRIMARY KEY(`user_id`,`mision_id`,`periodo`)\n);",
+    ],
+  },
 ];

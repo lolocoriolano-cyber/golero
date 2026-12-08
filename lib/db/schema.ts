@@ -367,6 +367,22 @@ export const duelAnswers = mysqlTable(
   (t) => [primaryKey({ columns: [t.duelId, t.n, t.userId] })],
 );
 
+/**
+ * Misiones reclamadas. La clave (usuario, misión, período) impide cobrar la
+ * misma dos veces: `periodo` es el día ("2026-12-08") o la semana ("2026-S50").
+ */
+export const missionClaims = mysqlTable(
+  "mission_claims",
+  {
+    userId: int("user_id").notNull(),
+    misionId: varchar("mision_id", { length: 40 }).notNull(),
+    periodo: varchar("periodo", { length: 12 }).notNull(),
+    fichas: int("fichas").notNull(),
+    claimedAt: datetime("claimed_at", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.misionId, t.periodo] })],
+);
+
 // ---------------------------------------------------------------------------
 // Minijuegos
 // ---------------------------------------------------------------------------

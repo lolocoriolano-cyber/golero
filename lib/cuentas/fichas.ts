@@ -5,6 +5,10 @@
  * la que se cuentan los ciclos (`fichas_at`); cuando hace falta saber el saldo,
  * se calcula cuántos ciclos de 8 horas pasaron desde entonces y se suman.
  *
+ * El tope (30) solo frena la recarga automática. Las fichas que llegan de otro
+ * lado (regalos, misiones) pueden dejar el saldo por encima y no se recortan:
+ * la recarga se reanuda cuando el saldo baja del tope.
+ *
  * Dos razones para hacerlo así: no gasta un cron, y el saldo queda correcto
  * aunque la página no reciba ninguna visita durante días.
  */
@@ -33,11 +37,11 @@ export type EstadoFichas = {
  * completas. Es lo mismo que hacen los juegos con sistemas de energía.
  */
 export function calcularFichas(fichas: number, fichasAt: Date, ahora: Date = new Date()): EstadoFichas {
-  const saldo = Math.max(0, Math.min(fichas, TOPE_FICHAS));
+  const saldo = Math.max(0, fichas);
 
   if (saldo >= TOPE_FICHAS) {
-    // Ya está lleno: el reloj se reinicia y no se guarda progreso.
-    return { fichas: TOPE_FICHAS, fichasAt: ahora, cambio: saldo !== fichas || +fichasAt !== +ahora };
+    // Ya está lleno (o de más): el reloj se reinicia y no se guarda progreso.
+    return { fichas: saldo, fichasAt: ahora, cambio: saldo !== fichas || +fichasAt !== +ahora };
   }
 
   const transcurrido = ahora.getTime() - fichasAt.getTime();

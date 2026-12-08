@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ usuario: 
 }
 
 const fechaFmt = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: TZ });
-const NOMBRES: Record<string, string> = { resultado: "Adiviná el resultado", ...Object.fromEntries(JUEGOS_OPCIONES.map((j) => [j.id, j.nombre])) };
+const NOMBRES: Record<string, string> = Object.fromEntries(JUEGOS_OPCIONES.map((j) => [j.id, j.nombre]));
 
 export default async function Page({
   params,
@@ -119,13 +119,13 @@ export default async function Page({
       </Card>
 
       <Card title="Minijuegos">
-        {datos.puntajes.length === 0 ? (
+        {datos.puntajes.filter((p) => NOMBRES[p.juego]).length === 0 ? (
           <p className="text-sm text-mut">Todavía no jugó minijuegos.</p>
         ) : (
           <ul className="flex flex-col">
-            {datos.puntajes.map((p) => (
+            {datos.puntajes.filter((p) => NOMBRES[p.juego]).map((p) => (
               <li key={p.juego} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
-                <span className="truncate">{NOMBRES[p.juego] ?? p.juego}</span>
+                <span className="truncate">{NOMBRES[p.juego]}</span>
                 <span className="shrink-0 tabular-nums text-mut">
                   {p.elo} puntos · {p.aciertos}/{p.jugadas} aciertos
                 </span>

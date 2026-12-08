@@ -76,7 +76,7 @@ export default async function Page() {
 
   const { fichas } = usuario.estado;
   const proxima = proximaRecarga(usuario.estado);
-  const porcentaje = Math.round((fichas / TOPE_FICHAS) * 100);
+  const porcentaje = Math.min(100, Math.round((fichas / TOPE_FICHAS) * 100));
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
@@ -100,9 +100,11 @@ export default async function Page() {
               </>
             ) : (
               <>
-                Tenés el máximo.
+                {fichas > TOPE_FICHAS ? `Tenés ${fichas - TOPE_FICHAS} de más.` : "Tenés el máximo."}
                 <br />
-                <span className="text-xs">La recarga arranca cuando gastes alguna.</span>
+                <span className="text-xs">
+                  {fichas > TOPE_FICHAS ? `Las extra no se pierden. La recarga arranca cuando bajes de ${TOPE_FICHAS}.` : "La recarga arranca cuando gastes alguna."}
+                </span>
               </>
             )}
           </p>
@@ -117,7 +119,7 @@ export default async function Page() {
         </div>
 
         <p className="mt-3 text-xs text-mut">
-          Se recargan {FICHAS_POR_CICLO} cada {HORAS_CICLO} horas. Se gastan al jugar los minijuegos.
+          Se recargan {FICHAS_POR_CICLO} cada {HORAS_CICLO} horas. Se gastan al jugar los minijuegos. ¿Querés más? Hacé las <Link href="/misiones" className="text-acc underline">misiones</Link>.
         </p>
       </Card>
 

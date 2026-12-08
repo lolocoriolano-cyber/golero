@@ -46,17 +46,17 @@ function Etiqueta({ htmlFor, children }: { htmlFor: string; children: React.Reac
 export type GrupoEquipos = { competicion: string; equipos: Array<{ id: number; name: string }> };
 
 /** Lista de equipos agrupada por competición, para el censo de hinchas. */
-function SelectorEquipo({ grupos, actual }: { grupos: GrupoEquipos[]; actual?: number | null }) {
+function SelectorEquipo({ grupos, actual, opcional = false }: { grupos: GrupoEquipos[]; actual?: number | null; opcional?: boolean }) {
   return (
     <select
       id="equipo"
       name="equipo"
-      required
+      required={!opcional}
       defaultValue={actual === null || actual === undefined ? "" : String(actual)}
       className={claseCampo}
     >
-      <option value="" disabled>
-        Elegí tu equipo
+      <option value="" disabled={!opcional}>
+        {opcional ? "Prefiero no elegir ahora" : "Elegí tu equipo"}
       </option>
       {grupos.map((g) => (
         <optgroup key={g.competicion} label={g.competicion}>
@@ -145,9 +145,11 @@ export function FormRegistro({ grupos, marca }: { grupos: GrupoEquipos[]; marca:
         />
       </div>
       <div>
-        <Etiqueta htmlFor="equipo">¿De qué equipo sos?</Etiqueta>
-        <SelectorEquipo grupos={grupos} />
-        <p className="mt-1.5 text-xs text-mut">Es para el censo de hinchas de Golero. Solo se publican los totales.</p>
+        <Etiqueta htmlFor="equipo">¿De qué equipo sos? (opcional)</Etiqueta>
+        <SelectorEquipo grupos={grupos} opcional />
+        <p className="mt-1.5 text-xs text-mut">
+          Es para el censo de hinchas de Golero. Solo se publican los totales. Si no querés elegir ahora, podés hacerlo después en Mi cuenta.
+        </p>
       </div>
       <button type="submit" disabled={pendiente} className={claseBoton}>
         {pendiente ? "Creando la cuenta…" : "Crear mi cuenta"}

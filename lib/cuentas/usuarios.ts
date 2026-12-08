@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { loginAttempts, users } from "@/lib/db/schema";
-import { calcularFichas, FICHAS_INICIALES } from "./fichas";
+import { calcularFichas, FICHAS_INICIALES, TOPE_FICHAS } from "./fichas";
 import { hashearClave, verificarClave } from "./password";
 import { MAX_LARGO_CLAVE, MAX_LARGO_CORREO, MIN_LARGO_CLAVE } from "./reglas";
 
@@ -173,6 +173,25 @@ export async function gastarFichas(userId: number, cantidad: number): Promise<Ga
       .where(eq(users.id, userId));
     return { ok: true as const, restantes };
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Suma fichas dentro de una transacción que ya existe (para que quien llama
+ * pueda anotar en la misma transacción por qué se las dio). Deja primero el
+ * saldo al día. Pasarse del tope está permitido.
+ */
+export async function acreditarFichasTx(tx: Tx, userId: number, cantidad: number): Promise<number> {
+  const [u] = await tx.select({ fichas: users.fichas, fichasAt: users.fichasAt }).from(users).where(eq(users.id, userId)).for("update").limit(1);
+  if (!u) throw new Error("La cuenta no existe.");
+  const estado = calcularFichas(u.fichas, u.fichasAt);
+  const nuevo = estado.fichas + cantidad;
+  await tx
+    .update(users)
+    .set({ fichas: nuevo, fichasAt: nuevo >= TOPE_FICHAS ? new Date() : estado.fichasAt })
+    .where(eq(users.id, userId));
+  return nuevo;
 }
 
 /** Cuántas cuentas hay. Para el diagnóstico de /api/estado. */

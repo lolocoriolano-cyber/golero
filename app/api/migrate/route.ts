@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { migraciones } from "@/lib/db/migraciones";
+import { aplicarRegalos } from "@/lib/cuentas/regalos";
 import { cargarHistoricos, importarDesdeApi } from "@/lib/juegos/cargar";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,8 @@ export async function GET(req: Request) {
     // Es idempotente, así que se puede correr en cada despliegue.
     const historicos = await cargarHistoricos();
     const desdeApi = await importarDesdeApi();
+    // Regalos únicos de fichas: se aplican una sola vez (ver lib/cuentas/regalos.ts).
+    const regalos = await aplicarRegalos();
 
     return NextResponse.json({
       ok: true,
@@ -62,6 +65,7 @@ export async function GET(req: Request) {
       total: migraciones.length,
       historicos,
       desdeApi,
+      regalos,
     });
   } catch (e) {
     return NextResponse.json(

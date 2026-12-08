@@ -50,7 +50,7 @@ export function Fichas() {
   return (
     <Link
       href="/cuenta"
-      title={`${estado.fichas} de ${estado.tope} fichas`}
+      title={`${estado.fichas} fichas`}
       className="flex h-11 items-center gap-1.5 rounded-[10px] border border-line px-3 text-sm hover:text-acc"
     >
       <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-acc" />

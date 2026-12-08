@@ -1,8 +1,7 @@
 /**
  * Motor de los minijuegos de opciones.
  *
- * Las reglas de fondo son las mismas que en «Adiviná el resultado»
- * (lib/juegos/resultado.ts), y por los mismos motivos:
+ * Las reglas de fondo, y los motivos:
  *
  * - La ficha se cobra al servir la pregunta, no al responder.
  * - Que se acabe el tiempo cuenta como error.
