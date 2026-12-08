@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teamPlayers, teams, teamVenues, users } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
 const awayTeams = alias(teams, "away_t");
@@ -685,5 +685,13 @@ export function equiposParaElegir() {
       grupos.set(f.competicion, [...(grupos.get(f.competicion) ?? []), { id: f.id, name: f.name }]);
     }
     return [...grupos.entries()].map(([competicion, equipos]) => ({ competicion, equipos }));
+  });
+}
+
+/** Fundación e inauguración del estadio, de Wikidata (si se encontró el club con seguridad). */
+export function teamWiki(teamId: number) {
+  return safe("wikidata", undefined, async () => {
+    const filas = await db.select().from(teamWikidata).where(eq(teamWikidata.teamId, teamId)).limit(1);
+    return filas[0]?.qid ? filas[0] : undefined;
   });
 }

@@ -84,4 +84,10 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `users_equipo_idx` ON `users` (`favorite_team_id`);",
     ],
   },
+  {
+    nombre: "0007_wikidata.sql",
+    sentencias: [
+      "CREATE TABLE `team_wikidata` (\n\t`team_id` int NOT NULL,\n\t`qid` varchar(20),\n\t`founded` varchar(10),\n\t`venue_name` varchar(160),\n\t`venue_opened` varchar(10),\n\t`checked_at` datetime NOT NULL,\n\tCONSTRAINT `team_wikidata_team_id` PRIMARY KEY(`team_id`)\n);",
+    ],
+  },
 ];

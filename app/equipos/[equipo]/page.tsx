@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
-import { hinchasDe, teamById, teamMatches, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
+import { hinchasDe, teamById, teamWiki, teamMatches, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -30,6 +30,7 @@ export default async function Page({ params }: Props) {
     teamScorers(id),
     hinchasDe(id),
   ]);
+  const wiki = await teamWiki(id);
   const esClub = t.kind !== "national";
 
   return (
@@ -50,8 +51,24 @@ export default async function Page({ params }: Props) {
           <Dato titulo="Ciudad" valor={estadio?.city} />
           <Dato titulo="Estadio" valor={estadio?.name} />
           <Dato titulo="Capacidad" valor={estadio?.capacity ? `${miles.format(estadio.capacity)} personas` : null} />
+          <Dato titulo="Fundación" valor={fechaWiki(wiki?.founded)} />
+          {wiki?.venueOpened && (
+            <Dato
+              titulo={`Inauguración${wiki.venueName && wiki.venueName !== estadio?.name ? ` (${wiki.venueName})` : " del estadio"}`}
+              valor={fechaWiki(wiki.venueOpened)}
+            />
+          )}
           <Dato titulo="Hinchas en Golero" valor={String(hinchas)} href="/censo" />
         </dl>
+        {wiki && (
+          <p className="mt-3 text-xs text-mut">
+            Fundación e inauguración:{" "}
+            <a href={`https://www.wikidata.org/wiki/${wiki.qid}`} target="_blank" rel="noopener noreferrer" className="hover:text-acc">
+              Wikidata
+            </a>
+            . Estadio, ciudad y capacidad: Highlightly.
+          </p>
+        )}
         {!estadio && (
           <p className="mt-3 text-xs text-mut">El estadio aparece cuando se carga el detalle de su último partido de local.</p>
         )}
@@ -177,4 +194,15 @@ function Plantel({ jugadores }: { jugadores: JugadorPlantel[] }) {
       </p>
     </div>
   );
+}
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** "1901-05-25" → "25 de mayo de 1901"; "1901-05" → "mayo de 1901"; "1901" → "1901". */
+function fechaWiki(valor: string | null | undefined): string | null {
+  if (!valor) return null;
+  const [a, m, d] = valor.split("-");
+  if (d) return `${Number(d)} de ${MESES[Number(m) - 1]} de ${a}`;
+  if (m) return `${MESES[Number(m) - 1]} de ${a}`;
+  return a;
 }

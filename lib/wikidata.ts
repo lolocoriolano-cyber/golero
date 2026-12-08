@@ -1,0 +1,88 @@
+/**
+ * Fundación del club y estadio con su fecha de inauguración, desde Wikidata
+ * (la base de datos abierta de Wikipedia). Highlightly no tiene estos datos.
+ *
+ * No usa el presupuesto de Highlightly: son consultas a Wikidata, que es
+ * gratuita. Pide poco y con un User-Agent propio, como piden sus reglas.
+ *
+ * Lo delicado es encontrar el club correcto: «River Plate» es un club de
+ * Argentina, otro de Uruguay y un estuario. Se acepta un candidato solo si
+ * Wikidata dice que es un club de fútbol, si su país coincide con el que
+ * informa la API y, además, si su estadio se parece al de la API o es el
+ * primer club que devuelve la búsqueda. Ante la duda, no se muestra nada.
+ *
+ * Los títulos no se toman de acá a propósito: en Wikidata están incompletos
+ * (River figura con 22 ligas) y mezclados con torneos juveniles.
+ */
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { competitions, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
+import { encontrarClub, type Elegido } from "@/lib/wikidata-clubes";
+
+/**
+ * Completa de a pocos clubes por vez. Los encontrados se revisan cada 90
+ * días; los no encontrados se reintentan a los 30.
+ */
+export async function completarWikidata(cantidad = 3) {
+  const ahora = new Date();
+  const hace = (dias: number) => new Date(ahora.getTime() - dias * 24 * 60 * 60 * 1000);
+
+  // Clubes de las competiciones que seguimos (no selecciones).
+  const enTablas = db
+    .selectDistinct({ id: standings.teamId })
+    .from(standings)
+    .innerJoin(competitions, eq(competitions.id, standings.competitionId));
+
+  const pendientes = await db
+    .select({ id: teams.id, name: teams.name, country: teams.countryName, estadio: teamVenues.name, paisEstadio: teamVenues.country })
+    .from(teams)
+    .leftJoin(teamWikidata, eq(teamWikidata.teamId, teams.id))
+    .leftJoin(teamVenues, eq(teamVenues.teamId, teams.id))
+    .where(
+      and(
+        inArray(teams.id, enTablas),
+        or(isNull(teams.kind), eq(teams.kind, "club")),
+        or(
+          isNull(teamWikidata.teamId),
+          and(isNull(teamWikidata.qid), lt(teamWikidata.checkedAt, hace(30))),
+          lt(teamWikidata.checkedAt, hace(90)),
+        ),
+      ),
+    )
+    .orderBy(sql`${teamWikidata.teamId} IS NOT NULL`, sql`${teamVenues.name} IS NULL`)
+    .limit(cantidad);
+
+  const hechos: Array<{ equipo: string; qid: string | null }> = [];
+  for (const t of pendientes) {
+    const pais = t.paisEstadio ?? t.country;
+    let c: Elegido | null = null;
+    try {
+      c = await encontrarClub(t.name, pais, t.estadio);
+    } catch (e) {
+      console.error("wikidata", t.name, e);
+      continue; // falla pasajera: se reintenta en la próxima vuelta
+    }
+    const fila = {
+      teamId: t.id,
+      qid: c?.qid ?? null,
+      founded: c?.fundacion ?? null,
+      venueName: c?.estadio?.slice(0, 160) ?? null,
+      venueOpened: c?.inauguracion ?? null,
+      checkedAt: ahora,
+    };
+    await db
+      .insert(teamWikidata)
+      .values(fila)
+      .onDuplicateKeyUpdate({
+        set: {
+          qid: fila.qid,
+          founded: fila.founded,
+          venueName: fila.venueName,
+          venueOpened: fila.venueOpened,
+          checkedAt: fila.checkedAt,
+        },
+      });
+    hechos.push({ equipo: t.name, qid: fila.qid });
+  }
+  return hechos;
+}

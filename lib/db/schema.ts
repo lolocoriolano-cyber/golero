@@ -165,6 +165,21 @@ export const teamVenues = mysqlTable("team_venues", {
 });
 
 /**
+ * Datos del club que la API deportiva no tiene, tomados de Wikidata: fecha
+ * de fundación y estadio con su inauguración. Las fechas se guardan con la
+ * precisión que tiene Wikidata: "1901-05-25", "1901-05" o "1901".
+ * `qid` vacío significa que se buscó y no se encontró con seguridad.
+ */
+export const teamWikidata = mysqlTable("team_wikidata", {
+  teamId: int("team_id").primaryKey(),
+  qid: varchar("qid", { length: 20 }),
+  founded: varchar("founded", { length: 10 }),
+  venueName: varchar("venue_name", { length: 160 }),
+  venueOpened: varchar("venue_opened", { length: 10 }),
+  checkedAt: datetime("checked_at", { mode: "date" }).notNull(),
+});
+
+/**
  * Plantel de cada club, armado con las formaciones de sus partidos: cada
  * jugador que estuvo entre los titulares o los suplentes. La API no tiene
  * un listado de plantel por equipo, así que se construye así.

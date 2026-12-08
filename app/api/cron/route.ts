@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
+import { completarWikidata } from "@/lib/wikidata";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
@@ -126,6 +127,17 @@ export async function GET(req: Request) {
     console.error("importarDesdeApi", e);
   }
 
+  // Fundación y estadios desde Wikidata, de a pocos clubes por vuelta. No
+  // gasta consultas de Highlightly. Solo si quedó tiempo en esta vuelta.
+  let wikidata: Awaited<ReturnType<typeof completarWikidata>> | string = [];
+  if (pedida === "auto" && Date.now() - inicio < 70_000) {
+    try {
+      wikidata = await completarWikidata(3);
+    } catch (e) {
+      wikidata = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   // `tarea` y los campos de la primera corrida quedan arriba, como antes, para
   // no romper a quien lea la respuesta; el detalle de todas va en `corridas`.
   return NextResponse.json({
@@ -133,6 +145,7 @@ export async function GET(req: Request) {
     corridas,
     planGrande: grande,
     alJuego,
+    wikidata,
     quedan: await remaining(),
   });
 }
