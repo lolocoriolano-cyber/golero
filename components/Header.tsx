@@ -10,7 +10,7 @@ export function Header() {
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
         <Link href="/" className="font-display text-[22px] font-bold"><span className="text-acc">GOL</span>ERO</Link>
         <Buscador />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Link href="/favoritos" className="hidden h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc md:flex">Mis favoritos</Link>
           {/* Las fichas las pide el navegador aparte. El encabezado no lee la
               cookie a propósito: si lo hiciera, todas las páginas pasarían a
@@ -18,6 +18,7 @@ export function Header() {
               los partidos. */}
           <Fichas />
           <Link href="/censo" className="flex h-11 items-center rounded-[10px] border border-line px-3 text-sm hover:text-acc sm:px-4">Censo</Link>
+          <Link href="/amigos" className="flex h-11 items-center rounded-[10px] border border-line px-3 text-sm hover:text-acc sm:px-4">Amigos</Link>
           <Link href="/cuenta" className="flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Cuenta</Link>
           <InstalarApp />
         </div>
