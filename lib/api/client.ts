@@ -1,4 +1,4 @@
-import { BudgetExhausted, dailyLimit, reserveRequest, today } from "./budget";
+import { anotarCabeceras, BudgetExhausted, limiteVigente, reserveRequest, today } from "./budget";
 
 const DEFAULT_BASE = "https://soccer.highlightly.net";
 const TIMEOUT_MS = 15_000;
@@ -42,7 +42,7 @@ export async function apiGet<T = unknown>(
   let ultimo: ApiError | undefined;
 
   for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
-    if (!(await reserveRequest())) throw new BudgetExhausted(today(), dailyLimit());
+    if (!(await reserveRequest())) throw new BudgetExhausted(today(), await limiteVigente());
     if (counter) counter.used++;
 
     let res: Response;
@@ -56,6 +56,15 @@ export async function apiGet<T = unknown>(
       ultimo = new ApiError(`No se pudo conectar: ${e instanceof Error ? e.message : String(e)}`);
       if (intento < MAX_INTENTOS) await espera(1000 * intento);
       continue;
+    }
+
+    try {
+      await anotarCabeceras(
+        res.headers.get("x-ratelimit-requests-limit"),
+        res.headers.get("x-ratelimit-requests-remaining"),
+      );
+    } catch (e) {
+      console.error("anotarCabeceras", e);
     }
 
     if (res.ok) {

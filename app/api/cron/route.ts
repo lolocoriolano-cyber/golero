@@ -2,15 +2,17 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
-import { elegirTarea, TAREAS, type Tarea } from "@/lib/planificador";
+import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
+  diaUtc,
   discoverCompetitions,
   runTask,
   syncLive,
   syncEventos,
   syncHistorico,
   syncMatchesForDate,
+  syncMatchesPorLiga,
   syncStandings,
 } from "@/lib/sync";
 
@@ -30,20 +32,32 @@ function claveValida(req: Request): boolean {
   return timingSafeEqual(a, b);
 }
 
-async function correr(tarea: Tarea) {
-  const hoy = new Date().toISOString().slice(0, 10);
+async function correr(tarea: Tarea, grande: boolean) {
+  const hoy = diaUtc(0);
 
   switch (tarea) {
     case "discover":
       return runTask("discover", (c) => discoverCompetitions(c));
     case "matches":
-      return runTask("matches", (c) => syncMatchesForDate(hoy, c));
+      if (!grande) return runTask("matches", (c) => syncMatchesForDate(hoy, c));
+      // Hoy y mañana (en UTC, los partidos de la noche argentina caen al día
+      // siguiente). En las primeras horas del día, también ayer, para cerrar
+      // los resultados de los partidos que terminaron pasada la medianoche.
+      return runTask("matches", async (c) => {
+        const dias = [diaUtc(0), diaUtc(1)];
+        if (new Date().getUTCHours() < 6) dias.push(diaUtc(-1));
+        const res = [];
+        for (const d of dias) res.push(await syncMatchesPorLiga(d, c));
+        return res;
+      });
     case "live":
-      return runTask("live", (c) => syncLive(c));
+      return runTask("live", (c) => syncLive(c, grande ? 15 : 6));
     case "historico":
-      return runTask("historico", (c) => syncHistorico(c));
+      return runTask("historico", (c) =>
+        syncHistorico(c, grande ? { atras: 120, adelante: 45, porCorrida: 2, porLiga: true } : {}),
+      );
     case "eventos":
-      return runTask("eventos", (c) => syncEventos(c));
+      return runTask("eventos", (c) => syncEventos(c, grande ? 15 : 4));
     case "standings": {
       const comp = await competicionMasVieja();
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
@@ -52,6 +66,13 @@ async function correr(tarea: Tarea) {
     }
   }
 }
+
+/**
+ * Con un plan grande, una vuelta del cron corre varias tareas seguidas, hasta
+ * este tiempo: así el vivo de cada minuto no deja sin turno a las tablas o a
+ * los partidos del día. El servidor corta la petición a los 120 segundos.
+ */
+const TIEMPO_POR_VUELTA_MS = 45_000;
 
 export async function GET(req: Request) {
   if (!claveValida(req)) {
@@ -63,16 +84,32 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: `tarea desconocida: ${pedida}` }, { status: 400 });
   }
 
-  const tarea = pedida === "auto" ? await elegirTarea() : (pedida as Tarea);
-  if (!tarea) {
+  const { grande } = await repartoActual();
+  const inicio = Date.now();
+  const corridas: Array<{ tarea: Tarea } & Awaited<ReturnType<typeof correr>>> = [];
+
+  if (pedida !== "auto") {
+    const tarea = pedida as Tarea;
+    corridas.push({ tarea, ...(await correr(tarea, grande)) });
+  } else {
+    // Plan gratis: una tarea por vuelta, como siempre. Plan grande: todas las
+    // que estén atrasadas, mientras quede tiempo.
+    const hechas: Tarea[] = [];
+    do {
+      const tarea = await elegirTarea(hechas);
+      if (!tarea) break;
+      hechas.push(tarea);
+      corridas.push({ tarea, ...(await correr(tarea, grande)) });
+    } while (grande && Date.now() - inicio < TIEMPO_POR_VUELTA_MS);
+  }
+
+  if (corridas.length === 0) {
     return NextResponse.json({
       tarea: null,
       motivo: "sin presupuesto o nada atrasado",
       quedan: await remaining(),
     });
   }
-
-  const resultado = await correr(tarea);
 
   // Pasa al minijuego los partidos nuevos que ya terminaron. No gasta
   // consultas de la API: es una copia dentro de la misma base.
@@ -83,5 +120,13 @@ export async function GET(req: Request) {
     console.error("importarDesdeApi", e);
   }
 
-  return NextResponse.json({ tarea, ...resultado, alJuego, quedan: await remaining() });
+  // `tarea` y los campos de la primera corrida quedan arriba, como antes, para
+  // no romper a quien lea la respuesta; el detalle de todas va en `corridas`.
+  return NextResponse.json({
+    ...corridas[0],
+    corridas,
+    planGrande: grande,
+    alJuego,
+    quedan: await remaining(),
+  });
 }

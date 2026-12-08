@@ -41,6 +41,70 @@ async function idsSeguidos(): Promise<Set<number>> {
   return new Set(filas.map((f) => f.id));
 }
 
+type Fila = NonNullable<ReturnType<typeof mapMatch>>;
+
+/** Guarda partidos (y sus equipos), actualizando los que ya estaban. */
+async function guardarPartidos(filas: Fila[]) {
+  if (filas.length === 0) return;
+  await guardarEquipos(filas.flatMap((f) => f.teams));
+  await db
+    .insert(matches)
+    .values(filas.map((f) => f.match))
+    .onDuplicateKeyUpdate({
+      set: {
+        status: sql`VALUES(status)`,
+        statusText: sql`VALUES(status_text)`,
+        clock: sql`VALUES(clock)`,
+        homeGoals: sql`VALUES(home_goals)`,
+        awayGoals: sql`VALUES(away_goals)`,
+        penalties: sql`VALUES(penalties)`,
+        kickoffAt: sql`VALUES(kickoff_at)`,
+        round: sql`VALUES(round)`,
+        season: sql`VALUES(season)`,
+        fetchedAt: sql`VALUES(fetched_at)`,
+      },
+    });
+}
+
+/** Un día UTC a `desplazamiento` días de hoy, como AAAA-MM-DD. */
+export function diaUtc(desplazamiento = 0): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + desplazamiento);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Partidos de un día, liga por liga: una consulta por competición. Es lo que
+ * se usa con un plan grande, porque así ninguna liga queda afuera (la
+ * consulta general de un día trae cientos de partidos del mundo y con pocas
+ * páginas se pierden los de las ligas que seguimos).
+ */
+export async function syncMatchesPorLiga(fecha: string, counter: RequestCounter) {
+  const ligas = await db
+    .select({ id: competitions.id })
+    .from(competitions)
+    .orderBy(asc(competitions.priority));
+  const ahora = new Date();
+  let guardados = 0;
+
+  for (const { id } of ligas) {
+    if ((await remaining()) <= 3) break;
+    const payload = await apiGet(
+      "matches",
+      { leagueId: id, date: fecha, limit: POR_PAGINA, timezone: "Etc/UTC" },
+      counter,
+    );
+    const filas = unwrapList<ApiMatch>(payload)
+      .map((m) => mapMatch(m, ahora))
+      .filter((x): x is Fila => x !== null)
+      .filter((x) => x.match.competitionId === id);
+    await guardarPartidos(filas);
+    guardados += filas.length;
+  }
+
+  return { fecha, ligas: ligas.length, guardados };
+}
+
 /**
  * Partidos de un día. Una consulta por página, con tope, porque en un día
  * hay cientos de partidos en el mundo y el plan tiene 100 consultas.
@@ -67,24 +131,7 @@ export async function syncMatchesForDate(fecha: string, counter: RequestCounter,
       .filter((x) => seguidos.has(x.match.competitionId));
 
     if (filas.length > 0) {
-      await guardarEquipos(filas.flatMap((f) => f.teams));
-      await db
-        .insert(matches)
-        .values(filas.map((f) => f.match))
-        .onDuplicateKeyUpdate({
-          set: {
-            status: sql`VALUES(status)`,
-            statusText: sql`VALUES(status_text)`,
-            clock: sql`VALUES(clock)`,
-            homeGoals: sql`VALUES(home_goals)`,
-            awayGoals: sql`VALUES(away_goals)`,
-            penalties: sql`VALUES(penalties)`,
-            kickoffAt: sql`VALUES(kickoff_at)`,
-            round: sql`VALUES(round)`,
-            season: sql`VALUES(season)`,
-            fetchedAt: sql`VALUES(fetched_at)`,
-          },
-        });
+      await guardarPartidos(filas);
       guardados += filas.length;
     }
 
@@ -124,39 +171,52 @@ export async function competicionesEnJuego(): Promise<number[]> {
 /**
  * Refresca solo las ligas que están jugando. Así el costo del vivo depende
  * de cuántos partidos hay, no de cuántas competiciones seguimos.
+ *
+ * Pide cada liga con la fecha UTC en que empezó su partido: un partido que
+ * arrancó a las 23:00 UTC sigue en juego pasada la medianoche, y si se
+ * pidiera la fecha nueva no aparecería.
  */
 export async function syncLive(counter: RequestCounter, maxLigas = 6) {
-  const ligas = (await competicionesEnJuego()).slice(0, maxLigas);
-  const hoy = new Date().toISOString().slice(0, 10);
+  const desde = new Date(Date.now() - 4 * 60 * 60 * 1000);
+  const hasta = new Date(Date.now() + 30 * 60 * 1000);
+  const pares = await db
+    .selectDistinct({
+      leagueId: matches.competitionId,
+      fecha: sql<string>`DATE_FORMAT(${matches.kickoffAt}, '%Y-%m-%d')`,
+      priority: competitions.priority,
+    })
+    .from(matches)
+    .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+    .where(
+      or(
+        eq(matches.status, "live"),
+        and(
+          gte(matches.kickoffAt, desde),
+          lte(matches.kickoffAt, hasta),
+          inArray(matches.status, ["scheduled", "unknown"]),
+        ),
+      ),
+    )
+    .orderBy(competitions.priority)
+    .limit(maxLigas);
+
   const ahora = new Date();
   let actualizados = 0;
 
-  for (const leagueId of ligas) {
-    const payload = await apiGet("matches", { leagueId, date: hoy, limit: POR_PAGINA }, counter);
+  for (const { leagueId, fecha } of pares) {
+    const payload = await apiGet(
+      "matches",
+      { leagueId, date: fecha, limit: POR_PAGINA, timezone: "Etc/UTC" },
+      counter,
+    );
     const filas = unwrapList<ApiMatch>(payload)
       .map((m) => mapMatch(m, ahora))
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    if (filas.length === 0) continue;
-    await guardarEquipos(filas.flatMap((f) => f.teams));
-    await db
-      .insert(matches)
-      .values(filas.map((f) => f.match))
-      .onDuplicateKeyUpdate({
-        set: {
-          status: sql`VALUES(status)`,
-          statusText: sql`VALUES(status_text)`,
-          clock: sql`VALUES(clock)`,
-          homeGoals: sql`VALUES(home_goals)`,
-          awayGoals: sql`VALUES(away_goals)`,
-          penalties: sql`VALUES(penalties)`,
-          fetchedAt: sql`VALUES(fetched_at)`,
-        },
-      });
+      .filter((x): x is Fila => x !== null);
+    await guardarPartidos(filas);
     actualizados += filas.length;
   }
 
-  return { ligas: ligas.length, actualizados };
+  return { ligas: pares.length, actualizados };
 }
 
 /** Tabla de posiciones de una competición: una consulta. */
@@ -317,7 +377,7 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
  */
 export async function syncHistorico(
   counter: RequestCounter,
-  { atras = 90, adelante = 30, porCorrida = 3 } = {},
+  { atras = 90, adelante = 30, porCorrida = 3, porLiga = false } = {},
 ) {
   const hechas = new Set((await db.select({ day: dateSyncs.day }).from(dateSyncs)).map((f) => f.day));
   const hoy = new Date();
@@ -342,7 +402,9 @@ export async function syncHistorico(
   const dias: Array<{ dia: string; guardados: number; vistos: number }> = [];
   for (const d of pendientes) {
     if ((await remaining()) <= 3) break;
-    const r = await syncMatchesForDate(d, counter, 2);
+    const r = porLiga
+      ? { ...(await syncMatchesPorLiga(d, counter)), vistos: 0 }
+      : await syncMatchesForDate(d, counter, 2);
     await db
       .insert(dateSyncs)
       .values({ day: d, syncedAt: new Date(), saved: r.guardados, seen: r.vistos })

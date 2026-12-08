@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { asc, desc, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { apiGet, RequestCounter } from "@/lib/api/client";
-import { remaining } from "@/lib/api/budget";
+import { anotarCabeceras, remaining } from "@/lib/api/budget";
 import { unwrapList } from "@/lib/api/map";
 import { db } from "@/lib/db";
 import { competitions, matches, sessions, standings, syncRuns, teams, users } from "@/lib/db/schema";
@@ -57,6 +57,11 @@ export async function GET(req: Request) {
         cache: "no-store",
       });
       const cuerpo = await res.text();
+      // Aprovecha para anotar el límite del plan: si cambió, el sitio se entera acá.
+      await anotarCabeceras(
+        res.headers.get("x-ratelimit-requests-limit"),
+        res.headers.get("x-ratelimit-requests-remaining"),
+      );
       return NextResponse.json({
         estadoHttp: res.status,
         limiteCabeceras: {

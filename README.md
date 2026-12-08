@@ -131,6 +131,20 @@ Decisiones que conviene recordar:
 - Premios y castigos están calculados para que contestar al azar dé ELO negativo;
   la cuenta está al principio de `opciones-reglas.ts`.
 
+### Plan de Highlightly
+
+El sitio se adapta solo al plan: cada respuesta de la API trae en sus
+cabeceras el límite diario y lo que queda, y eso se guarda en `api_budget`
+(`anotarCabeceras` en `lib/api/budget.ts`). `HIGHLIGHTLY_DAILY_LIMIT` es solo
+el punto de partida.
+
+Desde 1.000 consultas diarias (`PLAN_GRANDE` en `lib/planificador.ts`):
+
+- Los partidos se piden liga por liga, no con la consulta general del día.
+- Cada vuelta del cron corre todas las tareas atrasadas (hasta 45 segundos),
+  no una sola. Con el cron cada minuto, el vivo se refresca a cada minuto.
+- Las cuotas por tarea son partes del límite (`PARTES`), no números fijos.
+
 ## Desarrollo
 
 ```bash

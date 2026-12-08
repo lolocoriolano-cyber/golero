@@ -1,5 +1,5 @@
-import { and, eq, gte, sql } from "drizzle-orm";
-import { remaining, today } from "@/lib/api/budget";
+import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { limiteHoy, remaining, today } from "@/lib/api/budget";
 import { db } from "@/lib/db";
 import { competitions, syncRuns } from "@/lib/db/schema";
 import { competicionesEnJuego } from "@/lib/sync";
@@ -7,7 +7,14 @@ import { competicionesEnJuego } from "@/lib/sync";
 export const TAREAS = ["discover", "matches", "live", "standings", "historico", "eventos"] as const;
 export type Tarea = (typeof TAREAS)[number];
 
-/** Cuántas consultas puede gastar cada tarea por día. */
+/**
+ * Desde cuántas consultas diarias se considera un plan grande. Con el plan
+ * gratis (100) todo se raciona; con uno pago (Pro: 7.500) se trae cada liga
+ * por separado y el vivo se refresca a cada minuto.
+ */
+export const PLAN_GRANDE = 1000;
+
+/** Cuántas consultas puede gastar cada tarea por día con el plan gratis. */
 export const CUOTAS: Record<Tarea, number> = {
   discover: 20,
   matches: 6,
@@ -17,7 +24,7 @@ export const CUOTAS: Record<Tarea, number> = {
   eventos: 20,
 };
 
-/** Cada cuánto conviene repetir cada tarea, en milisegundos. */
+/** Cada cuánto conviene repetir cada tarea con el plan gratis, en milisegundos. */
 export const INTERVALOS: Record<Tarea, number> = {
   discover: 7 * 24 * 60 * 60 * 1000,
   matches: 3 * 60 * 60 * 1000,
@@ -26,6 +33,47 @@ export const INTERVALOS: Record<Tarea, number> = {
   historico: 0, // al final de la lista: usan lo que sobre
   eventos: 0,
 };
+
+/**
+ * Reparto con un plan grande, en partes del límite diario. Suman 0,9: el
+ * resto queda de margen. Con 7.500: vivo 2.625, partidos del día 1.875,
+ * eventos 900, histórico 750, tablas 450 y búsqueda de ligas 150.
+ *
+ * Con un plan grande cada liga se pide por separado (una consulta por liga
+ * y por día): con 15 ligas, «partidos del día» gasta 30 consultas por vuelta
+ * (hoy y mañana) y corre una vez por hora.
+ */
+const PARTES: Record<Tarea, number> = {
+  discover: 0.02,
+  matches: 0.25,
+  standings: 0.06,
+  live: 0.35,
+  historico: 0.1,
+  eventos: 0.12,
+};
+
+const INTERVALOS_GRANDE: Record<Tarea, number> = {
+  discover: 7 * 24 * 60 * 60 * 1000,
+  matches: 60 * 60 * 1000,
+  standings: 4 * 60 * 1000, // una liga por vuelta: las 15 cada hora
+  live: 50 * 1000, // en cada vuelta del cron de un minuto
+  historico: 0,
+  eventos: 0,
+};
+
+export type Reparto = { grande: boolean; cuotas: Record<Tarea, number>; intervalos: Record<Tarea, number> };
+
+export function repartoPara(limite: number): Reparto {
+  if (limite < PLAN_GRANDE) return { grande: false, cuotas: CUOTAS, intervalos: INTERVALOS };
+  const cuotas = Object.fromEntries(
+    TAREAS.map((t) => [t, Math.floor(limite * PARTES[t])]),
+  ) as Record<Tarea, number>;
+  return { grande: true, cuotas, intervalos: INTERVALOS_GRANDE };
+}
+
+export async function repartoActual(): Promise<Reparto> {
+  return repartoPara(await limiteHoy());
+}
 
 /** Margen que nunca se gasta, para reintentos. */
 export const RESERVA = 4;
@@ -43,7 +91,17 @@ async function desdeUltima(task: string): Promise<number> {
   const filas = await db
     .select({ ultima: sql<Date | null>`MAX(started_at)` })
     .from(syncRuns)
-    .where(and(eq(syncRuns.task, task), eq(syncRuns.ok, true)));
+    // También cuenta la que está corriendo (sin finishedAt todavía): si una
+    // vuelta del cron tarda más de un minuto, la siguiente no repite la tarea.
+    .where(
+      and(
+        eq(syncRuns.task, task),
+        or(
+          eq(syncRuns.ok, true),
+          and(isNull(syncRuns.finishedAt), gte(syncRuns.startedAt, new Date(Date.now() - 3 * 60 * 1000))),
+        ),
+      ),
+    );
   const ultima = filas[0]?.ultima;
   if (!ultima) return Number.POSITIVE_INFINITY;
   return Date.now() - new Date(ultima).getTime();
@@ -59,9 +117,10 @@ async function hayCompeticiones(): Promise<number> {
  * Esta es la única copia de la lógica: la usan la ruta /api/cron y el
  * script de línea de comandos, para que no se desincronicen.
  */
-export async function elegirTarea(): Promise<Tarea | null> {
-  if ((await hayCompeticiones()) === 0) return "discover";
+export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> {
+  if ((await hayCompeticiones()) === 0) return excluir.includes("discover") ? null : "discover";
   if ((await remaining()) <= RESERVA) return null;
+  const { cuotas, intervalos } = await repartoActual();
 
   const enJuego = (await competicionesEnJuego()).length > 0;
   const candidatas: Tarea[] = enJuego
@@ -69,8 +128,9 @@ export async function elegirTarea(): Promise<Tarea | null> {
     : ["matches", "standings", "discover", "historico", "eventos"];
 
   for (const t of candidatas) {
-    if ((await gastadoHoy(t)) >= CUOTAS[t]) continue;
-    if ((await desdeUltima(t)) >= INTERVALOS[t]) return t;
+    if (excluir.includes(t)) continue;
+    if ((await gastadoHoy(t)) >= cuotas[t]) continue;
+    if ((await desdeUltima(t)) >= intervalos[t]) return t;
   }
   return null;
 }
