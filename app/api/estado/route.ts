@@ -5,7 +5,7 @@ import { apiGet, RequestCounter } from "@/lib/api/client";
 import { remaining } from "@/lib/api/budget";
 import { unwrapList } from "@/lib/api/map";
 import { db } from "@/lib/db";
-import { competitions, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, matches, sessions, standings, syncRuns, teams, users } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -132,7 +132,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const [comps, totales, ultimas, recientes] = await Promise.all([
+    const [comps, totales, cuentas, ultimas, recientes] = await Promise.all([
       db
         .select({
           slug: competitions.slug,
@@ -150,6 +150,15 @@ export async function GET(req: Request) {
           filasTabla: sql<number>`(SELECT COUNT(*) FROM ${standings})`,
         })
         .from(sql`(SELECT 1) AS x`),
+      // Consulta de verdad las tablas de cuentas: confirma que la migración
+      // corrió en el servidor y que la aplicación puede leerlas.
+      db
+        .select({
+          usuarios: sql<number>`(SELECT COUNT(*) FROM ${users})`,
+          sesionesAbiertas: sql<number>`(SELECT COUNT(*) FROM ${sessions} WHERE expires_at > UTC_TIMESTAMP())`,
+          fichasRepartidas: sql<number>`(SELECT COALESCE(SUM(fichas), 0) FROM ${users})`,
+        })
+        .from(sql`(SELECT 1) AS x`),
       db
         .select({ task: syncRuns.task, startedAt: syncRuns.startedAt, ok: syncRuns.ok, requests: syncRuns.requests, message: syncRuns.message })
         .from(syncRuns)
@@ -165,6 +174,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       competiciones: comps,
       totales: totales[0],
+      cuentas: cuentas[0],
       quedanHoy: await remaining(),
       ultimasCorridas: ultimas.map((u) => ({ ...u, message: u.message?.slice(0, 300) })),
       partidosRecientes: recientes,
