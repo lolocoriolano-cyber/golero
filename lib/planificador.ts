@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { competitions, syncRuns } from "@/lib/db/schema";
 import { competicionesEnJuego } from "@/lib/sync";
 
-export const TAREAS = ["discover", "matches", "live", "standings", "historico"] as const;
+export const TAREAS = ["discover", "matches", "live", "standings", "historico", "eventos"] as const;
 export type Tarea = (typeof TAREAS)[number];
 
 /** Cuántas consultas puede gastar cada tarea por día. */
@@ -12,8 +12,9 @@ export const CUOTAS: Record<Tarea, number> = {
   discover: 20,
   matches: 6,
   standings: 16,
-  live: 50,
-  historico: 40,
+  live: 30,
+  historico: 30,
+  eventos: 20,
 };
 
 /** Cada cuánto conviene repetir cada tarea, en milisegundos. */
@@ -22,7 +23,8 @@ export const INTERVALOS: Record<Tarea, number> = {
   matches: 3 * 60 * 60 * 1000,
   standings: 60 * 60 * 1000,
   live: 2 * 60 * 1000,
-  historico: 0, // va al final de la lista: usa lo que sobre
+  historico: 0, // al final de la lista: usan lo que sobre
+  eventos: 0,
 };
 
 /** Margen que nunca se gasta, para reintentos. */
@@ -63,8 +65,8 @@ export async function elegirTarea(): Promise<Tarea | null> {
 
   const enJuego = (await competicionesEnJuego()).length > 0;
   const candidatas: Tarea[] = enJuego
-    ? ["live", "matches", "standings", "discover", "historico"]
-    : ["matches", "standings", "discover", "historico"];
+    ? ["live", "matches", "standings", "discover", "historico", "eventos"]
+    : ["matches", "standings", "discover", "historico", "eventos"];
 
   for (const t of candidatas) {
     if ((await gastadoHoy(t)) >= CUOTAS[t]) continue;

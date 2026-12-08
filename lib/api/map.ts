@@ -160,3 +160,61 @@ export function unwrapList<T>(payload: unknown): T[] {
   }
   return [];
 }
+
+// ---------------------------------------------------------------------------
+// Eventos de un partido (goles, tarjetas, cambios)
+// ---------------------------------------------------------------------------
+
+/** Un campo que puede venir como texto o como objeto con `name`. */
+function nombreDe(v: unknown, max = 120): string | null {
+  if (typeof v === "string") return str(v, max);
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return str(o.name ?? o.fullName ?? o.player, max);
+  }
+  return null;
+}
+
+function idDe(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (v && typeof v === "object") return num((v as Record<string, unknown>).id);
+  return null;
+}
+
+/**
+ * La API no documenta la forma de los eventos, así que se buscan los campos
+ * en los nombres más habituales. Lo que no aparece queda nulo: no se completa
+ * con suposiciones.
+ */
+export function mapEvent(raw: unknown, matchId: number, fetchedAt: Date) {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+
+  const kind = (str(o.type ?? o.kind ?? o.event ?? o.eventType ?? o.category, 40) ?? "").toLowerCase();
+  if (!kind) return null;
+
+  const tiempo = o.time;
+  const minute =
+    num(o.minute ?? o.elapsed ?? o.min) ??
+    (tiempo && typeof tiempo === "object" ? num((tiempo as Record<string, unknown>).elapsed) : num(tiempo));
+
+  const playerName = nombreDe(o.player ?? o.playerName ?? o.scorer ?? o.playerIn);
+  const assistName = nombreDe(o.assist ?? o.assistName ?? o.assistBy ?? o.playerOut);
+  const teamId = idDe(o.team ?? o.teamId ?? o.club);
+  const detail = str(o.detail ?? o.description ?? o.comments ?? o.subType, 80);
+
+  return { matchId, teamId, minute, kind, detail, playerName, assistName, fetchedAt };
+}
+
+/** Normaliza los nombres de tipo más comunes a los que usa la página. */
+export function normalizarTipo(kind: string): string {
+  const k = kind.toLowerCase().trim();
+  if (/own.?goal/.test(k)) return "own goal";
+  if (/missed|failed/.test(k) && /pen/.test(k)) return "missed penalty";
+  if (/goal|score/.test(k)) return "goal";
+  if (/yellow/.test(k)) return "yellow card";
+  if (/red/.test(k)) return "red card";
+  if (/subst/.test(k)) return "substitution";
+  if (/var/.test(k)) return "var";
+  return k.slice(0, 40);
+}

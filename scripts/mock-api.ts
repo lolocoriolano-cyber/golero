@@ -81,6 +81,19 @@ const servidor = createServer((req, res) => {
     return responder({ data: todos.slice(offset, offset + limit) });
   }
 
+  if (url.pathname.includes("/events/")) {
+    const id = Number(url.pathname.split("/").pop());
+    if (!id) return responder({ error: "falta el id" }, 400);
+    const base = (id % 7) + 1;
+    const eventos = [
+      { type: "Goal", minute: 23, team: { id: 7000 + base }, player: { name: `Jugador Prueba ${base}` }, assist: { name: `Jugador Prueba ${base + 1}` } },
+      { type: "Yellow Card", minute: 41, team: { id: 7000 + base + 1 }, player: { name: `Jugador Prueba ${base + 2}` } },
+      { type: "Goal", minute: 58, team: { id: 7000 + base + 1 }, player: { name: `Jugador Prueba ${base + 2}` } },
+      { type: "Substitution", minute: 70, team: { id: 7000 + base }, playerIn: { name: `Jugador Prueba ${base + 3}` }, playerOut: { name: `Jugador Prueba ${base}` } },
+    ];
+    return responder({ data: eventos });
+  }
+
   if (url.pathname.endsWith("/standings")) {
     const leagueId = Number(q.get("leagueId"));
     if (!leagueId || !q.get("season")) return responder({ error: "faltan leagueId y season" }, 400);

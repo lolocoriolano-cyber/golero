@@ -1,15 +1,17 @@
-import { and, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { apiGet, RequestCounter } from "@/lib/api/client";
 import { BudgetExhausted, remaining } from "@/lib/api/budget";
 import {
   type ApiMatch,
   type ApiStandingRow,
+  mapEvent,
   mapMatch,
   mapStandingRow,
+  normalizarTipo,
   unwrapList,
 } from "@/lib/api/map";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchDetails, matchEvents, matches, standings, syncRuns, teams } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
 
 const PAGINAS_MAX = 3;
@@ -345,6 +347,58 @@ export async function syncHistorico(
 
   const faltan = candidatos.map(dia).filter((d) => !hechas.has(d)).length - dias.length;
   return { completo: false, faltan, dias };
+}
+
+/**
+ * Goles, tarjetas y cambios de los partidos ya terminados.
+ * Cuesta una consulta por partido, así que avanza de a poco, empezando por
+ * los más recientes de las competiciones más prioritarias. De acá salen
+ * los goleadores: la API no tiene un endpoint que los dé hechos.
+ */
+export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
+  const pendientes = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+    .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
+    .where(and(eq(matches.status, "finished"), isNull(matchDetails.matchId)))
+    .orderBy(asc(competitions.priority), desc(matches.kickoffAt))
+    .limit(porCorrida);
+
+  if (pendientes.length === 0) return { completo: true, partidos: 0, eventos: 0 };
+
+  const ahora = new Date();
+  let totalEventos = 0;
+
+  for (const { id } of pendientes) {
+    if ((await remaining()) <= 3) break;
+
+    const payload = await apiGet(`events/${id}`, {}, counter);
+    const filas = unwrapList<unknown>(payload)
+      .map((e) => mapEvent(e, id, ahora))
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .map((e) => ({ ...e, kind: normalizarTipo(e.kind) }));
+
+    if (filas.length > 0) {
+      await db
+        .insert(matchEvents)
+        .values(filas)
+        .onDuplicateKeyUpdate({
+          set: { detail: sql`VALUES(detail)`, assistName: sql`VALUES(assist_name)`, fetchedAt: sql`VALUES(fetched_at)` },
+        });
+    }
+
+    await db
+      .insert(matchDetails)
+      .values({ matchId: id, eventsSyncedAt: ahora, eventsCount: filas.length })
+      .onDuplicateKeyUpdate({
+        set: { eventsSyncedAt: sql`VALUES(events_synced_at)`, eventsCount: sql`VALUES(events_count)` },
+      });
+
+    totalEventos += filas.length;
+  }
+
+  return { completo: false, partidos: pendientes.length, eventos: totalEventos };
 }
 
 /** Envuelve una tarea y deja constancia en sync_runs, también si falla. */

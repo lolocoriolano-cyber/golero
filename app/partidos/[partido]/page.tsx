@@ -83,8 +83,14 @@ export default async function Page({ params }: Props) {
                 <span className="w-10 shrink-0 text-mut tabular-nums">{e.minute !== null ? `${e.minute}'` : "–"}</span>
                 <span className="min-w-0">
                   <span className="font-medium">{ETIQUETAS[e.kind.toLowerCase()] ?? e.kind}</span>
-                  {e.playerName && <span> · {e.playerName}</span>}
-                  {e.assistName && <span className="text-mut"> (asistencia: {e.assistName})</span>}
+                  {e.playerName && (
+                    <span> · {e.kind === "substitution" ? `entra ${e.playerName}` : e.playerName}</span>
+                  )}
+                  {e.assistName && (
+                    <span className="text-mut">
+                      {e.kind === "substitution" ? ` · sale ${e.assistName}` : ` (asistencia: ${e.assistName})`}
+                    </span>
+                  )}
                   {e.detail && <span className="text-mut"> · {e.detail}</span>}
                 </span>
               </li>
