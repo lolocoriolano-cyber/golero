@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
+import { elegirTarea, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
-  competicionesEnJuego,
   discoverCompetitions,
   runTask,
   syncLive,
@@ -13,9 +13,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 110; // el servidor corta la petición a los 120 s
-
-const TAREAS = ["discover", "matches", "live", "standings", "auto"] as const;
-type Tarea = (typeof TAREAS)[number];
 
 function claveValida(req: Request): boolean {
   const esperada = process.env.CRON_SECRET;
@@ -30,10 +27,23 @@ function claveValida(req: Request): boolean {
   return timingSafeEqual(a, b);
 }
 
-async function elegir(): Promise<Exclude<Tarea, "auto"> | null> {
-  if ((await remaining()) <= 4) return null;
-  if ((await competicionesEnJuego()).length > 0) return "live";
-  return "matches";
+async function correr(tarea: Tarea) {
+  const hoy = new Date().toISOString().slice(0, 10);
+
+  switch (tarea) {
+    case "discover":
+      return runTask("discover", (c) => discoverCompetitions(c));
+    case "matches":
+      return runTask("matches", (c) => syncMatchesForDate(hoy, c));
+    case "live":
+      return runTask("live", (c) => syncLive(c));
+    case "standings": {
+      const comp = await competicionMasVieja();
+      if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
+      const season = comp.season ?? new Date().getUTCFullYear();
+      return runTask("standings", (c) => syncStandings(comp.id, season, c));
+    }
+  }
 }
 
 export async function GET(req: Request) {
@@ -41,36 +51,20 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
 
-  const pedida = (new URL(req.url).searchParams.get("task") ?? "auto") as Tarea;
-  if (!TAREAS.includes(pedida)) {
+  const pedida = new URL(req.url).searchParams.get("task") ?? "auto";
+  if (pedida !== "auto" && !TAREAS.includes(pedida as Tarea)) {
     return NextResponse.json({ error: `tarea desconocida: ${pedida}` }, { status: 400 });
   }
 
-  const tarea = pedida === "auto" ? await elegir() : pedida;
+  const tarea = pedida === "auto" ? await elegirTarea() : (pedida as Tarea);
   if (!tarea) {
-    return NextResponse.json({ tarea: null, motivo: "sin presupuesto o nada que hacer", quedan: await remaining() });
+    return NextResponse.json({
+      tarea: null,
+      motivo: "sin presupuesto o nada atrasado",
+      quedan: await remaining(),
+    });
   }
 
-  const hoy = new Date().toISOString().slice(0, 10);
-  let resultado;
-
-  switch (tarea) {
-    case "discover":
-      resultado = await runTask("discover", (c) => discoverCompetitions(c));
-      break;
-    case "matches":
-      resultado = await runTask("matches", (c) => syncMatchesForDate(hoy, c));
-      break;
-    case "live":
-      resultado = await runTask("live", (c) => syncLive(c));
-      break;
-    case "standings": {
-      const comp = await competicionMasVieja();
-      if (!comp) return NextResponse.json({ tarea, motivo: "no hay competiciones cargadas" });
-      resultado = await runTask("standings", (c) => syncStandings(comp.id, comp.season ?? new Date().getUTCFullYear(), c));
-      break;
-    }
-  }
-
+  const resultado = await correr(tarea);
   return NextResponse.json({ tarea, ...resultado, quedan: await remaining() });
 }
