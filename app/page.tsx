@@ -4,6 +4,7 @@ import { CompetitionList } from "@/components/ui";
 import { claveSemana } from "@/lib/juegos/periodos";
 import { rankingPeriodo } from "@/lib/juegos/ranking";
 import { RankingJugadores } from "@/components/Estadisticas";
+import { SEGUNDOS } from "@/lib/juegos/reglas";
 import { featuredStandings, lastSync, listCompetitions, matchesOfDay, topScorers } from "@/lib/queries";
 
 export const revalidate = 60;
@@ -58,7 +59,7 @@ export default async function Home() {
 
         <Card title="Minijuegos" href="/minijuegos">
           <p className="text-sm text-mut">
-            Adiviná quién ganó, quién fue campeón o cómo terminó la tabla, y subí en el ranking. También podés desafiar a un amigo a adivinar escudos.
+            Adiviná el resultado de un partido en {SEGUNDOS} segundos y subí en el ranking. También hay juegos de opciones y desafíos de escudos con amigos.
           </p>
           {ranking.length > 0 && (
             <ol className="mt-3 flex flex-col">
@@ -75,7 +76,7 @@ export default async function Home() {
             </ol>
           )}
           <Link
-            href="/minijuegos"
+            href="/minijuegos/resultado"
             className="mt-3 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg"
           >
             Jugar

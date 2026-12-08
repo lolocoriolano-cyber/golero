@@ -36,7 +36,7 @@ function Lista({ filas, yo }: { filas: FilaRanking[]; yo: number | null }) {
 export async function RankingLateral({
   yo,
   juego = JUEGO,
-  rankingHref = "/minijuegos/ganador/ranking",
+  rankingHref = "/minijuegos/resultado/ranking",
 }: {
   yo: number | null;
   juego?: string;

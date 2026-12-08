@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ usuario: 
 }
 
 const fechaFmt = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: TZ });
-const NOMBRES: Record<string, string> = Object.fromEntries(JUEGOS_OPCIONES.map((j) => [j.id, j.nombre]));
+const NOMBRES: Record<string, string> = { resultado: "Adiviná el resultado", ...Object.fromEntries(JUEGOS_OPCIONES.map((j) => [j.id, j.nombre])) };
 
 export default async function Page({
   params,

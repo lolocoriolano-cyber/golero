@@ -5,7 +5,7 @@
  */
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { duelAnswers, duels, missionClaims, quizRounds } from "@/lib/db/schema";
+import { duelAnswers, duels, gameRounds, missionClaims, quizRounds } from "@/lib/db/schema";
 import { acreditarFichasTx } from "@/lib/cuentas/usuarios";
 import { claveSemana } from "@/lib/juegos/periodos";
 import { MISIONES, misionPorId, rachaMaxima, type Mision } from "./reglas";
@@ -34,21 +34,35 @@ export function periodosDe(ahora: Date = new Date()): Periodos {
 
 type Rango = { desde: Date; hasta: Date };
 
+/** Las preguntas de los minijuegos: los de opciones (`quiz_rounds`) y «Adiviná el resultado» (`game_rounds`). */
 async function acertadas(userId: number, r: Rango): Promise<number> {
-  const [f] = await db
+  const [a] = await db
     .select({ n: sql<number>`COUNT(*)` })
     .from(quizRounds)
     .where(and(eq(quizRounds.userId, userId), eq(quizRounds.acerto, true), gte(quizRounds.respondidaEl, r.desde), lt(quizRounds.respondidaEl, r.hasta)));
-  return Number(f?.n ?? 0);
+  const [b] = await db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(gameRounds)
+    .where(and(eq(gameRounds.userId, userId), eq(gameRounds.acerto, true), gte(gameRounds.respondidaEl, r.desde), lt(gameRounds.respondidaEl, r.hasta)));
+  return Number(a?.n ?? 0) + Number(b?.n ?? 0);
 }
 
 async function racha(userId: number, r: Rango): Promise<number> {
-  const filas = await db
-    .select({ acerto: quizRounds.acerto })
-    .from(quizRounds)
-    .where(and(eq(quizRounds.userId, userId), gte(quizRounds.respondidaEl, r.desde), lt(quizRounds.respondidaEl, r.hasta), inArray(quizRounds.estado, ["respondida", "vencida"])))
-    .orderBy(asc(quizRounds.respondidaEl), asc(quizRounds.id));
-  return rachaMaxima(filas.map((f) => !!f.acerto));
+  const [de_opciones, de_resultado] = await Promise.all([
+    db
+      .select({ acerto: quizRounds.acerto, cuando: quizRounds.respondidaEl })
+      .from(quizRounds)
+      .where(and(eq(quizRounds.userId, userId), gte(quizRounds.respondidaEl, r.desde), lt(quizRounds.respondidaEl, r.hasta), inArray(quizRounds.estado, ["respondida", "vencida"])))
+      .orderBy(asc(quizRounds.respondidaEl), asc(quizRounds.id)),
+    db
+      .select({ acerto: gameRounds.acerto, cuando: gameRounds.respondidaEl })
+      .from(gameRounds)
+      .where(and(eq(gameRounds.userId, userId), gte(gameRounds.respondidaEl, r.desde), lt(gameRounds.respondidaEl, r.hasta), inArray(gameRounds.estado, ["respondida", "vencida"])))
+      .orderBy(asc(gameRounds.respondidaEl), asc(gameRounds.id)),
+  ]);
+  // Las dos listas ya vienen ordenadas; se juntan por hora para contar la racha entre juegos.
+  const todas = [...de_opciones, ...de_resultado].sort((a, b) => (a.cuando?.getTime() ?? 0) - (b.cuando?.getTime() ?? 0));
+  return rachaMaxima(todas.map((f) => !!f.acerto));
 }
 
 async function escudos(userId: number, r: Rango): Promise<number> {
