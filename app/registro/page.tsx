@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { FormRegistro } from "@/components/cuenta/Formularios";
 import { Card, PageTitle } from "@/components/ui";
 import { FICHAS_INICIALES, FICHAS_POR_CICLO, HORAS_CICLO, TOPE_FICHAS } from "@/lib/cuentas/fichas";
+import { marcaDeFormulario } from "@/lib/cuentas/antibot";
 import { usuarioActual } from "@/lib/cuentas/sesion";
 import { equiposParaElegir } from "@/lib/queries";
 
@@ -17,7 +18,7 @@ export default async function Page() {
     <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
       <PageTitle>Crear cuenta</PageTitle>
       <Card>
-        <FormRegistro grupos={grupos} />
+        <FormRegistro grupos={grupos} marca={marcaDeFormulario()} />
       </Card>
 
       <Card title="Qué viene con la cuenta">

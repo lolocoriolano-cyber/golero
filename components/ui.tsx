@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { estado } from "@/lib/traducir";
 import type { MatchRow, StandingView } from "@/lib/queries";
 
 /** La audiencia principal está en Argentina, así que los horarios van en esa zona. */
@@ -94,14 +95,14 @@ function Estado({ m }: { m: MatchRow }) {
   if (m.status === "live") {
     return (
       <span className="font-semibold text-[color:var(--live,#FF8A7A)]">
-        {m.clock ? `${m.clock}'` : (m.statusText ?? "En juego")}
+        {m.clock ? `${m.clock}'` : (estado(m.statusText) ?? "En juego")}
       </span>
     );
   }
   if (m.status === "finished") return <span className="text-mut">Final</span>;
-  if (m.status === "postponed") return <span className="text-mut">{m.statusText ?? "Suspendido"}</span>;
+  if (m.status === "postponed") return <span className="text-mut">{estado(m.statusText) ?? "Suspendido"}</span>;
   if (m.status === "scheduled") return <span className="text-mut">{horaFmt.format(m.kickoffAt)}</span>;
-  return <span className="text-mut">{m.statusText ?? "Sin dato"}</span>;
+  return <span className="text-mut">{estado(m.statusText) ?? "Sin dato"}</span>;
 }
 
 function Marcador({ v }: { v: number | null }) {

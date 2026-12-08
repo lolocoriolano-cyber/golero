@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pais } from "@/lib/traducir";
 import { Card, NoData, PageTitle } from "@/components/ui";
 import { searchAll } from "@/lib/queries";
 
@@ -36,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <ul>
             {res.teams.map((t) => (
               <li key={t.id} className="py-2 text-sm">
-                {t.name} {t.countryName && <span className="text-mut">· {t.countryName}</span>}
+                {t.name} {t.countryName && <span className="text-mut">· {pais(t.countryName)}</span>}
               </li>
             ))}
           </ul>

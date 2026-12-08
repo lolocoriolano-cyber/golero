@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { ronda } from "@/lib/traducir";
 import { useRouter } from "next/navigation";
 import { avisarFichas } from "@/components/Fichas";
 import { accionResponder, type EstadoJuego } from "@/lib/juegos/acciones";
@@ -77,7 +78,7 @@ export function Jugar({ pregunta }: { pregunta: PreguntaVisible }) {
 
       <div className="text-center">
         <p className="text-xs uppercase tracking-wide text-mut">
-          {pregunta.competicion} · {pregunta.instancia} · {pregunta.anio}
+          {pregunta.competicion} · {ronda(pregunta.instancia)} · {pregunta.anio}
         </p>
         {pregunta.sede && <p className="mt-0.5 text-xs text-mut">{pregunta.sede}</p>}
       </div>
@@ -139,7 +140,7 @@ function Resultado({ r, alVolver }: { r: Resolucion; alVolver: () => void }) {
 
       <div>
         <p className="text-xs uppercase tracking-wide text-mut">
-          {r.competicion} · {r.instancia} · {r.anio}
+          {r.competicion} · {ronda(r.instancia)} · {r.anio}
         </p>
         <p className="mt-1 font-display text-xl font-bold">
           {r.equipoA} <span className="text-acc">{r.golesA} — {r.golesB}</span> {r.equipoB}

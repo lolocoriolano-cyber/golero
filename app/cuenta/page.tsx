@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FormEquipo, FormNombre } from "@/components/cuenta/Formularios";
+import { FormBorrarCuenta, FormEquipo, FormNombre } from "@/components/cuenta/Formularios";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
 import { accionSalir } from "@/lib/cuentas/acciones";
@@ -156,6 +156,13 @@ export default async function Page() {
           Cerrar sesión
         </button>
       </form>
+
+      <details className="rounded-[14px] border border-line bg-card px-4 py-3">
+        <summary className="cursor-pointer text-sm text-mut">Borrar mi cuenta</summary>
+        <div className="mt-3">
+          <FormBorrarCuenta />
+        </div>
+      </details>
     </div>
   );
 }

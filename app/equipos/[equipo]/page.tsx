@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pais } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
 import { hinchasDe, teamById, teamWiki, teamMatches, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
@@ -40,14 +41,14 @@ export default async function Page({ params }: Props) {
         <div>
           <PageTitle>{t.name}</PageTitle>
           <p className="text-sm text-mut">
-            {[t.countryName, t.kind === "club" ? "Club" : t.kind].filter(Boolean).join(" · ") || "Sin datos de origen"}
+            {[pais(estadio?.country ?? t.countryName), t.kind === "club" ? "Club" : t.kind === "national" ? "Selección" : null].filter(Boolean).join(" · ") || "Sin datos de origen"}
           </p>
         </div>
       </div>
 
       <Card title={esClub ? "Información del club" : "Información"}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
-          <Dato titulo="País" valor={estadio?.country ?? t.countryName} />
+          <Dato titulo="País" valor={pais(estadio?.country ?? t.countryName)} />
           <Dato titulo="Ciudad" valor={estadio?.city} />
           <Dato titulo="Estadio" valor={estadio?.name} />
           <Dato titulo="Capacidad" valor={estadio?.capacity ? `${miles.format(estadio.capacity)} personas` : null} />

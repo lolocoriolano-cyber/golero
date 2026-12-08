@@ -251,6 +251,16 @@ export const loginAttempts = mysqlTable("login_attempts", {
   desde: datetime("desde", { mode: "date" }).notNull(),
 });
 
+/**
+ * Cuentas creadas por día desde cada IP, para frenar el registro masivo de
+ * robots. No se guarda la IP: `clave` es el sha256 de la IP con el día.
+ */
+export const signupLimits = mysqlTable("signup_limits", {
+  clave: varchar("clave", { length: 64 }).primaryKey(),
+  cuentas: int("cuentas").notNull().default(0),
+  dia: varchar("dia", { length: 10 }).notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // Minijuegos
 // ---------------------------------------------------------------------------

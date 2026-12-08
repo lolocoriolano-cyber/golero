@@ -27,6 +27,7 @@ import {
   type Revelado,
 } from "./opciones-reglas";
 import { FUENTES } from "./partidos-historicos";
+import { ronda } from "@/lib/traducir";
 import { anotar, cobrarFicha, puntajeDe } from "./puntaje";
 
 export * from "./opciones-reglas";
@@ -107,7 +108,7 @@ async function generarGanador(userId: number): Promise<Generada | null> {
       : [m.equipo_a, m.goles_a, m.equipo_b, m.goles_b];
     const correcta = g1 > g2 ? "1" : g1 < g2 ? "2" : "x";
 
-    const contexto = [`${m.competicion} · ${m.instancia} · ${m.anio}`];
+    const contexto = [`${m.competicion} · ${ronda(m.instancia)} · ${m.anio}`];
     if (m.sede) contexto.push(m.sede);
 
     return {

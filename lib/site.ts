@@ -42,3 +42,6 @@ export const competitions: SeedCompetition[] = [
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
 ];
+
+/** Dirección pública del sitio, para el sitemap y los enlaces al compartir. */
+export const SITE_URL = "https://golero.net";

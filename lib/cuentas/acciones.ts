@@ -3,7 +3,8 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { teams, users } from "@/lib/db/schema";
+import { gamePeriodScores, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
+import { CAMPO_TRAMPA, reservarCuentaPorIp, revisarMarca } from "./antibot";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
 import { abrirSesion, cerrarSesion, limpiarSesionesVencidas, usuarioActual } from "./sesion";
 import { autenticar, crearUsuario } from "./usuarios";
@@ -38,12 +39,21 @@ export async function accionRegistro(_previo: EstadoForm, datos: FormData): Prom
 
   if (clave !== repetir) return { error: "Las dos contraseñas no coinciden.", correo };
 
+  // Freno de robots (ver lib/cuentas/antibot.ts). El campo trampa da el mismo
+  // mensaje que cualquier error, para no avisarle al robot qué lo delató.
+  if (texto(datos.get(CAMPO_TRAMPA)) !== "") return { error: "No se pudo crear la cuenta. Probá de nuevo.", correo };
+  const problema = revisarMarca(texto(datos.get("marca")));
+  if (problema) return { error: problema, correo };
+
   const equipo = await equipoElegido(texto(datos.get("equipo")));
   if (equipo === null) return { error: "Elegí tu equipo (o «No soy hincha de ningún club»).", correo };
   if (equipo === "invalido") return { error: "Ese equipo no existe. Elegilo de la lista.", correo };
 
   let id: number;
   try {
+    if (!(await reservarCuentaPorIp())) {
+      return { error: "Se crearon demasiadas cuentas desde esta conexión hoy. Probá mañana.", correo };
+    }
     const res = await crearUsuario(correo, clave, equipo);
     if (!res.ok) return { error: res.error, correo };
     id = res.id;
@@ -115,4 +125,35 @@ export async function accionEquipo(_previo: EstadoForm, datos: FormData): Promis
     return { error: "No se pudo guardar el equipo." };
   }
   return { aviso: "Equipo guardado." };
+}
+
+/**
+ * Borra la cuenta y todo lo que es de la persona: sesiones, jugadas y
+ * puntajes. Pide la contraseña para que no lo haga cualquiera que encuentre
+ * la sesión abierta. No se puede deshacer.
+ */
+export async function accionBorrarCuenta(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const usuario = await usuarioActual();
+  if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
+  if (datos.get("confirmo") !== "si") return { error: "Marcá la casilla para confirmar." };
+
+  const res = await autenticar(usuario.email, texto(datos.get("clave")));
+  if (!res.ok) return { error: "La contraseña no es correcta." };
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(quizRounds).where(eq(quizRounds.userId, usuario.id));
+      await tx.delete(gameRounds).where(eq(gameRounds.userId, usuario.id));
+      await tx.delete(gamePeriodScores).where(eq(gamePeriodScores.userId, usuario.id));
+      await tx.delete(gameScores).where(eq(gameScores.userId, usuario.id));
+      await tx.delete(sessions).where(eq(sessions.userId, usuario.id));
+      await tx.delete(users).where(eq(users.id, usuario.id));
+    });
+  } catch (e) {
+    console.error("borrar cuenta", e);
+    return { error: "No se pudo borrar la cuenta. Probá de nuevo en un rato." };
+  }
+
+  await cerrarSesion();
+  redirect("/?cuenta=borrada");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { accionEquipo, accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
+import { accionBorrarCuenta, accionEquipo, accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
 import {
   MAX_LARGO_CLAVE,
   MAX_LARGO_CORREO,
@@ -88,12 +88,18 @@ export function FormEquipo({ grupos, actual }: { grupos: GrupoEquipos[]; actual:
   );
 }
 
-export function FormRegistro({ grupos }: { grupos: GrupoEquipos[] }) {
+export function FormRegistro({ grupos, marca }: { grupos: GrupoEquipos[]; marca: string }) {
   const [estado, accion, pendiente] = useActionState(accionRegistro, inicial);
 
   return (
     <form action={accion} className="flex flex-col gap-4">
       <Aviso estado={estado} />
+      <input type="hidden" name="marca" value={marca} />
+      {/* Campo trampa: una persona no lo ve; un robot suele completarlo. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="sitio_web">No completar</label>
+        <input id="sitio_web" name="sitio_web" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+      </div>
       <div>
         <Etiqueta htmlFor="correo">Correo</Etiqueta>
         <input
@@ -212,6 +218,33 @@ export function FormNombre({ actual }: { actual: string | null }) {
       </div>
       <button type="submit" disabled={pendiente} className="h-11 rounded-[10px] border border-line px-4 text-sm font-medium hover:text-acc disabled:opacity-60">
         {pendiente ? "Guardando…" : "Guardar"}
+      </button>
+    </form>
+  );
+}
+
+export function FormBorrarCuenta() {
+  const [estado, accion, pendiente] = useActionState(accionBorrarCuenta, inicial);
+  return (
+    <form action={accion} className="flex flex-col gap-3">
+      <Aviso estado={estado} />
+      <p className="text-sm text-mut">
+        Se borran tu correo, tu contraseña, tus fichas, tus jugadas y tus puntajes en los rankings. No se puede deshacer.
+      </p>
+      <div>
+        <Etiqueta htmlFor="clave-borrar">Tu contraseña</Etiqueta>
+        <input id="clave-borrar" name="clave" type="password" required autoComplete="current-password" className={claseCampo} />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="confirmo" value="si" required className="h-4 w-4" />
+        Entiendo que mi cuenta se borra para siempre.
+      </label>
+      <button
+        type="submit"
+        disabled={pendiente}
+        className="h-11 rounded-[10px] border border-[color:var(--live,#FF8A7A)] px-4 text-sm font-medium text-[color:var(--live,#FF8A7A)] disabled:opacity-60"
+      >
+        {pendiente ? "Borrando…" : "Borrar mi cuenta"}
       </button>
     </form>
   );

@@ -17,6 +17,12 @@ export default function Page() {
           <li><Link href="/registro" className="block py-3 hover:text-acc">Crear una cuenta</Link></li>
         </ul>
       </Card>
+      <Card title="Golero">
+        <ul>
+          <li><Link href="/censo" className="block py-3 hover:text-acc">Censo de hinchas</Link></li>
+          <li><Link href="/privacidad" className="block py-3 hover:text-acc">Política de privacidad</Link></li>
+        </ul>
+      </Card>
     </div>
   );
 }

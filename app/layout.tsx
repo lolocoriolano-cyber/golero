@@ -5,7 +5,9 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "./globals.css";
 import { Header } from "@/components/Header";
+import { Pie } from "@/components/Pie";
 import { BottomNav } from "@/components/NavLinks";
+import { SITE_URL } from "@/lib/site";
 
 /**
  * Cuenta de Google AdSense. Va el script en el <head> de todas las páginas y,
@@ -17,8 +19,16 @@ import { BottomNav } from "@/components/NavLinks";
 const ADSENSE_CLIENTE = "ca-pub-7866315159051028";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "Golero", template: "%s | Golero" },
   description: "Partidos, resultados, tablas y estadísticas del fútbol mundial.",
+  openGraph: {
+    siteName: "Golero",
+    locale: "es_AR",
+    type: "website",
+    description: "Partidos en vivo, resultados, tablas, cuadros y estadísticas del fútbol mundial.",
+  },
+  twitter: { card: "summary" },
   other: { "google-adsense-account": ADSENSE_CLIENTE },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
@@ -38,7 +48,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans antialiased">
         <Header />
-        <main className="mx-auto max-w-[1200px] px-4 pb-24 pt-6 md:px-6 md:pb-10">{children}</main>
+        <main className="mx-auto max-w-[1200px] px-4 pb-8 pt-6 md:px-6 md:pb-10">{children}</main>
+        <Pie />
         <BottomNav />
       </body>
     </html>

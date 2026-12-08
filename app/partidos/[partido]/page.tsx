@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { estado as traducirEstado, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, NoData, UpdatedAt } from "@/components/ui";
 import { eventsOfMatch, matchById } from "@/lib/queries";
@@ -37,12 +38,12 @@ export default async function Page({ params }: Props) {
     m.status === "live"
       ? m.clock
         ? `En juego, ${m.clock}'`
-        : (m.statusText ?? "En juego")
+        : (traducirEstado(m.statusText) ?? "En juego")
       : m.status === "finished"
         ? "Finalizado"
         : m.status === "scheduled"
           ? "Por jugarse"
-          : (m.statusText ?? "Sin dato");
+          : (traducirEstado(m.statusText) ?? "Sin dato");
 
   return (
     <div className="flex flex-col gap-4">
@@ -68,7 +69,7 @@ export default async function Page({ params }: Props) {
             <span className="text-center text-sm font-semibold">{m.awayName}</span>
           </Link>
         </div>
-        {m.round && <p className="mt-3 text-center text-xs text-mut">{m.round}</p>}
+        {m.round && <p className="mt-3 text-center text-xs text-mut">{ronda(m.round)}</p>}
       </Card>
 
       <Card title="Incidencias">

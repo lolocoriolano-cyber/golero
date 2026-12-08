@@ -90,4 +90,10 @@ export const migraciones: Migracion[] = [
       "CREATE TABLE `team_wikidata` (\n\t`team_id` int NOT NULL,\n\t`qid` varchar(20),\n\t`founded` varchar(10),\n\t`venue_name` varchar(160),\n\t`venue_opened` varchar(10),\n\t`checked_at` datetime NOT NULL,\n\tCONSTRAINT `team_wikidata_team_id` PRIMARY KEY(`team_id`)\n);",
     ],
   },
+  {
+    nombre: "0008_limite_registros.sql",
+    sentencias: [
+      "CREATE TABLE `signup_limits` (\n\t`clave` varchar(64) NOT NULL,\n\t`cuentas` int NOT NULL DEFAULT 0,\n\t`dia` varchar(10) NOT NULL,\n\tCONSTRAINT `signup_limits_clave` PRIMARY KEY(`clave`)\n);",
+    ],
+  },
 ];
