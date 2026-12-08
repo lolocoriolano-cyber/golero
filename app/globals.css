@@ -11,4 +11,10 @@
 }
 
 body { background: var(--bg); color: var(--ink); }
+
+/* Campos de marcador: sin las flechitas del navegador, que ocupan lugar y
+   quedan feas cuando el casillero es grande. */
+.sin-flechas { -moz-appearance: textfield; appearance: textfield; }
+.sin-flechas::-webkit-outer-spin-button,
+.sin-flechas::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }

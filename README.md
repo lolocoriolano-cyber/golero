@@ -51,6 +51,44 @@ El registro pide correo y contraseña, nada más. Decisiones que conviene record
 Lo que falta: verificar el correo, recuperar la contraseña y frenar el registro
 automático (hoy nada impide que un robot cree muchas cuentas).
 
+## Minijuegos
+
+Primer juego: «Adiviná el resultado». Cuesta una ficha por pregunta, hay 20
+segundos para escribir el resultado exacto, y se gana o pierde ELO con rankings
+semanal, mensual e histórico.
+
+Los partidos **no salen de la API**. Están transcritos a mano en
+`lib/juegos/partidos-historicos.ts` desde RSSSF y Wikipedia, con la fuente
+anotada, y van a su propia tabla (`trivia_matches`) para no mezclarse ni
+duplicarse con los partidos reales de las ligas, que usan otros identificadores.
+`npx tsx scripts/revisar-historicos.ts` busca errores de carga y duplicados.
+`/api/migrate` los vuelve a cargar en cada llamada; es idempotente.
+
+Decisiones que conviene recordar:
+
+- **La respuesta correcta nunca sale del servidor.** Al navegador le llegan los
+  equipos, la competencia y el año; la corrección se hace en `lib/juegos/resultado.ts`.
+- **La ficha se cobra al servir la pregunta, no al responder.** Si se cobrara
+  después, se podría mirar la pregunta y abandonar las difíciles gratis.
+- **Que se acabe el tiempo cuenta como error**, por lo mismo. Las jugadas que
+  vencieron mientras el jugador no estaba se cierran cuando vuelve a entrar, así
+  que no hace falta una tarea programada.
+- **Hay dos relojes.** El del navegador avisa a los 20 segundos; el del servidor
+  tiene 3 segundos más de margen por la demora de la red. El del servidor manda
+  para rechazar respuestas tardías, y el aviso del navegador solo puede cerrar la
+  jugada antes, nunca alargarla.
+- **Los premios están calculados para que adivinar no convenga.** Contestar
+  siempre «1-0», que es el marcador más común, da ELO negativo en las tres
+  dificultades. El script de revisión lo verifica. Son un primer cálculo: cuando
+  haya jugadas reales conviene ajustarlos con los porcentajes de acierto que se
+  vean.
+- **Los rankings nunca muestran correos.** Quien no puso nombre aparece como
+  «Jugador 12».
+- Las semanas y los meses se cortan con hora de Argentina, no UTC.
+
+Lo que falta: más partidos (hoy son 170, y un jugador constante los agota),
+y sumar los partidos que va trayendo la API para que el pozo crezca solo.
+
 ## Desarrollo
 
 ```bash

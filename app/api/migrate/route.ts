@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { migraciones } from "@/lib/db/migraciones";
+import { cargarHistoricos } from "@/lib/juegos/cargar";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 110;
@@ -49,11 +50,16 @@ export async function GET(req: Request) {
       aplicadas.push(m.nombre);
     }
 
+    // Los partidos del minijuego no vienen de la API: se cargan del archivo.
+    // Es idempotente, así que se puede correr en cada despliegue.
+    const historicos = await cargarHistoricos();
+
     return NextResponse.json({
       ok: true,
       aplicadas,
       yaEstaban: migraciones.length - aplicadas.length,
       total: migraciones.length,
+      historicos,
     });
   } catch (e) {
     return NextResponse.json(

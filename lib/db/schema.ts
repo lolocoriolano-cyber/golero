@@ -196,6 +196,111 @@ export const loginAttempts = mysqlTable("login_attempts", {
   desde: datetime("desde", { mode: "date" }).notNull(),
 });
 
+// ---------------------------------------------------------------------------
+// Minijuegos
+// ---------------------------------------------------------------------------
+
+/**
+ * Partidos históricos del minijuego. NO vienen de la API: se cargan desde
+ * lib/juegos/partidos-historicos.ts y viven aparte para no mezclarse ni
+ * duplicarse con los partidos reales de las ligas, que usan otros ids.
+ */
+export const triviaMatches = mysqlTable(
+  "trivia_matches",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    /** Identifica el partido entre cargas, para no duplicarlo. */
+    clave: varchar("clave", { length: 190 }).notNull(),
+    anio: int("anio").notNull(),
+    competicion: varchar("competicion", { length: 80 }).notNull(),
+    instancia: varchar("instancia", { length: 60 }).notNull(),
+    equipoA: varchar("equipo_a", { length: 80 }).notNull(),
+    golesA: int("goles_a").notNull(),
+    golesB: int("goles_b").notNull(),
+    equipoB: varchar("equipo_b", { length: 80 }).notNull(),
+    dificultad: int("dificultad").notNull(),
+    sede: varchar("sede", { length: 80 }),
+    nota: varchar("nota", { length: 160 }),
+    fecha: varchar("fecha", { length: 10 }),
+    fuente: varchar("fuente", { length: 40 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("trivia_clave_idx").on(t.clave),
+    index("trivia_dificultad_idx").on(t.dificultad),
+    index("trivia_equipo_a_idx").on(t.equipoA),
+    index("trivia_equipo_b_idx").on(t.equipoB),
+  ],
+);
+
+/**
+ * Una jugada: una pregunta servida a un usuario, que ya le costó una ficha.
+ * La respuesta correcta nunca sale de acá; el navegador solo recibe el id.
+ * `venceEl` es el límite real: lo controla el servidor, no el reloj de la
+ * pantalla. Si vence sin respuesta cuenta como error.
+ */
+export const gameRounds = mysqlTable(
+  "game_rounds",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    juego: varchar("juego", { length: 40 }).notNull().default("resultado"),
+    triviaMatchId: int("trivia_match_id").notNull(),
+    dificultad: int("dificultad").notNull(),
+    equipoFiltro: varchar("equipo_filtro", { length: 80 }),
+    servidaEl: datetime("servida_el", { mode: "date" }).notNull(),
+    venceEl: datetime("vence_el", { mode: "date" }).notNull(),
+    respondidaEl: datetime("respondida_el", { mode: "date" }),
+    respuestaA: int("respuesta_a"),
+    respuestaB: int("respuesta_b"),
+    acerto: boolean("acerto"),
+    eloDelta: int("elo_delta"),
+    /** abierta | respondida | vencida */
+    estado: varchar("estado", { length: 20 }).notNull().default("abierta"),
+  },
+  (t) => [
+    index("rounds_usuario_idx").on(t.userId, t.juego, t.servidaEl),
+    index("rounds_abiertas_idx").on(t.estado, t.venceEl),
+    index("rounds_vistas_idx").on(t.userId, t.triviaMatchId),
+  ],
+);
+
+/** ELO acumulado de cada usuario en cada minijuego. */
+export const gameScores = mysqlTable(
+  "game_scores",
+  {
+    userId: int("user_id").notNull(),
+    juego: varchar("juego", { length: 40 }).notNull(),
+    elo: int("elo").notNull().default(1000),
+    jugadas: int("jugadas").notNull().default(0),
+    aciertos: int("aciertos").notNull().default(0),
+    actualizadoEl: datetime("actualizado_el", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.juego] }), index("scores_ranking_idx").on(t.juego, t.elo)],
+);
+
+/**
+ * ELO ganado en un período, para los rankings semanal y mensual.
+ * Se guarda el acumulado del período en vez de recorrer todas las jugadas.
+ * `clave` es "2026-S50" para la semana y "2026-12" para el mes, calculadas
+ * con la hora de Argentina.
+ */
+export const gamePeriodScores = mysqlTable(
+  "game_period_scores",
+  {
+    userId: int("user_id").notNull(),
+    juego: varchar("juego", { length: 40 }).notNull(),
+    tipo: varchar("tipo", { length: 10 }).notNull(),
+    clave: varchar("clave", { length: 12 }).notNull(),
+    elo: int("elo").notNull().default(0),
+    jugadas: int("jugadas").notNull().default(0),
+    aciertos: int("aciertos").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.juego, t.tipo, t.clave] }),
+    index("periodo_ranking_idx").on(t.juego, t.tipo, t.clave, t.elo),
+  ],
+);
+
 export type Competition = typeof competitions.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Match = typeof matches.$inferSelect;

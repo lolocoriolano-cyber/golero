@@ -42,4 +42,21 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `sessions_expira_idx` ON `sessions` (`expires_at`);",
     ],
   },
+  {
+    nombre: "0003_glamorous_ender_wiggin.sql",
+    sentencias: [
+      "CREATE TABLE `game_period_scores` (\n\t`user_id` int NOT NULL,\n\t`juego` varchar(40) NOT NULL,\n\t`tipo` varchar(10) NOT NULL,\n\t`clave` varchar(12) NOT NULL,\n\t`elo` int NOT NULL DEFAULT 0,\n\t`jugadas` int NOT NULL DEFAULT 0,\n\t`aciertos` int NOT NULL DEFAULT 0,\n\tCONSTRAINT `game_period_scores_user_id_juego_tipo_clave_pk` PRIMARY KEY(`user_id`,`juego`,`tipo`,`clave`)\n);",
+      "CREATE TABLE `game_rounds` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`user_id` int NOT NULL,\n\t`juego` varchar(40) NOT NULL DEFAULT 'resultado',\n\t`trivia_match_id` int NOT NULL,\n\t`dificultad` int NOT NULL,\n\t`equipo_filtro` varchar(80),\n\t`servida_el` datetime NOT NULL,\n\t`vence_el` datetime NOT NULL,\n\t`respondida_el` datetime,\n\t`respuesta_a` int,\n\t`respuesta_b` int,\n\t`acerto` boolean,\n\t`elo_delta` int,\n\t`estado` varchar(20) NOT NULL DEFAULT 'abierta',\n\tCONSTRAINT `game_rounds_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `game_scores` (\n\t`user_id` int NOT NULL,\n\t`juego` varchar(40) NOT NULL,\n\t`elo` int NOT NULL DEFAULT 1000,\n\t`jugadas` int NOT NULL DEFAULT 0,\n\t`aciertos` int NOT NULL DEFAULT 0,\n\t`actualizado_el` datetime NOT NULL,\n\tCONSTRAINT `game_scores_user_id_juego_pk` PRIMARY KEY(`user_id`,`juego`)\n);",
+      "CREATE TABLE `trivia_matches` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`clave` varchar(190) NOT NULL,\n\t`anio` int NOT NULL,\n\t`competicion` varchar(80) NOT NULL,\n\t`instancia` varchar(60) NOT NULL,\n\t`equipo_a` varchar(80) NOT NULL,\n\t`goles_a` int NOT NULL,\n\t`goles_b` int NOT NULL,\n\t`equipo_b` varchar(80) NOT NULL,\n\t`dificultad` int NOT NULL,\n\t`sede` varchar(80),\n\t`nota` varchar(160),\n\t`fecha` varchar(10),\n\t`fuente` varchar(40) NOT NULL,\n\tCONSTRAINT `trivia_matches_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `trivia_clave_idx` UNIQUE(`clave`)\n);",
+      "CREATE INDEX `periodo_ranking_idx` ON `game_period_scores` (`juego`,`tipo`,`clave`,`elo`);",
+      "CREATE INDEX `rounds_usuario_idx` ON `game_rounds` (`user_id`,`juego`,`servida_el`);",
+      "CREATE INDEX `rounds_abiertas_idx` ON `game_rounds` (`estado`,`vence_el`);",
+      "CREATE INDEX `rounds_vistas_idx` ON `game_rounds` (`user_id`,`trivia_match_id`);",
+      "CREATE INDEX `scores_ranking_idx` ON `game_scores` (`juego`,`elo`);",
+      "CREATE INDEX `trivia_dificultad_idx` ON `trivia_matches` (`dificultad`);",
+      "CREATE INDEX `trivia_equipo_a_idx` ON `trivia_matches` (`equipo_a`);",
+      "CREATE INDEX `trivia_equipo_b_idx` ON `trivia_matches` (`equipo_b`);",
+    ],
+  },
 ];

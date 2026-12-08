@@ -8,6 +8,7 @@ export const sections = [
   { href: "/noticias", label: "Noticias" },
   { href: "/estadisticas", label: "Estadísticas" },
   { href: "/calendario", label: "Calendario" },
+  { href: "/minijuegos", label: "Minijuegos" },
 ];
 
 export type SeedCompetition = {
