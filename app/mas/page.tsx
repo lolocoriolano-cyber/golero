@@ -11,6 +11,12 @@ export default function Page() {
       <Card>
         <ul>{sections.map((s) => <li key={s.href}><Link href={s.href} className="block py-3 hover:text-acc">{s.label}</Link></li>)}</ul>
       </Card>
+      <Card title="Mi cuenta">
+        <ul>
+          <li><Link href="/cuenta" className="block py-3 hover:text-acc">Mis fichas y mis datos</Link></li>
+          <li><Link href="/registro" className="block py-3 hover:text-acc">Crear una cuenta</Link></li>
+        </ul>
+      </Card>
     </div>
   );
 }

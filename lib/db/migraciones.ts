@@ -32,4 +32,14 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `match_events_jugador_idx` ON `match_events` (`kind`,`player_name`);",
     ],
   },
+  {
+    nombre: "0002_melodic_mandarin.sql",
+    sentencias: [
+      "CREATE TABLE `login_attempts` (\n\t`clave` varchar(64) NOT NULL,\n\t`fallos` int NOT NULL DEFAULT 0,\n\t`desde` datetime NOT NULL,\n\tCONSTRAINT `login_attempts_clave` PRIMARY KEY(`clave`)\n);",
+      "CREATE TABLE `sessions` (\n\t`id` varchar(64) NOT NULL,\n\t`user_id` int NOT NULL,\n\t`created_at` datetime NOT NULL,\n\t`expires_at` datetime NOT NULL,\n\tCONSTRAINT `sessions_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `users` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`email` varchar(190) NOT NULL,\n\t`password_hash` varchar(255) NOT NULL,\n\t`display_name` varchar(40),\n\t`fichas` int NOT NULL DEFAULT 0,\n\t`fichas_at` datetime NOT NULL,\n\t`created_at` datetime NOT NULL,\n\t`last_login_at` datetime,\n\tCONSTRAINT `users_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `users_email_idx` UNIQUE(`email`)\n);",
+      "CREATE INDEX `sessions_user_idx` ON `sessions` (`user_id`);",
+      "CREATE INDEX `sessions_expira_idx` ON `sessions` (`expires_at`);",
+    ],
+  },
 ];

@@ -20,10 +20,36 @@ lib/db/           esquema y conexión (Drizzle)
 lib/api/          cliente de la API y control de consultas
 lib/sync.ts       sincronizadores
 lib/queries.ts    consultas que usan las páginas
+lib/cuentas/      registro, ingreso, sesiones y fichas
 scripts/sync.ts   sincronizador por línea de comandos
 scripts/mock-api.ts  API falsa para desarrollar sin gastar consultas
 drizzle/          migraciones SQL
 ```
+
+## Cuentas y fichas
+
+El registro pide correo y contraseña, nada más. Decisiones que conviene recordar:
+
+- **Contraseñas con `scrypt`**, que viene dentro de Node. No se usó bcrypt ni argon2
+  porque se compilan al instalarse y las dependencias nativas ya fallaron en este
+  hosting. El formato guardado lleva los parámetros adentro (`scrypt$N$r$p$sal$clave`),
+  así que se pueden subir más adelante sin invalidar las contraseñas existentes.
+- **Sesiones en la base.** En la cookie viaja un valor aleatorio; en la tabla se guarda
+  su sha256. Así cerrar sesión funciona de verdad y una filtración de la base no
+  alcanza para hacerse pasar por nadie. La cookie es `httpOnly` y `SameSite=Lax`.
+- **Las fichas no usan tarea programada.** Se guarda el saldo y la marca desde la que
+  contar; el saldo se calcula al leerlo. Funciona aunque el sitio pase días sin visitas
+  y no gasta un cron. Son 10 cada 8 horas, hasta 30 guardadas (`lib/cuentas/fichas.ts`).
+- **`gastarFichas()` corre en una transacción con la fila bloqueada**, así dos partidas
+  abiertas a la vez no pueden gastar las mismas fichas. Todavía no la usa ninguna
+  pantalla: queda lista para los minijuegos.
+- **El encabezado no lee la cookie a propósito.** Si lo hiciera, todas las páginas
+  pasarían a generarse en cada visita y se perdería el cacheo de tablas y partidos.
+  El enlace «Cuenta» es fijo y `/cuenta` decide qué mostrar.
+- **Diez intentos fallidos frenan ese correo 15 minutos** (`login_attempts`).
+
+Lo que falta: verificar el correo, recuperar la contraseña y frenar el registro
+automático (hoy nada impide que un robot cree muchas cuentas).
 
 ## Desarrollo
 

@@ -146,7 +146,58 @@ export const matchDetails = mysqlTable("match_details", {
   eventsCount: int("events_count").notNull().default(0),
 });
 
+// ---------------------------------------------------------------------------
+// Cuentas de usuario
+// ---------------------------------------------------------------------------
+
+/**
+ * El correo se guarda en minúsculas y recortado a 190 caracteres: con utf8mb4
+ * ese es el largo máximo que admite un índice único en MySQL.
+ * La contraseña nunca se guarda: solo el resultado de scrypt con su sal.
+ */
+export const users = mysqlTable(
+  "users",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    email: varchar("email", { length: 190 }).notNull(),
+    passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+    displayName: varchar("display_name", { length: 40 }),
+    /** Fichas para los minijuegos. Se recargan solas; ver lib/cuentas/fichas.ts */
+    fichas: int("fichas").notNull().default(0),
+    /** Desde cuándo se cuentan los ciclos de recarga. */
+    fichasAt: datetime("fichas_at", { mode: "date" }).notNull(),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    lastLoginAt: datetime("last_login_at", { mode: "date" }),
+  },
+  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+);
+
+/**
+ * Una fila por sesión abierta. `id` es el sha256 del valor que viaja en la
+ * cookie, no el valor en sí: si alguien llegara a leer la base, no puede
+ * hacerse pasar por un usuario con lo que encuentre ahí.
+ */
+export const sessions = mysqlTable(
+  "sessions",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: int("user_id").notNull(),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    expiresAt: datetime("expires_at", { mode: "date" }).notNull(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expira_idx").on(t.expiresAt)],
+);
+
+/** Intentos fallidos de ingreso, para frenar a quien pruebe contraseñas al azar. */
+export const loginAttempts = mysqlTable("login_attempts", {
+  /** sha256 del correo normalizado: no repetimos el correo en otra tabla. */
+  clave: varchar("clave", { length: 64 }).primaryKey(),
+  fallos: int("fallos").notNull().default(0),
+  desde: datetime("desde", { mode: "date" }).notNull(),
+});
+
 export type Competition = typeof competitions.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type StandingRow = typeof standings.$inferSelect;
+export type User = typeof users.$inferSelect;

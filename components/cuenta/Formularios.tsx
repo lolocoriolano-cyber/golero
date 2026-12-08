@@ -1,0 +1,167 @@
+"use client";
+
+import { useActionState } from "react";
+import { accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
+import {
+  MAX_LARGO_CLAVE,
+  MAX_LARGO_CORREO,
+  MAX_LARGO_NOMBRE,
+  MIN_LARGO_CLAVE,
+} from "@/lib/cuentas/reglas";
+
+const inicial: EstadoForm = {};
+
+const claseCampo =
+  "h-11 w-full rounded-[10px] border border-line bg-bg px-3 text-base md:text-sm";
+const claseBoton =
+  "h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-60";
+
+function Aviso({ estado }: { estado: EstadoForm }) {
+  if (estado.error) {
+    return (
+      <p role="alert" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-[color:var(--live,#FF8A7A)]">
+        {estado.error}
+      </p>
+    );
+  }
+  if (estado.aviso) {
+    return (
+      <p role="status" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-acc">
+        {estado.aviso}
+      </p>
+    );
+  }
+  return null;
+}
+
+function Etiqueta({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">
+      {children}
+    </label>
+  );
+}
+
+export function FormRegistro() {
+  const [estado, accion, pendiente] = useActionState(accionRegistro, inicial);
+
+  return (
+    <form action={accion} className="flex flex-col gap-4">
+      <Aviso estado={estado} />
+      <div>
+        <Etiqueta htmlFor="correo">Correo</Etiqueta>
+        <input
+          id="correo"
+          name="correo"
+          type="email"
+          required
+          maxLength={MAX_LARGO_CORREO}
+          autoComplete="email"
+          defaultValue={estado.correo ?? ""}
+          className={claseCampo}
+        />
+      </div>
+      <div>
+        <Etiqueta htmlFor="clave">Contraseña</Etiqueta>
+        <input
+          id="clave"
+          name="clave"
+          type="password"
+          required
+          minLength={MIN_LARGO_CLAVE}
+          maxLength={MAX_LARGO_CLAVE}
+          autoComplete="new-password"
+          aria-describedby="ayuda-clave"
+          className={claseCampo}
+        />
+        <p id="ayuda-clave" className="mt-1.5 text-xs text-mut">
+          Al menos {MIN_LARGO_CLAVE} caracteres.
+        </p>
+      </div>
+      <div>
+        <Etiqueta htmlFor="repetir">Repetir la contraseña</Etiqueta>
+        <input
+          id="repetir"
+          name="repetir"
+          type="password"
+          required
+          minLength={MIN_LARGO_CLAVE}
+          maxLength={MAX_LARGO_CLAVE}
+          autoComplete="new-password"
+          className={claseCampo}
+        />
+      </div>
+      <button type="submit" disabled={pendiente} className={claseBoton}>
+        {pendiente ? "Creando la cuenta…" : "Crear mi cuenta"}
+      </button>
+    </form>
+  );
+}
+
+export function FormIngreso({ volverA }: { volverA?: string }) {
+  const [estado, accion, pendiente] = useActionState(accionIngreso, inicial);
+
+  return (
+    <form action={accion} className="flex flex-col gap-4">
+      <Aviso estado={estado} />
+      {volverA && <input type="hidden" name="volverA" value={volverA} />}
+      <div>
+        <Etiqueta htmlFor="correo">Correo</Etiqueta>
+        <input
+          id="correo"
+          name="correo"
+          type="email"
+          required
+          maxLength={MAX_LARGO_CORREO}
+          autoComplete="email"
+          defaultValue={estado.correo ?? ""}
+          className={claseCampo}
+        />
+      </div>
+      <div>
+        <Etiqueta htmlFor="clave">Contraseña</Etiqueta>
+        <input
+          id="clave"
+          name="clave"
+          type="password"
+          required
+          maxLength={MAX_LARGO_CLAVE}
+          autoComplete="current-password"
+          className={claseCampo}
+        />
+      </div>
+      <button type="submit" disabled={pendiente} className={claseBoton}>
+        {pendiente ? "Entrando…" : "Entrar"}
+      </button>
+    </form>
+  );
+}
+
+export function FormNombre({ actual }: { actual: string | null }) {
+  const [estado, accion, pendiente] = useActionState(accionNombre, inicial);
+
+  return (
+    <form action={accion} className="flex flex-col gap-3">
+      <Aviso estado={estado} />
+      <div>
+        <Etiqueta htmlFor="nombre">Nombre para mostrar</Etiqueta>
+        <input
+          id="nombre"
+          name="nombre"
+          type="text"
+          maxLength={MAX_LARGO_NOMBRE}
+          defaultValue={actual ?? ""}
+          placeholder="Como querés que te vean los demás"
+          aria-describedby="ayuda-nombre"
+          className={claseCampo}
+        />
+        <p id="ayuda-nombre" className="mt-1.5 text-xs text-mut">
+          Opcional. Se va a usar en los rankings de los minijuegos.
+        </p>
+      </div>
+      <button type="submit" disabled={pendiente} className="h-11 rounded-[10px] border border-line px-4 text-sm font-medium hover:text-acc disabled:opacity-60">
+        {pendiente ? "Guardando…" : "Guardar"}
+      </button>
+    </form>
+  );
+}
