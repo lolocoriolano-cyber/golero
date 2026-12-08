@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
+import { paisesQueCoinciden } from "@/lib/traducir";
 import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, matchLineups, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
@@ -238,22 +239,67 @@ export function featuredStandings() {
   });
 }
 
-export function searchAll(q: string) {
-  return safe("busqueda", { competitions: [], teams: [] }, async () => {
-    const term = `%${q}%`;
-    const [comps, equipos] = await Promise.all([
+export type ResultadosBusqueda = {
+  competitions: Array<{ slug: string; name: string; countryName: string | null }>;
+  teams: Array<{ id: number; name: string; logoUrl: string | null; countryName: string | null }>;
+  players: Array<{ playerId: number; name: string; position: string | null; teamId: number; teamName: string; teamLogo: string | null }>;
+};
+
+/** Pone a salir primero lo que empieza igual, después las palabras que empiezan igual. */
+function relevancia(columna: Parameters<typeof like>[0], q: string) {
+  const exacto = q;
+  const empieza = `${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const palabra = `% ${q.replace(/[\\%_]/g, "\\$&")}%`;
+  return sql`CASE WHEN ${columna} = ${exacto} THEN 0 WHEN ${columna} LIKE ${empieza} THEN 1 WHEN ${columna} LIKE ${palabra} THEN 2 ELSE 3 END`;
+}
+
+/**
+ * Busca entre lo que ya está cargado: competiciones, equipos y jugadores.
+ * Entiende los países en castellano ("Brasil") y no distingue tildes ni
+ * mayúsculas. Lo más parecido al texto sale primero.
+ */
+export function searchAll(q: string, limite = { competiciones: 10, equipos: 24, jugadores: 24 }) {
+  const vacio: ResultadosBusqueda = { competitions: [], teams: [], players: [] };
+  return safe("busqueda", vacio, async () => {
+    const limpio = q.trim();
+    if (!limpio) return vacio;
+    const term = `%${limpio.replace(/[\\%_]/g, "\\$&")}%`;
+    const paises = paisesQueCoinciden(limpio);
+    const porPais = (col: typeof teams.countryName | typeof competitions.countryName) => (paises.length ? [inArray(col, paises)] : []);
+    const desde = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
+
+    const [comps, equipos, jugadores] = await Promise.all([
       db
         .select({ slug: competitions.slug, name: competitions.name, countryName: competitions.countryName })
         .from(competitions)
-        .where(or(like(competitions.name, term), like(competitions.countryName, term)))
-        .limit(10),
+        .where(or(like(competitions.name, term), like(competitions.countryName, term), ...porPais(competitions.countryName)))
+        .orderBy(relevancia(competitions.name, limpio), asc(competitions.priority))
+        .limit(limite.competiciones),
       db
-        .select({ id: teams.id, name: teams.name, countryName: teams.countryName })
+        .select({ id: teams.id, name: teams.name, logoUrl: teams.logoUrl, countryName: teams.countryName })
         .from(teams)
-        .where(like(teams.name, term))
-        .limit(20),
+        .where(or(like(teams.name, term), ...porPais(teams.countryName)))
+        .orderBy(relevancia(teams.name, limpio), asc(teams.name))
+        .limit(limite.equipos),
+      db
+        .select({
+          playerId: teamPlayers.playerId,
+          name: teamPlayers.name,
+          position: teamPlayers.position,
+          teamId: teams.id,
+          teamName: teams.name,
+          teamLogo: teams.logoUrl,
+        })
+        .from(teamPlayers)
+        .innerJoin(teams, eq(teams.id, teamPlayers.teamId))
+        .where(and(like(teamPlayers.name, term), gt(teamPlayers.lastSeenAt, desde)))
+        .orderBy(relevancia(teamPlayers.name, limpio), desc(teamPlayers.titularidades))
+        .limit(limite.jugadores * 2),
     ]);
-    return { competitions: comps, teams: equipos };
+
+    const vistos = new Set<number>();
+    const unicos = jugadores.filter((j) => (vistos.has(j.playerId) ? false : (vistos.add(j.playerId), true))).slice(0, limite.jugadores);
+    return { competitions: comps, teams: equipos, players: unicos };
   });
 }
 

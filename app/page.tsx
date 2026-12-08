@@ -4,12 +4,13 @@ import { CompetitionList } from "@/components/ui";
 import { claveSemana } from "@/lib/juegos/periodos";
 import { rankingPeriodo } from "@/lib/juegos/ranking";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
-import { featuredStandings, lastSync, listCompetitions, matchesOfDay } from "@/lib/queries";
+import { RankingJugadores } from "@/components/Estadisticas";
+import { featuredStandings, lastSync, listCompetitions, matchesOfDay, topScorers } from "@/lib/queries";
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const [partidos, comps, destacada, sync, ranking] = await Promise.all([
+  const [partidos, comps, destacada, sync, ranking, goleadores] = await Promise.all([
     matchesOfDay(new Date()),
     listCompetitions(),
     featuredStandings(),
@@ -17,6 +18,7 @@ export default async function Home() {
     // Se calcula al rearmar la página, no en cada visita: la portada sigue
     // cacheada y el ranking queda, como mucho, un minuto atrasado.
     rankingPeriodo("semana", claveSemana(), 5).catch(() => []),
+    topScorers(5),
   ]);
 
   return (
@@ -47,7 +49,12 @@ export default async function Home() {
         ) : (
           <Card title="Tabla de posiciones"><NoData /></Card>
         )}
-        <Card title="Goleadores"><NoData>Los datos de jugadores se suman en una etapa posterior.</NoData></Card>
+        <RankingJugadores
+          titulo="Goleadores"
+          filas={goleadores}
+          unidad="goles"
+          vacio="Los goleadores se calculan con los goles de cada partido, que se van cargando de a poco."
+        />
         <Card title="Noticias"><NoData>Las noticias se suman en una etapa posterior.</NoData></Card>
 
         <Card title="Minijuegos" href="/minijuegos">

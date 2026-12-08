@@ -79,6 +79,24 @@ const PAISES: Record<string, string> = {
   jamaica: "Jamaica",
 };
 
+/** Minúsculas y sin tildes, para comparar lo que escribe la persona. */
+export function normalizar(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+/**
+ * Nombres (como los manda la API, en inglés) de los países que coinciden con lo
+ * escrito, en castellano o en inglés: "brasil" y "brazil" dan los dos "brazil".
+ * Pide 3 letras o más para no traer medio mundo con una sola letra.
+ */
+export function paisesQueCoinciden(texto: string): string[] {
+  const q = normalizar(texto);
+  if (q.length < 3) return [];
+  return Object.entries(PAISES)
+    .filter(([ingles, castellano]) => normalizar(ingles).includes(q) || normalizar(castellano).includes(q))
+    .map(([ingles]) => ingles);
+}
+
 export function pais(nombre: string | null | undefined): string | null {
   if (!nombre) return null;
   return PAISES[nombre.trim().toLowerCase()] ?? nombre;
@@ -157,4 +175,15 @@ const ESTADOS: Array<[RegExp, string]> = [
 export function estado(texto: string | null | undefined): string | null {
   if (!texto) return null;
   return ESTADOS.find(([re]) => re.test(texto))?.[1] ?? texto;
+}
+
+/** El puesto de un jugador, en singular y en castellano. Lo que no se conoce se muestra como viene. */
+export function puesto(p: string | null | undefined): string | null {
+  if (!p) return null;
+  const t = p.trim().toLowerCase();
+  if (t.startsWith("goalkeeper")) return "Arquero";
+  if (t.startsWith("defender")) return "Defensor";
+  if (t.startsWith("midfielder")) return "Mediocampista";
+  if (t.startsWith("forward") || t.startsWith("attacker")) return "Delantero";
+  return p;
 }
