@@ -146,7 +146,43 @@ export const matchDetails = mysqlTable("match_details", {
   matchId: int("match_id").primaryKey(),
   eventsSyncedAt: datetime("events_synced_at", { mode: "date" }),
   eventsCount: int("events_count").notNull().default(0),
+  /** Cuándo se trajeron las formaciones (de ahí salen los planteles). */
+  lineupsSyncedAt: datetime("lineups_synced_at", { mode: "date" }),
 });
+
+/**
+ * Estadio de cada club: el del último partido que jugó de local, como lo
+ * informa la API en el detalle del partido (nombre, ciudad, país, capacidad).
+ */
+export const teamVenues = mysqlTable("team_venues", {
+  teamId: int("team_id").primaryKey(),
+  name: varchar("name", { length: 160 }),
+  city: varchar("city", { length: 120 }),
+  country: varchar("country", { length: 80 }),
+  capacity: int("capacity"),
+  matchId: int("match_id").notNull(),
+  seenAt: datetime("seen_at", { mode: "date" }).notNull(),
+});
+
+/**
+ * Plantel de cada club, armado con las formaciones de sus partidos: cada
+ * jugador que estuvo entre los titulares o los suplentes. La API no tiene
+ * un listado de plantel por equipo, así que se construye así.
+ */
+export const teamPlayers = mysqlTable(
+  "team_players",
+  {
+    teamId: int("team_id").notNull(),
+    playerId: int("player_id").notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    number: int("number"),
+    position: varchar("position", { length: 40 }),
+    convocatorias: int("convocatorias").notNull().default(0),
+    titularidades: int("titularidades").notNull().default(0),
+    lastSeenAt: datetime("last_seen_at", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.playerId] }), index("team_players_equipo_idx").on(t.teamId, t.lastSeenAt)],
+);
 
 // ---------------------------------------------------------------------------
 // Cuentas de usuario
@@ -170,8 +206,10 @@ export const users = mysqlTable(
     fichasAt: datetime("fichas_at", { mode: "date" }).notNull(),
     createdAt: datetime("created_at", { mode: "date" }).notNull(),
     lastLoginAt: datetime("last_login_at", { mode: "date" }),
+    /** El equipo del que es hincha, para el censo. 0 = de ninguno; null = no eligió. */
+    favoriteTeamId: int("favorite_team_id"),
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_equipo_idx").on(t.favoriteTeamId)],
 );
 
 /**

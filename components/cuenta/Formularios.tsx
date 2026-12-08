@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
+import { accionEquipo, accionIngreso, accionNombre, accionRegistro, type EstadoForm } from "@/lib/cuentas/acciones";
 import {
   MAX_LARGO_CLAVE,
   MAX_LARGO_CORREO,
@@ -42,7 +42,53 @@ function Etiqueta({ htmlFor, children }: { htmlFor: string; children: React.Reac
   );
 }
 
-export function FormRegistro() {
+export type GrupoEquipos = { competicion: string; equipos: Array<{ id: number; name: string }> };
+
+/** Lista de equipos agrupada por competición, para el censo de hinchas. */
+function SelectorEquipo({ grupos, actual }: { grupos: GrupoEquipos[]; actual?: number | null }) {
+  return (
+    <select
+      id="equipo"
+      name="equipo"
+      required
+      defaultValue={actual === null || actual === undefined ? "" : String(actual)}
+      className={claseCampo}
+    >
+      <option value="" disabled>
+        Elegí tu equipo
+      </option>
+      {grupos.map((g) => (
+        <optgroup key={g.competicion} label={g.competicion}>
+          {g.equipos.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      <option value="0">No soy hincha de ningún club</option>
+    </select>
+  );
+}
+
+export function FormEquipo({ grupos, actual }: { grupos: GrupoEquipos[]; actual: number | null }) {
+  const [estado, accion, pendiente] = useActionState(accionEquipo, inicial);
+  return (
+    <form action={accion} className="flex flex-col gap-3">
+      <Aviso estado={estado} />
+      <div>
+        <Etiqueta htmlFor="equipo">Tu equipo</Etiqueta>
+        <SelectorEquipo grupos={grupos} actual={actual} />
+        <p className="mt-1.5 text-xs text-mut">Cuenta para el censo de hinchas. Solo se muestran totales, nunca quién eligió qué.</p>
+      </div>
+      <button type="submit" disabled={pendiente} className="h-11 rounded-[10px] border border-line px-4 text-sm font-medium hover:text-acc disabled:opacity-60">
+        {pendiente ? "Guardando…" : "Guardar"}
+      </button>
+    </form>
+  );
+}
+
+export function FormRegistro({ grupos }: { grupos: GrupoEquipos[] }) {
   const [estado, accion, pendiente] = useActionState(accionRegistro, inicial);
 
   return (
@@ -90,6 +136,11 @@ export function FormRegistro() {
           autoComplete="new-password"
           className={claseCampo}
         />
+      </div>
+      <div>
+        <Etiqueta htmlFor="equipo">¿De qué equipo sos?</Etiqueta>
+        <SelectorEquipo grupos={grupos} />
+        <p className="mt-1.5 text-xs text-mut">Es para el censo de hinchas de Golero. Solo se publican los totales.</p>
       </div>
       <button type="submit" disabled={pendiente} className={claseBoton}>
         {pendiente ? "Creando la cuenta…" : "Crear mi cuenta"}

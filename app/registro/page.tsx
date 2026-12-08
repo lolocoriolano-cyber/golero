@@ -4,18 +4,20 @@ import { FormRegistro } from "@/components/cuenta/Formularios";
 import { Card, PageTitle } from "@/components/ui";
 import { FICHAS_INICIALES, FICHAS_POR_CICLO, HORAS_CICLO, TOPE_FICHAS } from "@/lib/cuentas/fichas";
 import { usuarioActual } from "@/lib/cuentas/sesion";
+import { equiposParaElegir } from "@/lib/queries";
 
 export const metadata = { title: "Crear cuenta" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   if (await usuarioActual()) redirect("/cuenta");
+  const grupos = await equiposParaElegir();
 
   return (
     <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
       <PageTitle>Crear cuenta</PageTitle>
       <Card>
-        <FormRegistro />
+        <FormRegistro grupos={grupos} />
       </Card>
 
       <Card title="Qué viene con la cuenta">
@@ -27,7 +29,7 @@ export default async function Page() {
             Se recargan <strong className="font-semibold text-ink">{FICHAS_POR_CICLO} cada {HORAS_CICLO} horas</strong>,
             hasta un máximo de {TOPE_FICHAS} guardadas.
           </li>
-          <li>Van a servir para los minijuegos, que todavía no están hechos. Mientras tanto se juntan igual.</li>
+          <li>Sirven para jugar los minijuegos y entrar en sus rankings.</li>
         </ul>
       </Card>
 

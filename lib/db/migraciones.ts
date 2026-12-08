@@ -73,4 +73,15 @@ export const migraciones: Migracion[] = [
       "ALTER TABLE `competitions` ADD `matches_synced_at` datetime;",
     ],
   },
+  {
+    nombre: "0006_clubes_y_censo.sql",
+    sentencias: [
+      "CREATE TABLE `team_players` (\n\t`team_id` int NOT NULL,\n\t`player_id` int NOT NULL,\n\t`name` varchar(120) NOT NULL,\n\t`number` int,\n\t`position` varchar(40),\n\t`convocatorias` int NOT NULL DEFAULT 0,\n\t`titularidades` int NOT NULL DEFAULT 0,\n\t`last_seen_at` datetime NOT NULL,\n\tCONSTRAINT `team_players_team_id_player_id_pk` PRIMARY KEY(`team_id`,`player_id`)\n);",
+      "CREATE TABLE `team_venues` (\n\t`team_id` int NOT NULL,\n\t`name` varchar(160),\n\t`city` varchar(120),\n\t`country` varchar(80),\n\t`capacity` int,\n\t`match_id` int NOT NULL,\n\t`seen_at` datetime NOT NULL,\n\tCONSTRAINT `team_venues_team_id` PRIMARY KEY(`team_id`)\n);",
+      "ALTER TABLE `match_details` ADD `lineups_synced_at` datetime;",
+      "ALTER TABLE `users` ADD `favorite_team_id` int;",
+      "CREATE INDEX `team_players_equipo_idx` ON `team_players` (`team_id`,`last_seen_at`);",
+      "CREATE INDEX `users_equipo_idx` ON `users` (`favorite_team_id`);",
+    ],
+  },
 ];

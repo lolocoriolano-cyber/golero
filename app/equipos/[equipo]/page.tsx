@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
-import { teamById, teamMatches, teamStandings } from "@/lib/queries";
+import { hinchasDe, teamById, teamMatches, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -22,7 +22,15 @@ export default async function Page({ params }: Props) {
   const t = await teamById(id);
   if (!t) notFound();
 
-  const [partidos, posiciones] = await Promise.all([teamMatches(id), teamStandings(id)]);
+  const [partidos, posiciones, estadio, plantel, goleadores, hinchas] = await Promise.all([
+    teamMatches(id),
+    teamStandings(id),
+    teamVenue(id),
+    teamSquad(id),
+    teamScorers(id),
+    hinchasDe(id),
+  ]);
+  const esClub = t.kind !== "national";
 
   return (
     <div className="flex flex-col gap-4">
@@ -35,6 +43,19 @@ export default async function Page({ params }: Props) {
           </p>
         </div>
       </div>
+
+      <Card title={esClub ? "Información del club" : "Información"}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
+          <Dato titulo="País" valor={estadio?.country ?? t.countryName} />
+          <Dato titulo="Ciudad" valor={estadio?.city} />
+          <Dato titulo="Estadio" valor={estadio?.name} />
+          <Dato titulo="Capacidad" valor={estadio?.capacity ? `${miles.format(estadio.capacity)} personas` : null} />
+          <Dato titulo="Hinchas en Golero" valor={String(hinchas)} href="/censo" />
+        </dl>
+        {!estadio && (
+          <p className="mt-3 text-xs text-mut">El estadio aparece cuando se carga el detalle de su último partido de local.</p>
+        )}
+      </Card>
 
       <Card title="Posición en sus competiciones">
         {posiciones.length === 0 ? (
@@ -58,8 +79,102 @@ export default async function Page({ params }: Props) {
         )}
       </Card>
 
+      <Card title={plantel.length > 0 ? `Plantel (${plantel.length})` : "Plantel"}>
+        {plantel.length === 0 ? (
+          <NoData>El plantel se arma con las formaciones de sus partidos y se va cargando solo.</NoData>
+        ) : (
+          <Plantel jugadores={plantel} />
+        )}
+      </Card>
+
+      {goleadores.length > 0 && (
+        <Card title="Goleadores del club">
+          <ol className="flex flex-col">
+            {goleadores.map((g, i) => (
+              <li key={g.playerName} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
+                <span className="truncate">
+                  <span className="mr-2 text-mut tabular-nums">{i + 1}</span>
+                  {g.playerName}
+                </span>
+                <span className="font-semibold tabular-nums">{g.goles}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
       <h2 className="mt-2 font-display text-lg font-bold">Partidos</h2>
       <MatchGroups rows={partidos} conFecha />
+    </div>
+  );
+}
+
+const miles = new Intl.NumberFormat("es-AR");
+
+function Dato({ titulo, valor, href }: { titulo: string; valor: string | null | undefined; href?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-mut">{titulo}</dt>
+      <dd className="truncate font-medium">
+        {valor ? (
+          href ? (
+            <Link href={href} className="hover:text-acc">
+              {valor}
+            </Link>
+          ) : (
+            valor
+          )
+        ) : (
+          <span className="text-mut">Sin datos</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+const POSICIONES: Array<{ clave: string; nombre: string }> = [
+  { clave: "goalkeeper", nombre: "Arqueros" },
+  { clave: "defender", nombre: "Defensores" },
+  { clave: "midfielder", nombre: "Mediocampistas" },
+  { clave: "forward", nombre: "Delanteros" },
+];
+
+/** El plantel por puesto, como lo informa la API en las formaciones. */
+function Plantel({ jugadores }: { jugadores: JugadorPlantel[] }) {
+  const grupos = POSICIONES.map((p) => ({
+    ...p,
+    lista: jugadores
+      .filter((j) => (j.position ?? "").toLowerCase().startsWith(p.clave))
+      .sort((a, b) => (a.number ?? 99) - (b.number ?? 99)),
+  }));
+  const otros = jugadores.filter((j) => !POSICIONES.some((p) => (j.position ?? "").toLowerCase().startsWith(p.clave)));
+  if (otros.length) grupos.push({ clave: "otros", nombre: "Sin puesto informado", lista: otros });
+
+  return (
+    <div className="grid gap-5 sm:grid-cols-2">
+      {grupos
+        .filter((g) => g.lista.length > 0)
+        .map((g) => (
+          <div key={g.clave}>
+            <h3 className="mb-1 text-sm font-semibold">{g.nombre}</h3>
+            <ul>
+              {g.lista.map((j) => (
+                <li key={j.playerId} className="flex items-center justify-between gap-2 border-b border-line py-1.5 text-sm last:border-0">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="w-6 shrink-0 text-right text-mut tabular-nums">{j.number ?? ""}</span>
+                    <span className="truncate">{j.name}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-mut" title="Partidos como titular / convocado">
+                    {j.titularidades} tit. · {j.convocatorias} conv.
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      <p className="text-xs text-mut sm:col-span-2">
+        Jugadores que estuvieron en las formaciones del club (titulares o suplentes) en los últimos 120 días.
+      </p>
     </div>
   );
 }

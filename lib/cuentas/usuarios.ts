@@ -56,7 +56,7 @@ function esCorreoDuplicado(e: unknown): boolean {
   return false;
 }
 
-export async function crearUsuario(correoCrudo: string, clave: string): Promise<Resultado> {
+export async function crearUsuario(correoCrudo: string, clave: string, favoriteTeamId: number | null = null): Promise<Resultado> {
   const correo = normalizarCorreo(correoCrudo);
   if (!correoValido(correo)) return { ok: false, error: "Ese correo no parece válido." };
   const problema = revisarClave(clave);
@@ -71,6 +71,7 @@ export async function crearUsuario(correoCrudo: string, clave: string): Promise<
       fichasAt: ahora,
       createdAt: ahora,
       lastLoginAt: ahora,
+      favoriteTeamId,
     });
     const insertId = (res as unknown as Array<{ insertId?: number }>)[0]?.insertId;
     if (!insertId) return { ok: false, error: "No se pudo crear la cuenta. Probá de nuevo." };

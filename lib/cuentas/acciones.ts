@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { teams, users } from "@/lib/db/schema";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
 import { abrirSesion, cerrarSesion, limpiarSesionesVencidas, usuarioActual } from "./sesion";
 import { autenticar, crearUsuario } from "./usuarios";
@@ -18,6 +18,19 @@ function destinoSeguro(valor: string): string {
   return valor;
 }
 
+/**
+ * El equipo elegido para el censo. "0" es «de ninguno». Cualquier otro valor
+ * tiene que ser un equipo que exista en la base; si no, se rechaza.
+ */
+async function equipoElegido(valor: string): Promise<number | null | "invalido"> {
+  if (valor === "") return null;
+  const id = Number(valor);
+  if (!Number.isInteger(id) || id < 0) return "invalido";
+  if (id === 0) return 0;
+  const fila = await db.select({ id: teams.id }).from(teams).where(eq(teams.id, id)).limit(1);
+  return fila[0] ? id : "invalido";
+}
+
 export async function accionRegistro(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const correo = texto(datos.get("correo"));
   const clave = texto(datos.get("clave"));
@@ -25,9 +38,13 @@ export async function accionRegistro(_previo: EstadoForm, datos: FormData): Prom
 
   if (clave !== repetir) return { error: "Las dos contraseñas no coinciden.", correo };
 
+  const equipo = await equipoElegido(texto(datos.get("equipo")));
+  if (equipo === null) return { error: "Elegí tu equipo (o «No soy hincha de ningún club»).", correo };
+  if (equipo === "invalido") return { error: "Ese equipo no existe. Elegilo de la lista.", correo };
+
   let id: number;
   try {
-    const res = await crearUsuario(correo, clave);
+    const res = await crearUsuario(correo, clave, equipo);
     if (!res.ok) return { error: res.error, correo };
     id = res.id;
     await abrirSesion(id);
@@ -82,4 +99,20 @@ export async function accionNombre(_previo: EstadoForm, datos: FormData): Promis
   }
 
   return { aviso: nombre ? "Nombre guardado." : "Nombre borrado." };
+}
+
+export async function accionEquipo(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const usuario = await usuarioActual();
+  if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
+
+  const equipo = await equipoElegido(texto(datos.get("equipo")));
+  if (equipo === null || equipo === "invalido") return { error: "Elegí un equipo de la lista." };
+
+  try {
+    await db.update(users).set({ favoriteTeamId: equipo }).where(eq(users.id, usuario.id));
+  } catch (e) {
+    console.error("equipo", e);
+    return { error: "No se pudo guardar el equipo." };
+  }
+  return { aviso: "Equipo guardado." };
 }

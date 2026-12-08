@@ -1,101 +1,47 @@
-import { Card, Escudo, NoData, PageTitle } from "@/components/ui";
-import { coberturaFechas, teamRankings, topAssists, topScorers } from "@/lib/queries";
+import Link from "next/link";
+import { RankingJugadores } from "@/components/Estadisticas";
+import { Card, PageTitle } from "@/components/ui";
+import { listCompetitions, topScorers } from "@/lib/queries";
 
 export const metadata = { title: "Estadísticas" };
 export const revalidate = 600;
 
 export default async function Page() {
-  const [goleadores, asistentes, rankings, cobertura] = await Promise.all([
-    topScorers(),
-    topAssists(),
-    teamRankings(),
-    coberturaFechas(),
-  ]);
+  const [ligas, goleadores] = await Promise.all([listCompetitions(), topScorers(10)]);
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Estadísticas</PageTitle>
-      {cobertura && (
-        <p className="text-sm text-mut">
-          Calculado sobre los {cobertura.dias} días ya cargados, del {cobertura.desde} al {cobertura.hasta}.
-        </p>
-      )}
+      <p className="text-sm text-mut">Elegí una liga para ver sus goleadores, asistidores, tarjetas, y los mejores ataques y defensas.</p>
+
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {ligas.map((l) => (
+          <li key={l.slug}>
+            <Link
+              href={`/estadisticas/${l.slug}`}
+              className="flex h-full flex-col rounded-[14px] border border-line bg-card px-4 py-3 hover:border-acc"
+            >
+              <span className="font-semibold">{l.name}</span>
+              {l.countryName && <span className="text-xs text-mut">{l.countryName}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Goleadores">
-          {goleadores.length === 0 ? (
-            <NoData>
-              Los goleadores se calculan a partir de los goles de cada partido, que se van cargando de a poco.
-            </NoData>
-          ) : (
-            <ol className="flex flex-col">
-              {goleadores.map((g, i) => (
-                <li key={g.playerName} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
-                  <span className="truncate">
-                    <span className="mr-2 text-mut tabular-nums">{i + 1}</span>
-                    {g.playerName}
-                  </span>
-                  <span className="font-semibold tabular-nums">{g.goles}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-
-        <Card title="Asistencias">
-          {asistentes.length === 0 ? (
-            <NoData>Se calculan igual que los goleadores, de los eventos de cada partido.</NoData>
-          ) : (
-            <ol className="flex flex-col">
-              {asistentes.map((a, i) => (
-                <li key={a.playerName} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
-                  <span className="truncate">
-                    <span className="mr-2 text-mut tabular-nums">{i + 1}</span>
-                    {a.playerName}
-                  </span>
-                  <span className="font-semibold tabular-nums">{a.asistencias}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-
-        <Card title="Mejores ataques">
-          {rankings.ataque.length === 0 ? (
-            <NoData />
-          ) : (
-            <ol className="flex flex-col">
-              {rankings.ataque.map((e, i) => (
-                <li key={`${e.teamName}-${e.competitionName}`} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="text-mut tabular-nums">{i + 1}</span>
-                    <Escudo src={e.teamLogo} alt={e.teamName} size={16} />
-                    <span className="truncate">{e.teamName}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">{e.goalsFor}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-
-        <Card title="Mejores defensas">
-          {rankings.defensa.length === 0 ? (
-            <NoData />
-          ) : (
-            <ol className="flex flex-col">
-              {rankings.defensa.map((e, i) => (
-                <li key={`${e.teamName}-${e.competitionName}`} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="text-mut tabular-nums">{i + 1}</span>
-                    <Escudo src={e.teamLogo} alt={e.teamName} size={16} />
-                    <span className="truncate">{e.teamName}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">{e.goalsAgainst}</span>
-                </li>
-              ))}
-            </ol>
-          )}
+        <RankingJugadores
+          titulo="Goleadores de todas las ligas"
+          filas={goleadores}
+          unidad="goles"
+          vacio="Los goleadores se calculan con los goles de cada partido, que se van cargando de a poco."
+        />
+        <Card title="Censo de hinchas" href="/censo">
+          <p className="text-sm text-mut">
+            ¿De qué equipo son los que usan Golero? Cada persona elige su club al crear la cuenta.
+          </p>
+          <Link href="/censo" className="mt-3 inline-block text-sm font-semibold text-acc hover:underline">
+            Ver el censo
+          </Link>
         </Card>
       </div>
     </div>

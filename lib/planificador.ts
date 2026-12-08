@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { competitions, syncRuns } from "@/lib/db/schema";
 import { competicionesEnJuego } from "@/lib/sync";
 
-export const TAREAS = ["discover", "matches", "live", "standings", "temporada", "historico", "eventos"] as const;
+export const TAREAS = ["discover", "matches", "live", "standings", "temporada", "historico", "eventos", "planteles"] as const;
 export type Tarea = (typeof TAREAS)[number];
 
 /**
@@ -23,6 +23,7 @@ export const CUOTAS: Record<Tarea, number> = {
   temporada: 0, // solo con un plan grande
   historico: 30,
   eventos: 20,
+  planteles: 0, // solo con un plan grande
 };
 
 /** Cada cuánto conviene repetir cada tarea con el plan gratis, en milisegundos. */
@@ -34,14 +35,15 @@ export const INTERVALOS: Record<Tarea, number> = {
   temporada: 0,
   historico: 0, // al final de la lista: usan lo que sobre
   eventos: 0,
+  planteles: 0,
 };
 
 /**
  * Reparto con un plan grande, en partes del límite diario. Suman 0,9: el
- * resto queda de margen. Con 7.500: vivo 2.625, partidos del día 1.875,
- * eventos 900, temporadas 600, tablas 450, histórico 150 y búsqueda de
- * ligas 150. Las temporadas enteras reemplazan casi todo el histórico día
- * por día: traer una liga completa cuesta unas pocas consultas.
+ * resto queda de margen. Con 7.500: vivo 2.250, eventos (con estadios)
+ * 1.650, planteles 1.050, partidos del día 750, temporadas 450, tablas 375,
+ * búsqueda de ligas 150 e histórico 75. Las temporadas enteras reemplazan
+ * casi todo el histórico día por día: una liga completa son pocas consultas.
  *
  * Con un plan grande cada liga se pide por separado (una consulta por liga
  * y por día): con 15 ligas, «partidos del día» gasta 30 consultas por vuelta
@@ -49,12 +51,13 @@ export const INTERVALOS: Record<Tarea, number> = {
  */
 const PARTES: Record<Tarea, number> = {
   discover: 0.02,
-  matches: 0.25,
-  standings: 0.06,
-  live: 0.35,
-  temporada: 0.08,
-  historico: 0.02,
-  eventos: 0.12,
+  matches: 0.1,
+  standings: 0.05,
+  live: 0.3,
+  temporada: 0.06,
+  historico: 0.01,
+  eventos: 0.22,
+  planteles: 0.14,
 };
 
 const INTERVALOS_GRANDE: Record<Tarea, number> = {
@@ -65,6 +68,7 @@ const INTERVALOS_GRANDE: Record<Tarea, number> = {
   temporada: 2 * 60 * 1000, // una competición por vuelta; cada una se repite cada 12 horas
   historico: 0,
   eventos: 0,
+  planteles: 0,
 };
 
 export type Reparto = { grande: boolean; cuotas: Record<Tarea, number>; intervalos: Record<Tarea, number> };
@@ -130,8 +134,8 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
 
   const enJuego = (await competicionesEnJuego()).length > 0;
   const candidatas: Tarea[] = enJuego
-    ? ["live", "matches", "standings", "temporada", "discover", "historico", "eventos"]
-    : ["matches", "standings", "temporada", "discover", "historico", "eventos"];
+    ? ["live", "matches", "standings", "temporada", "discover", "historico", "eventos", "planteles"]
+    : ["matches", "standings", "temporada", "discover", "historico", "eventos", "planteles"];
 
   for (const t of candidatas) {
     if (excluir.includes(t)) continue;

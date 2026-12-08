@@ -461,18 +461,20 @@ export async function syncHistorico(
 }
 
 /**
- * Goles, tarjetas y cambios de los partidos ya terminados.
- * Cuesta una consulta por partido, así que avanza de a poco, empezando por
- * los más recientes de las competiciones más prioritarias. De acá salen
- * los goleadores: la API no tiene un endpoint que los dé hechos.
+ * Goles, tarjetas y cambios de los partidos ya terminados, y de paso el
+ * estadio del local. Se pide el detalle del partido (matches/{id}), que trae
+ * los eventos y la sede en una sola consulta.
+ * Avanza de a poco, empezando por los más recientes de las competiciones más
+ * prioritarias. De acá salen los goleadores y asistidores: la API no tiene
+ * un endpoint que los dé hechos.
  */
 export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
   const pendientes = await db
-    .select({ id: matches.id })
+    .select({ id: matches.id, homeTeamId: matches.homeTeamId })
     .from(matches)
     .innerJoin(competitions, eq(competitions.id, matches.competitionId))
     .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
-    .where(and(eq(matches.status, "finished"), isNull(matchDetails.matchId)))
+    .where(and(eq(matches.status, "finished"), or(isNull(matchDetails.matchId), isNull(matchDetails.eventsSyncedAt))))
     .orderBy(asc(competitions.priority), desc(matches.kickoffAt))
     .limit(porCorrida);
 
@@ -480,12 +482,17 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
 
   const ahora = new Date();
   let totalEventos = 0;
+  let estadios = 0;
 
-  for (const { id } of pendientes) {
+  for (const { id, homeTeamId } of pendientes) {
     if ((await remaining()) <= 3) break;
 
-    const payload = await apiGet(`events/${id}`, {}, counter);
-    const filas = unwrapList<unknown>(payload)
+    const payload = await apiGet(`matches/${id}`, {}, counter);
+    const detalle = (Array.isArray(payload) ? payload[0] : unwrapList<Record<string, unknown>>(payload)[0] ?? payload) as
+      | { events?: unknown[]; venue?: { name?: unknown; city?: unknown; country?: unknown; capacity?: unknown } | null }
+      | undefined;
+
+    const filas = (detalle?.events ?? [])
       .map((e) => mapEvent(e, id, ahora))
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .map((e) => ({ ...e, kind: normalizarTipo(e.kind) }));
@@ -499,6 +506,32 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
         });
     }
 
+    const v = detalle?.venue;
+    if (v && typeof v.name === "string" && v.name.trim()) {
+      const capacidad = Number(v.capacity);
+      const fila = {
+        teamId: homeTeamId,
+        name: String(v.name).slice(0, 160),
+        city: typeof v.city === "string" ? v.city.slice(0, 120) : null,
+        country: typeof v.country === "string" ? v.country.slice(0, 80) : null,
+        capacity: Number.isFinite(capacidad) && capacidad > 0 ? Math.round(capacidad) : null,
+        matchId: id,
+        seenAt: ahora,
+      };
+      // Se queda con el del partido más reciente: un club puede mudarse.
+      await db.execute(sql`
+        INSERT INTO team_venues (team_id, name, city, country, capacity, match_id, seen_at)
+        VALUES (${fila.teamId}, ${fila.name}, ${fila.city}, ${fila.country}, ${fila.capacity}, ${fila.matchId}, ${fila.seenAt})
+        ON DUPLICATE KEY UPDATE
+          name = IF(VALUES(match_id) >= match_id OR match_id IS NULL, VALUES(name), name),
+          city = IF(VALUES(match_id) >= match_id OR match_id IS NULL, VALUES(city), city),
+          country = IF(VALUES(match_id) >= match_id OR match_id IS NULL, VALUES(country), country),
+          capacity = IF(VALUES(match_id) >= match_id OR match_id IS NULL, VALUES(capacity), capacity),
+          seen_at = VALUES(seen_at),
+          match_id = GREATEST(match_id, VALUES(match_id))`);
+      estadios++;
+    }
+
     await db
       .insert(matchDetails)
       .values({ matchId: id, eventsSyncedAt: ahora, eventsCount: filas.length })
@@ -509,7 +542,75 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
     totalEventos += filas.length;
   }
 
-  return { completo: false, partidos: pendientes.length, eventos: totalEventos };
+  return { completo: false, partidos: pendientes.length, eventos: totalEventos, estadios };
+}
+
+type JugadorFormacion = { id?: unknown; name?: unknown; number?: unknown; position?: unknown };
+type LadoFormacion = { initialLineup?: JugadorFormacion[][] | null; substitutes?: JugadorFormacion[] | null };
+
+/**
+ * Planteles: las formaciones (titulares y suplentes) de los partidos
+ * terminados en los últimos 120 días. Una consulta por partido, y cada una
+ * suma a los dos equipos.
+ */
+export async function syncPlanteles(counter: RequestCounter, porCorrida = 10) {
+  const desde = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
+  const pendientes = await db
+    .select({ id: matches.id, home: matches.homeTeamId, away: matches.awayTeamId, kickoffAt: matches.kickoffAt })
+    .from(matches)
+    .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+    .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
+    .where(and(eq(matches.status, "finished"), gte(matches.kickoffAt, desde), isNull(matchDetails.lineupsSyncedAt)))
+    .orderBy(desc(matches.kickoffAt))
+    .limit(porCorrida);
+
+  if (pendientes.length === 0) return { completo: true, partidos: 0, jugadores: 0 };
+
+  let jugadores = 0;
+  for (const p of pendientes) {
+    if ((await remaining()) <= 3) break;
+    const payload = (await apiGet(`lineups/${p.id}`, {}, counter)) as { homeTeam?: LadoFormacion; awayTeam?: LadoFormacion };
+
+    for (const [lado, teamId] of [
+      [payload?.homeTeam, p.home],
+      [payload?.awayTeam, p.away],
+    ] as const) {
+      if (!lado) continue;
+      const titulares = (lado.initialLineup ?? []).flat();
+      const suplentes = lado.substitutes ?? [];
+      const todos = [
+        ...titulares.map((j) => ({ j, titular: 1 })),
+        ...suplentes.map((j) => ({ j, titular: 0 })),
+      ];
+      for (const { j, titular } of todos) {
+        const playerId = Number(j?.id);
+        const nombre = typeof j?.name === "string" ? j.name.trim().slice(0, 120) : "";
+        if (!Number.isInteger(playerId) || !nombre) continue;
+        const numero = Number(j.number);
+        const posicion = typeof j.position === "string" ? j.position.slice(0, 40) : null;
+        // El número y la posición se actualizan solo si el partido es más
+        // nuevo que el último en que lo vimos.
+        await db.execute(sql`
+          INSERT INTO team_players (team_id, player_id, name, number, position, convocatorias, titularidades, last_seen_at)
+          VALUES (${teamId}, ${playerId}, ${nombre}, ${Number.isFinite(numero) ? numero : null}, ${posicion}, 1, ${titular}, ${p.kickoffAt})
+          ON DUPLICATE KEY UPDATE
+            name = IF(VALUES(last_seen_at) >= last_seen_at, VALUES(name), name),
+            number = IF(VALUES(last_seen_at) >= last_seen_at, VALUES(number), number),
+            position = IF(VALUES(last_seen_at) >= last_seen_at, VALUES(position), position),
+            convocatorias = convocatorias + 1,
+            titularidades = titularidades + VALUES(titularidades),
+            last_seen_at = GREATEST(last_seen_at, VALUES(last_seen_at))`);
+        jugadores++;
+      }
+    }
+
+    await db
+      .insert(matchDetails)
+      .values({ matchId: p.id, lineupsSyncedAt: new Date(), eventsCount: 0 })
+      .onDuplicateKeyUpdate({ set: { lineupsSyncedAt: sql`VALUES(lineups_synced_at)` } });
+  }
+
+  return { completo: false, partidos: pendientes.length, jugadores };
 }
 
 /** Envuelve una tarea y deja constancia en sync_runs, también si falla. */

@@ -211,6 +211,8 @@ export function normalizarTipo(kind: string): string {
   const k = kind.toLowerCase().trim();
   if (/own.?goal/.test(k)) return "own goal";
   if (/missed|failed/.test(k) && /pen/.test(k)) return "missed penalty";
+  // Antes que «goal»: «VAR Goal Cancelled» no es un gol.
+  if (/var|cancel|disallow/.test(k)) return "var";
   if (/goal|score/.test(k)) return "goal";
   if (/yellow/.test(k)) return "yellow card";
   if (/red/.test(k)) return "red card";

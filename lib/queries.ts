@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, teamPlayers, teams, teamVenues, users } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
 const awayTeams = alias(teams, "away_t");
@@ -331,63 +331,127 @@ export function teamStandings(id: number) {
  * Goleadores. La API no tiene un endpoint de goleadores, así que se arman
  * sumando los goles de los eventos de cada partido ya sincronizado.
  */
-export function topScorers(limit = 20) {
-  return safe("goleadores", [] as Array<{ playerName: string; goles: number; equipos: string | null }>, () =>
-    db
-      .select({
-        playerName: sql<string>`player_name`,
-        goles: sql<number>`COUNT(*)`,
-        equipos: sql<string | null>`GROUP_CONCAT(DISTINCT (SELECT name FROM teams WHERE teams.id = match_events.team_id))`,
-      })
-      .from(matchEvents)
-      .where(and(eq(matchEvents.kind, "goal"), isNotNull(matchEvents.playerName)))
-      .groupBy(sql`player_name`)
-      .orderBy(desc(sql`COUNT(*)`))
-      .limit(limit),
-  );
+export type FilaJugador = { playerName: string; total: number; equipo: string | null; equipoId: number | null; escudo: string | null };
+
+/**
+ * Goleadores o asistidores, de los eventos ya cargados. Con `competitionId`,
+ * solo los de esa competición (y de su temporada actual, si se pasa).
+ * Los goles en contra no cuentan; los penales convertidos sí.
+ */
+function rankingJugadores(tipo: "goles" | "asistencias", limit: number, competitionId?: number, season?: number | null) {
+  const columna = tipo === "goles" ? sql`e.player_name` : sql`e.assist_name`;
+  const filtroComp = competitionId ? sql`AND m.competition_id = ${competitionId}` : sql``;
+  const filtroTemp = competitionId && season ? sql`AND m.season = ${season}` : sql``;
+  return safe(`ranking-${tipo}`, [] as FilaJugador[], async () => {
+    const res = await db.execute(sql`
+      SELECT ${columna} AS playerName, COUNT(*) AS total,
+             SUBSTRING_INDEX(GROUP_CONCAT(e.team_id ORDER BY m.kickoff_at DESC), ',', 1) AS equipoId
+      FROM match_events e
+        JOIN matches m ON m.id = e.match_id
+      WHERE e.kind IN ('goal', 'penalty') AND ${columna} IS NOT NULL AND ${columna} <> ''
+        ${filtroComp} ${filtroTemp}
+      GROUP BY ${columna}
+      ORDER BY total DESC, playerName ASC
+      LIMIT ${limit}`);
+    const filas = (res as unknown as Array<Array<{ playerName: string; total: number; equipoId: string | null }>>)[0] ?? [];
+    const ids = [...new Set(filas.map((f) => Number(f.equipoId)).filter((n) => Number.isFinite(n) && n > 0))];
+    const equipos = ids.length
+      ? await db.select({ id: teams.id, name: teams.name, logoUrl: teams.logoUrl }).from(teams).where(inArray(teams.id, ids))
+      : [];
+    const porId = new Map(equipos.map((t) => [t.id, t]));
+    return filas.map((f) => {
+      const t = porId.get(Number(f.equipoId));
+      return { playerName: f.playerName, total: Number(f.total), equipo: t?.name ?? null, equipoId: t?.id ?? null, escudo: t?.logoUrl ?? null };
+    });
+  });
 }
 
-export function topAssists(limit = 20) {
-  return safe("asistentes", [] as Array<{ playerName: string; asistencias: number }>, () =>
-    db
-      .select({
-        playerName: sql<string>`assist_name`,
-        asistencias: sql<number>`COUNT(*)`,
-      })
-      .from(matchEvents)
-      .where(and(eq(matchEvents.kind, "goal"), isNotNull(matchEvents.assistName)))
-      .groupBy(sql`assist_name`)
-      .orderBy(desc(sql`COUNT(*)`))
-      .limit(limit),
-  );
+export const topScorers = (limit = 20, competitionId?: number, season?: number | null) =>
+  rankingJugadores("goles", limit, competitionId, season);
+export const topAssists = (limit = 20, competitionId?: number, season?: number | null) =>
+  rankingJugadores("asistencias", limit, competitionId, season);
+
+/** Cuántos partidos terminados de una competición tienen sus eventos cargados. */
+export function coberturaEventos(competitionId: number, season?: number | null) {
+  return safe("cobertura-eventos", { terminados: 0, conEventos: 0 }, async () => {
+    const res = await db.execute(sql`
+      SELECT COUNT(*) AS terminados, SUM(d.events_synced_at IS NOT NULL) AS conEventos
+      FROM matches m LEFT JOIN match_details d ON d.match_id = m.id
+      WHERE m.competition_id = ${competitionId} AND m.status = 'finished'
+        ${season ? sql`AND m.season = ${season}` : sql``}`);
+    const f = (res as unknown as Array<Array<{ terminados: number; conEventos: number | null }>>)[0]?.[0];
+    return { terminados: Number(f?.terminados ?? 0), conEventos: Number(f?.conEventos ?? 0) };
+  });
+}
+
+/** Tarjetas por jugador en una competición. */
+export function topTarjetas(competitionId: number, season: number | null, limit = 10) {
+  return safe("tarjetas", [] as Array<{ playerName: string; amarillas: number; rojas: number }>, async () => {
+    const res = await db.execute(sql`
+      SELECT e.player_name AS playerName,
+             SUM(e.kind = 'yellow card') AS amarillas, SUM(e.kind = 'red card') AS rojas
+      FROM match_events e JOIN matches m ON m.id = e.match_id
+      WHERE e.kind IN ('yellow card', 'red card') AND e.player_name IS NOT NULL
+        AND m.competition_id = ${competitionId} ${season ? sql`AND m.season = ${season}` : sql``}
+      GROUP BY e.player_name
+      ORDER BY rojas DESC, amarillas DESC, playerName ASC
+      LIMIT ${limit}`);
+    return ((res as unknown as Array<Array<{ playerName: string; amarillas: number; rojas: number }>>)[0] ?? []).map((f) => ({
+      playerName: f.playerName,
+      amarillas: Number(f.amarillas),
+      rojas: Number(f.rojas),
+    }));
+  });
 }
 
 /** Mejores ataques y defensas, calculados de las tablas ya cargadas. */
-export function teamRankings(limit = 10) {
-  return safe("ranking-de-equipos", { ataque: [], defensa: [] } as {
-    ataque: Array<{ teamName: string; teamLogo: string | null; competitionName: string; goalsFor: number; played: number }>;
-    defensa: Array<{ teamName: string; teamLogo: string | null; competitionName: string; goalsAgainst: number; played: number }>;
-  }, async () => {
-    const base = () =>
-      db
-        .select({
-          teamName: teams.name,
-          teamLogo: teams.logoUrl,
-          competitionName: competitions.name,
-          goalsFor: standings.goalsFor,
-          goalsAgainst: standings.goalsAgainst,
-          played: standings.played,
-        })
-        .from(standings)
-        .innerJoin(teams, eq(teams.id, standings.teamId))
-        .innerJoin(competitions, eq(competitions.id, standings.competitionId))
-        .where(gte(standings.played, 1));
+export type FilaEquipoRanking = {
+  teamId: number;
+  teamName: string;
+  teamLogo: string | null;
+  competitionName: string;
+  goalsFor: number;
+  goalsAgainst: number;
+  played: number;
+};
 
-    const [ataque, defensa] = await Promise.all([
-      base().orderBy(desc(standings.goalsFor)).limit(limit),
-      base().orderBy(asc(standings.goalsAgainst)).limit(limit),
-    ]);
-    return { ataque, defensa };
+/**
+ * Mejores ataques y defensas, de las tablas ya cargadas. Con `competitionId`,
+ * solo esa competición. Si una liga tiene varias tablas (Apertura, Clausura,
+ * anual), de cada equipo se toma la fila con más partidos jugados.
+ */
+export function teamRankings(limit = 10, competitionId?: number, season?: number | null) {
+  return safe("ranking-de-equipos", { ataque: [], defensa: [] } as { ataque: FilaEquipoRanking[]; defensa: FilaEquipoRanking[] }, async () => {
+    const condiciones = [gte(standings.played, 1)];
+    if (competitionId) condiciones.push(eq(standings.competitionId, competitionId));
+    if (competitionId && season) condiciones.push(eq(standings.season, season));
+    const filas = await db
+      .select({
+        teamId: teams.id,
+        teamName: teams.name,
+        teamLogo: teams.logoUrl,
+        competitionId: competitions.id,
+        competitionName: competitions.name,
+        goalsFor: standings.goalsFor,
+        goalsAgainst: standings.goalsAgainst,
+        played: standings.played,
+      })
+      .from(standings)
+      .innerJoin(teams, eq(teams.id, standings.teamId))
+      .innerJoin(competitions, eq(competitions.id, standings.competitionId))
+      .where(and(...condiciones));
+
+    const mejor = new Map<string, FilaEquipoRanking>();
+    for (const f of filas) {
+      const k = `${f.competitionId}-${f.teamId}`;
+      const previo = mejor.get(k);
+      if (!previo || f.played > previo.played) mejor.set(k, f);
+    }
+    const lista = [...mejor.values()];
+    return {
+      ataque: [...lista].sort((a, b) => b.goalsFor - a.goalsFor || a.played - b.played).slice(0, limit),
+      defensa: [...lista].sort((a, b) => a.goalsAgainst - b.goalsAgainst || b.played - a.played).slice(0, limit),
+    };
   });
 }
 
@@ -506,4 +570,120 @@ export function teamCountByCompetition() {
       .from(competitions)
       .orderBy(asc(competitions.priority)),
   );
+}
+
+/** Estadio del club, como lo informó la API en su último partido de local. */
+export function teamVenue(teamId: number) {
+  return safe("estadio", undefined, async () => {
+    const filas = await db.select().from(teamVenues).where(eq(teamVenues.teamId, teamId)).limit(1);
+    return filas[0];
+  });
+}
+
+export type JugadorPlantel = {
+  playerId: number;
+  name: string;
+  number: number | null;
+  position: string | null;
+  convocatorias: number;
+  titularidades: number;
+  lastSeenAt: Date;
+};
+
+/** Jugadores que estuvieron en las formaciones del club en los últimos 120 días. */
+export function teamSquad(teamId: number) {
+  return safe("plantel", [] as JugadorPlantel[], () =>
+    db
+      .select({
+        playerId: teamPlayers.playerId,
+        name: teamPlayers.name,
+        number: teamPlayers.number,
+        position: teamPlayers.position,
+        convocatorias: teamPlayers.convocatorias,
+        titularidades: teamPlayers.titularidades,
+        lastSeenAt: teamPlayers.lastSeenAt,
+      })
+      .from(teamPlayers)
+      .where(and(eq(teamPlayers.teamId, teamId), gt(teamPlayers.lastSeenAt, new Date(Date.now() - 120 * 24 * 60 * 60 * 1000))))
+      .orderBy(desc(teamPlayers.titularidades), desc(teamPlayers.convocatorias)),
+  );
+}
+
+/** Goles y asistencias de los jugadores de un club, en todas las competiciones cargadas. */
+export function teamScorers(teamId: number, limit = 10) {
+  return safe("goleadores-del-club", [] as Array<{ playerName: string; goles: number }>, async () => {
+    const res = await db.execute(sql`
+      SELECT player_name AS playerName, COUNT(*) AS goles
+      FROM match_events
+      WHERE team_id = ${teamId} AND kind IN ('goal', 'penalty') AND player_name IS NOT NULL
+      GROUP BY player_name ORDER BY goles DESC, playerName ASC LIMIT ${limit}`);
+    return ((res as unknown as Array<Array<{ playerName: string; goles: number }>>)[0] ?? []).map((f) => ({
+      playerName: f.playerName,
+      goles: Number(f.goles),
+    }));
+  });
+}
+
+export type FilaCenso = { teamId: number; name: string; logoUrl: string | null; hinchas: number };
+
+/** El censo: cuántos usuarios eligieron cada equipo. Solo números, nunca quiénes. */
+export function censoDeHinchas(limit = 100) {
+  return safe("censo", { filas: [] as FilaCenso[], total: 0, sinEquipo: 0 }, async () => {
+    const filas = await db
+      .select({ teamId: teams.id, name: teams.name, logoUrl: teams.logoUrl, hinchas: sql<number>`COUNT(*)` })
+      .from(users)
+      .innerJoin(teams, eq(teams.id, users.favoriteTeamId))
+      .groupBy(teams.id, teams.name, teams.logoUrl)
+      .orderBy(desc(sql`COUNT(*)`), asc(teams.name))
+      .limit(limit);
+    const tot = await db
+      .select({
+        total: sql<number>`SUM(${users.favoriteTeamId} IS NOT NULL)`,
+        sinEquipo: sql<number>`SUM(${users.favoriteTeamId} = 0)`,
+      })
+      .from(users);
+    return {
+      filas: filas.map((f) => ({ ...f, hinchas: Number(f.hinchas) })),
+      total: Number(tot[0]?.total ?? 0),
+      sinEquipo: Number(tot[0]?.sinEquipo ?? 0),
+    };
+  });
+}
+
+/** Hinchas de un club, para su perfil. */
+export function hinchasDe(teamId: number) {
+  return safe("hinchas", 0, async () => {
+    const f = await db.select({ n: sql<number>`COUNT(*)` }).from(users).where(eq(users.favoriteTeamId, teamId));
+    return Number(f[0]?.n ?? 0);
+  });
+}
+
+/**
+ * Equipos para elegir en el registro, agrupados por competición: los de las
+ * tablas cargadas (sin repetir) y, para las copas sin tabla, los que jugaron.
+ * Cada equipo aparece en su primera competición según la prioridad del sitio.
+ */
+export function equiposParaElegir() {
+  return safe("equipos-para-elegir", [] as Array<{ competicion: string; equipos: Array<{ id: number; name: string }> }>, async () => {
+    const res = await db.execute(sql`
+      SELECT c.name AS competicion, c.priority, t.id, t.name
+      FROM competitions c
+        JOIN (
+          SELECT competition_id, team_id FROM standings
+          UNION SELECT competition_id, home_team_id FROM matches
+          UNION SELECT competition_id, away_team_id FROM matches
+        ) x ON x.competition_id = c.id
+        JOIN teams t ON t.id = x.team_id
+      WHERE t.kind IS NULL OR t.kind = 'club'
+      ORDER BY c.priority, t.name`);
+    const filas = (res as unknown as Array<Array<{ competicion: string; id: number; name: string }>>)[0] ?? [];
+    const vistos = new Set<number>();
+    const grupos = new Map<string, Array<{ id: number; name: string }>>();
+    for (const f of filas) {
+      if (vistos.has(f.id)) continue;
+      vistos.add(f.id);
+      grupos.set(f.competicion, [...(grupos.get(f.competicion) ?? []), { id: f.id, name: f.name }]);
+    }
+    return [...grupos.entries()].map(([competicion, equipos]) => ({ competicion, equipos }));
+  });
 }

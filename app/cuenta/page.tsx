@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FormNombre } from "@/components/cuenta/Formularios";
+import { FormEquipo, FormNombre } from "@/components/cuenta/Formularios";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
 import { accionSalir } from "@/lib/cuentas/acciones";
@@ -11,6 +11,7 @@ import {
   TOPE_FICHAS,
 } from "@/lib/cuentas/fichas";
 import { usuarioActual } from "@/lib/cuentas/sesion";
+import { equiposParaElegir } from "@/lib/queries";
 
 export const metadata = { title: "Mi cuenta" };
 export const dynamic = "force-dynamic";
@@ -133,6 +134,16 @@ export default async function Page() {
           </div>
         </dl>
         <FormNombre actual={usuario.displayName} />
+      </Card>
+
+      <Card title="Tu equipo">
+        {usuario.favoriteTeamId === null && (
+          <p className="mb-3 text-sm text-acc">Todavía no elegiste equipo: sumate al censo de hinchas.</p>
+        )}
+        <FormEquipo grupos={await equiposParaElegir()} actual={usuario.favoriteTeamId} />
+        <Link href="/censo" className="mt-3 inline-block text-sm text-mut hover:text-acc">
+          Ver el censo
+        </Link>
       </Card>
 
       <Apariencia />
