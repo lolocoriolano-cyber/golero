@@ -31,7 +31,7 @@ export function etapaDe(ronda: string): Etapa | "tercer" | null {
   if (/round of 16|8th final|1\/8/i.test(r)) return "octavos";
   if (/round of 32|16th final|1\/16/i.test(r)) return "dieciseisavos";
   if (/(^|- )finals?$/i.test(r)) return "final";
-  if (/knockout.*play-?off|^play-?offs?$/i.test(r)) return "playoffs";
+  if (/play-?\s?offs?$/i.test(r)) return "playoffs";
   return null;
 }
 
@@ -182,6 +182,36 @@ function ordenarComoArbol(rondas: Ronda[]) {
   }
 }
 
+const DIA = 24 * 60 * 60 * 1000;
+
+const ETAPA_POR_LLAVES: Record<number, Etapa> = { 1: "final", 2: "semifinal", 4: "cuartos", 8: "octavos", 16: "dieciseisavos" };
+
+/**
+ * Rondas llamadas «Play Offs» sin más: la Liga Profesional usa ese nombre
+ * para partidos de distintas rondas. Se agrupan las llaves por fecha (más de
+ * 5 días entre una y otra es otra ronda) y la ronda se deduce por cuántas
+ * llaves tiene: 8 son octavos, 1 es la final. Si esa ronda ya existe con su
+ * nombre (como los playoffs previos a los octavos de la Champions), quedan
+ * como «Playoffs».
+ */
+function repartirPlayoffs(llaves: Llave[], ocupadas: Set<Etapa>): Map<Etapa, Llave[]> {
+  const res = new Map<Etapa, Llave[]>();
+  const ordenadas = [...llaves].sort((a, b) => a.partidos[0].fecha.getTime() - b.partidos[0].fecha.getTime());
+  const grupos: Llave[][] = [];
+  for (const l of ordenadas) {
+    const ultimo = grupos[grupos.length - 1];
+    const fecha = l.partidos[0].fecha.getTime();
+    if (ultimo && fecha - ultimo[ultimo.length - 1].partidos[0].fecha.getTime() <= 5 * DIA) ultimo.push(l);
+    else grupos.push([l]);
+  }
+  for (const g of grupos) {
+    const deducida = ETAPA_POR_LLAVES[g.length];
+    const etapa: Etapa = deducida && !ocupadas.has(deducida) ? deducida : "playoffs";
+    res.set(etapa, [...(res.get(etapa) ?? []), ...g]);
+  }
+  return res;
+}
+
 export function armarCuadro(partidos: MatchRow[]): Cuadro | null {
   const conEtapa = partidos
     .filter((m) => m.round)
@@ -189,7 +219,28 @@ export function armarCuadro(partidos: MatchRow[]): Cuadro | null {
     .filter((x) => x.etapa !== null);
   if (conEtapa.length === 0) return null;
 
-  // Si hay varias fases con eliminación (Apertura y Clausura), la más reciente.
+  // Fases (Apertura, Clausura): las rondas que vienen sin prefijo se suman a
+  // la fase con prefijo cuyas fechas las rodean. La API mezcla, por ejemplo,
+  // «Clausura - Quarter-finals» con «Semi-finals».
+  const rangos = new Map<string, [number, number]>();
+  for (const x of conEtapa) {
+    if (!x.fase) continue;
+    const t = x.m.kickoffAt.getTime();
+    const r = rangos.get(x.fase);
+    rangos.set(x.fase, r ? [Math.min(r[0], t), Math.max(r[1], t)] : [t, t]);
+  }
+  for (const x of conEtapa) {
+    if (x.fase) continue;
+    const t = x.m.kickoffAt.getTime();
+    for (const [f, [ini, fin]] of rangos) {
+      if (t >= ini - 21 * DIA && t <= fin + 21 * DIA) {
+        x.fase = f;
+        break;
+      }
+    }
+  }
+
+  // La fase más reciente.
   const ultimaPorFase = new Map<string, number>();
   for (const x of conEtapa) {
     ultimaPorFase.set(x.fase, Math.max(ultimaPorFase.get(x.fase) ?? 0, x.m.kickoffAt.getTime()));
@@ -197,19 +248,26 @@ export function armarCuadro(partidos: MatchRow[]): Cuadro | null {
   const fase = [...ultimaPorFase.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const deFase = conEtapa.filter((x) => x.fase === fase);
 
-  const rondas: Ronda[] = [];
-  let tercerPuesto: Llave | null = null;
+  const porEtapa = new Map<Etapa, Llave[]>();
   for (const e of ETAPAS) {
+    if (e.clave === "playoffs") continue;
     const ps = deFase.filter((x) => x.etapa === e.clave).map((x) => x.m);
-    rondas.push({ clave: e.clave, nombre: e.nombre, llaves: llavesDe(ps) });
+    if (ps.length > 0) porEtapa.set(e.clave, llavesDe(ps));
   }
+  const playoffs = llavesDe(deFase.filter((x) => x.etapa === "playoffs").map((x) => x.m));
+  for (const [etapa, ls] of repartirPlayoffs(playoffs, new Set(porEtapa.keys()))) {
+    porEtapa.set(etapa, [...(porEtapa.get(etapa) ?? []), ...ls]);
+  }
+
+  const rondas: Ronda[] = ETAPAS.map((e) => ({ clave: e.clave, nombre: e.nombre, llaves: porEtapa.get(e.clave) ?? [] }));
   const tercero = deFase.filter((x) => x.etapa === "tercer").map((x) => x.m);
-  if (tercero.length > 0) tercerPuesto = llavesDe(tercero)[0] ?? null;
+  const tercerPuesto = tercero.length > 0 ? (llavesDe(tercero)[0] ?? null) : null;
 
   // Desde la primera ronda con partidos hasta la final. Las rondas siguientes
   // sin partidos se muestran igual, con llaves por definir.
   const primera = rondas.findIndex((r) => r.llaves.length > 0);
-  const visibles = rondas.slice(primera);
+  if (primera < 0) return null;
+  const visibles = rondas.slice(primera).filter((r, i) => r.clave !== "playoffs" || i === 0);
   for (const r of visibles) {
     const def = ETAPAS.find((e) => e.clave === r.clave);
     const esperadas = def?.llaves ?? r.llaves.length;
@@ -217,9 +275,7 @@ export function armarCuadro(partidos: MatchRow[]): Cuadro | null {
       r.llaves.push({ clave: `${r.clave}-pendiente-${i}`, equipos: null, partidos: [], penales: null });
     }
   }
-  // Los playoffs no son parte del árbol: van solo si son la primera ronda.
-  const arbol = visibles.filter((r, i) => r.clave !== "playoffs" || i === 0);
-  ordenarComoArbol(arbol.filter((r) => r.clave !== "playoffs"));
+  ordenarComoArbol(visibles.filter((r) => r.clave !== "playoffs"));
 
-  return { fase, rondas: arbol, tercerPuesto };
+  return { fase, rondas: visibles, tercerPuesto };
 }
