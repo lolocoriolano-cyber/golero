@@ -433,7 +433,7 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
       }
     } else {
       busquedas++;
-      const payload = await apiGet("leagues", { leagueName: buscado, limit: 10 }, counter);
+      const payload = await apiGet("leagues", { leagueName: buscado, limit: 50 }, counter);
       lista = unwrapList<LigaApi>(payload);
     }
 
