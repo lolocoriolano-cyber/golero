@@ -147,32 +147,23 @@ export async function ofertasDe(userId: number, lugar: number): Promise<{ ok: tr
 
   let opciones: Array<Jugador | DTElegido>;
   if (lugar === LUGAR_DT) {
-    // Un DT de la liga o del país de tus jugadores, para que la química sea posible, y el resto al azar.
-    const jug = actual.lugares.filter((j): j is Jugador => !!j);
-    const ligas = new Set(jug.map((j) => j.liga).filter(Boolean));
-    const paises = new Set(jug.map((j) => j.pais).filter(Boolean));
-    const afines = DTS.filter((d) => (d.liga && ligas.has(d.liga)) || paises.has(d.pais));
-    const peso = (d: (typeof DTS)[number]) => pesoMedia(d.media, 72);
-    const tomados = afines.length ? sortear(afines, peso, 2, Math.random) : [];
-    const resto = sortear(DTS.filter((d) => !tomados.includes(d)), peso, OPCIONES - tomados.length, Math.random);
-    opciones = sortear([...tomados, ...resto], () => 1, OPCIONES, Math.random).map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media }));
+    opciones = sortear(DTS, (d) => pesoMedia(d.media, 72), OPCIONES, Math.random).map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media }));
   } else {
     const usados = new Set(actual.lugares.filter(Boolean).map((j) => j!.playerId));
     if (!actual.formacion) return { ok: false, error: "Primero elegí una formación." };
     const pool = (await poolDe(puestoDeLugar(lugar, actual.formacion))).filter((j) => !usados.has(j.playerId));
-    // Mezcladas y con química posible: 1 compañero de club de alguien que ya elegiste, 1 de su misma
-    // liga, 1 de Europa, 1 de Sudamérica y el resto de cualquiera.
-    const sacar = (xs: Jugador[], n: number) => sortear(xs, (j) => pesoMedia(j.media), n, Math.random);
-    const elegidosYa = actual.lugares.filter((j): j is Jugador => !!j);
-    const clubes = new Set(elegidosYa.map((j) => j.teamId));
-    const ligas = new Set(elegidosYa.map((j) => j.liga).filter(Boolean));
+    // Al azar, pero variadas: de Europa y de Sudamérica, y sin repetir liga mientras se pueda.
     const tomados: Jugador[] = [];
+    const ligasUsadas = new Set<string>();
     const tomar = (xs: Jugador[]) => {
       const libres = xs.filter((j) => !tomados.some((t) => t.playerId === j.playerId));
-      tomados.push(...sacar(libres, 1));
+      const nuevas = libres.filter((j) => !j.liga || !ligasUsadas.has(j.liga));
+      const [j] = sortear(nuevas.length ? nuevas : libres, (x) => pesoMedia(x.media), 1, Math.random);
+      if (j) {
+        tomados.push(j);
+        if (j.liga) ligasUsadas.add(j.liga);
+      }
     };
-    if (clubes.size) tomar(pool.filter((j) => clubes.has(j.teamId)));
-    if (ligas.size) tomar(pool.filter((j) => ligas.has(j.liga) && !clubes.has(j.teamId)));
     tomar(pool.filter((j) => j.zona === "EU"));
     tomar(pool.filter((j) => j.zona !== "EU"));
     while (tomados.length < OPCIONES) {
@@ -215,11 +206,6 @@ export async function elegirFormacion(userId: number, id: string): Promise<Res> 
     if (p.lugares.some(Boolean) || p.dt) return { resultado: { ok: false, error: "Ya empezaste a armar el equipo: borralo para cambiar de formación." } };
     return { plantel: { ...p, formacion: id as FormacionId, ofertas: {} }, resultado: { ok: true } };
   });
-}
-
-/** Borra el equipo para armarlo de nuevo. */
-export async function reiniciar(userId: number): Promise<void> {
-  await db.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantelVacio())}, points = 0, updated_at = ${new Date()} WHERE user_id = ${userId}`);
 }
 
 export type FilaFantasy = { puesto: number; usuario: string; valoracion: number; campeon: boolean };

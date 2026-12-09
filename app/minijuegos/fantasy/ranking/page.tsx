@@ -44,7 +44,7 @@ export default async function Page() {
           </ol>
         )}
       </Card>
-      <p className="text-xs text-mut">La mejor valoración con la que cada jugador disputó un torneo. Al terminar el torneo el equipo se borra.</p>
+      <p className="text-xs text-mut">La mejor valoración con la que cada jugador disputó un torneo. Al empezar un torneo, el equipo queda vacío.</p>
       <Link href="/minijuegos/fantasy" className="text-sm text-acc">Ir a mi equipo</Link>
     </div>
   );

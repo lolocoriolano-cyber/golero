@@ -32,6 +32,8 @@ export async function empezarTorneo(userId: number): Promise<Res> {
   return db.transaction(async (tx) => {
     const problema = await cobrarFicha(tx, userId, new Date());
     if (problema) return { ok: false as const, error: problema };
+    // Al empezar el torneo el equipo se usa y queda vacío: el próximo se arma de cero.
+    await tx.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantelVacio())}, points = 0, updated_at = ${new Date()} WHERE user_id = ${userId}`);
     await tx.execute(sql`
       INSERT INTO fantasy_torneos (user_id, state, recorded, updated_at) VALUES (${userId}, ${JSON.stringify(t)}, 0, ${new Date()})
       ON DUPLICATE KEY UPDATE state = VALUES(state), recorded = 0, updated_at = VALUES(updated_at)`);
@@ -50,8 +52,6 @@ export async function jugarSiguiente(userId: number): Promise<Res> {
     await tx.execute(sql`UPDATE fantasy_torneos SET state = ${JSON.stringify(sig)}, recorded = ${registrar || Number(r.recorded) ? 1 : 0}, updated_at = ${new Date()} WHERE user_id = ${userId}`);
     if (registrar) {
       await tx.execute(sql`INSERT INTO fantasy_resultados (user_id, valoracion, rondas, campeon, ended_at) VALUES (${userId}, ${sig.valoracion}, ${rondasGanadas(sig)}, ${sig.campeon ? 1 : 0}, ${new Date()})`);
-      // Al terminar el torneo el equipo se borra: el próximo se arma de cero.
-      await tx.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantelVacio())}, points = 0, updated_at = ${new Date()} WHERE user_id = ${userId}`);
       if (sig.campeon) await acreditarFichasTx(tx, userId, PREMIO_CAMPEON);
     }
     return { ok: true as const, torneo: sig };

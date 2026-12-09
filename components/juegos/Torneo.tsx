@@ -26,7 +26,7 @@ export function Torneo({ inicial, valoracion, completo }: { inicial: TTorneo | n
     return (
       <div className="flex flex-col gap-4">
         <p className="text-sm text-mut">
-          Tu equipo (valoración <strong className="font-semibold text-ink">{completo ? valoracion : "–"}</strong>) juega contra equipos históricos: dos partidos de fase inicial (clasificás con 3 puntos o más) y después octavos, cuartos, semifinal y final. Si empatás en eliminación, se define por penales. Jugar cuesta 1 ficha y si salís campeón ganás 3.
+          Tu equipo (valoración <strong className="font-semibold text-ink">{completo ? valoracion : "–"}</strong>) juega contra equipos históricos: dos partidos de fase inicial (clasificás con 3 puntos o más) y después octavos, cuartos, semifinal y final. Si empatás en eliminación, se define por penales. Jugar cuesta 1 ficha, si salís campeón ganás 3, y al empezar tu equipo queda vacío para armar uno nuevo.
         </p>
         {!completo && <p className="text-sm text-mut">Primero completá tu equipo: 11 titulares y un DT.</p>}
         {error && <p role="alert" className="text-sm text-[color:var(--live,#FF8A7A)]">{error}</p>}
@@ -55,7 +55,6 @@ export function Torneo({ inicial, valoracion, completo }: { inicial: TTorneo | n
           <p className="text-xs text-mut">Fin del torneo</p>
           <h2 className="font-display text-2xl font-bold text-acc">{t.campeon ? "¡Campeón!" : t.resultado}</h2>
           {t.campeon && <p className="mt-1 text-sm">Ganaste 3 fichas.</p>}
-          <p className="mt-2 text-sm text-mut">Tu equipo se borró: el próximo se arma de cero.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Link href="/minijuegos/fantasy" className="flex h-11 items-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">Armar un equipo nuevo</Link>
             <Link href="/minijuegos/fantasy/ranking" className="flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Ver el ranking</Link>

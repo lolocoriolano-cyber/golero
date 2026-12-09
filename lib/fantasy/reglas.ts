@@ -153,9 +153,10 @@ export function mismoJugador(a: string, b: string): boolean {
 // ---------------------------------------------------------------------------
 
 /**
- * Química de un titular, de 0 a 3:
- *  - club: +1 si hay otro titular de su club, +2 si hay dos o más;
- *  - liga: +1 si hay al menos otros dos titulares de su misma liga;
+ * Química de un titular, de 0 a 3 (la del equipo es la suma: hasta 33):
+ *  - liga: con 3 o más titulares de su misma liga (él incluido) ya tiene 3;
+ *    con 2, tiene 1;
+ *  - club: +1 por cada compañero de su club (hasta +2);
  *  - DT: +1 si el DT es de su misma liga o del país de su club.
  * Se limita a 3.
  */
@@ -164,9 +165,9 @@ export function quimicaDe(p: Plantel, i: number): number {
   if (!j || i >= TITULARES) return 0;
   const otros = p.lugares.slice(0, TITULARES).filter((x, k): x is Jugador => !!x && k !== i);
   const mismoClub = otros.filter((x) => x.teamId === j.teamId).length;
-  const mismaLiga = j.liga ? otros.filter((x) => x.liga === j.liga).length : 0;
-  let q = Math.min(2, mismoClub);
-  if (mismaLiga >= 2) q += 1;
+  const mismaLiga = j.liga ? otros.filter((x) => x.liga === j.liga).length + 1 : 0;
+  let q = mismaLiga >= 3 ? 3 : mismaLiga === 2 ? 1 : 0;
+  q += Math.min(2, mismoClub);
   if (p.dt && ((j.liga && p.dt.liga === j.liga) || (j.pais && p.dt.pais === j.pais))) q += 1;
   return Math.min(3, q);
 }
@@ -175,7 +176,7 @@ export type Resultado = { completo: boolean; titulares: number; quimica: number;
 
 /**
  * Valoración final: promedio de (media + química) de los 11 titulares, más un
- * pequeño aporte del DT. La química del equipo es de 0 a 100.
+ * pequeño aporte del DT. La química del equipo es la suma de la de los 11 titulares (hasta 33).
  */
 export function evaluar(p: Plantel): Resultado {
   const tit = p.lugares.slice(0, TITULARES);
@@ -188,7 +189,7 @@ export function evaluar(p: Plantel): Resultado {
   return {
     completo: hay === TITULARES && !!p.dt && !!p.formacion,
     titulares: hay,
-    quimica: Math.round((sumaQ / (TITULARES * 3)) * 100),
+    quimica: sumaQ,
     media: Math.round(media),
     valoracion: hay ? Math.min(99, Math.round(conQuimica + bonoDT)) : 0,
   };

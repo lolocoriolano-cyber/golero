@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { accionElegir, accionFormacion, accionOfertas, accionReiniciar } from "@/lib/fantasy/acciones";
+import { accionElegir, accionFormacion, accionOfertas } from "@/lib/fantasy/acciones";
 import type { EstadoFantasy } from "@/lib/fantasy/fantasy";
 import { FORMACIONES, LUGAR_DT, LUGARES, posiciones, puestoDeLugar, quimicaDe, type DTElegido, type Jugador, type Plantel } from "@/lib/fantasy/reglas";
 
@@ -64,17 +64,6 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
     else setError(r.error);
   }
 
-  async function reiniciar() {
-    if (!confirm("¿Borrar tu equipo y armarlo de nuevo?")) return;
-    setOcupado(true);
-    const r = await accionReiniciar();
-    setOcupado(false);
-    if (r.ok) {
-      setE(r.estado);
-      setAbierto(null);
-    }
-  }
-
   const r = e.resultado;
   const dt = e.plantel.dt;
   const elegidos = e.plantel.lugares.filter(Boolean).length + (dt ? 1 : 0);
@@ -83,14 +72,14 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-3 gap-2">
         <Dato etiqueta="Valoración" valor={r.titulares ? String(r.valoracion) : "–"} acc />
-        <Dato etiqueta="Química" valor={`${r.quimica}%`} />
+        <Dato etiqueta="Química" valor={`${r.quimica}/33`} />
         <Dato etiqueta="Elegidos" valor={`${elegidos}/12`} />
       </div>
 
       {!e.plantel.formacion ? (
         <section className="flex flex-col gap-3 rounded-[14px] border border-acc bg-card p-3">
           <h3 className="font-display text-lg font-bold">Elegí tu formación</h3>
-          <p className="text-xs text-mut">Después se arma el equipo: tocás un lugar y elegís entre 5 jugadores al azar. No se puede cambiar de formación sin borrar el equipo.</p>
+          <p className="text-xs text-mut">Después se arma el equipo: tocás un lugar y elegís entre 5 jugadores al azar. La formación no se cambia hasta que juegues el torneo.</p>
           <div className="grid grid-cols-2 gap-2">
             {FORMACIONES.map((f) => (
               <button key={f.id} type="button" disabled={ocupado} onClick={() => formacion(f.id)} className="rounded-[10px] border border-line bg-bg px-3 py-3 text-center hover:border-acc disabled:opacity-60">
@@ -110,7 +99,7 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
 
           <section className="rounded-[14px] border border-line bg-card p-3">
             <Cancha plantel={e.plantel} activo={abierto?.lugar ?? null} onTocar={abrir} />
-            <p className="mt-2 text-[11px] text-mut">Línea llena: mismo club. Punteada: misma liga. El número verde es la química (0 a 3) de cada jugador.</p>
+            <p className="mt-2 text-[11px] text-mut">Línea llena: mismo club. Punteada: misma liga. Cada jugador da hasta 3 de química: con 3 titulares de la misma liga ya tiene los 3.</p>
             <h3 className="mb-2 mt-4 text-sm font-semibold">DT</h3>
             <button type="button" onClick={() => abrir(LUGAR_DT)} disabled={!!dt} className={`flex min-h-[56px] w-full items-center gap-3 rounded-[10px] border px-3 text-left ${dt ? "border-line bg-bg" : abierto?.lugar === LUGAR_DT ? "border-acc" : "border-dashed border-line text-mut hover:border-acc"}`}>
               {dt ? (
@@ -160,10 +149,6 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
         <div className="flex flex-wrap gap-2">
           <Link href="/minijuegos/fantasy/torneo" className="flex h-11 items-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">Jugar el torneo</Link>
         </div>
-      )}
-
-      {(elegidos > 0 || e.plantel.formacion) && (
-        <button type="button" disabled={ocupado} onClick={reiniciar} className="self-start text-xs text-mut hover:text-acc">Borrar y armar de nuevo</button>
       )}
 
       <p className="text-xs text-mut">
@@ -233,7 +218,6 @@ function Ficha({ plantel, i, activo, onClick }: { plantel: Plantel; i: number; a
     <div className="flex flex-col items-center text-center">
       <span className={`relative flex h-11 w-11 items-center justify-center rounded-full border-2 bg-bg font-display text-base font-bold tabular-nums ${q >= 2 ? "border-acc" : q === 1 ? "border-yellow-300" : "border-white/70"} ${color(j.media)}`}>
         {j.media}
-        {q > 0 && <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-acc text-[9px] font-bold text-bg">{q}</span>}
       </span>
       <span className="mt-0.5 w-full truncate rounded bg-black/55 px-1 text-[10px] font-medium text-white">{j.nombre}</span>
       <span className="w-full truncate text-[9px] text-white/80">{j.equipo}</span>
