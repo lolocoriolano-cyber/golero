@@ -1,3 +1,4 @@
+import { paisDelClub } from "@/lib/pais-club";
 import Link from "next/link";
 import { pais, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
@@ -33,6 +34,8 @@ export default async function Page({ params }: Props) {
     hinchasDe(id),
   ]);
   const wiki = await teamWiki(id);
+  // Para los clubes, el país de su liga nacional: la API pone «World» a muchos.
+  const paisMostrado = t.kind === "national" ? t.countryName : ((await paisDelClub(id)) ?? estadio?.country ?? t.countryName);
   const esClub = t.kind !== "national";
 
   return (
@@ -42,7 +45,7 @@ export default async function Page({ params }: Props) {
         <div>
           <PageTitle>{t.name}</PageTitle>
           <p className="text-sm text-mut">
-            {[pais(estadio?.country ?? t.countryName), t.kind === "club" ? "Club" : t.kind === "national" ? "Selección" : null].filter(Boolean).join(" · ") || "Sin datos de origen"}
+            {[pais(paisMostrado), t.kind === "club" ? "Club" : t.kind === "national" ? "Selección" : null].filter(Boolean).join(" · ") || "Sin datos de origen"}
           </p>
         </div>
       </div>
@@ -70,7 +73,7 @@ export default async function Page({ params }: Props) {
 
       <Card title={esClub ? "Información del club" : "Información"}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
-          <Dato titulo="País" valor={pais(estadio?.country ?? t.countryName)} />
+          <Dato titulo="País" valor={pais(paisMostrado)} />
           <Dato titulo="Ciudad" valor={estadio?.city} />
           <Dato titulo="Estadio" valor={estadio?.name} />
           <Dato titulo="Capacidad" valor={estadio?.capacity ? `${miles.format(estadio.capacity)} personas` : null} />
