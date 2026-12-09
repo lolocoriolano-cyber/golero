@@ -1,3 +1,4 @@
+import { AutoRefrescar } from "@/components/AutoRefrescar";
 import { textoMinuto } from "@/lib/minuto";
 import Link from "next/link";
 import { estado as traducirEstado, ronda } from "@/lib/traducir";
@@ -8,7 +9,7 @@ import { PrediccionPartido } from "@/components/PrediccionPartido";
 import { EstadisticasPartido, Historial } from "@/components/Partido";
 import { eventsOfMatch, historialEntre, lineupsOfMatch, matchById, statsOfMatch } from "@/lib/queries";
 
-export const revalidate = 60;
+export const revalidate = 15;
 
 type Props = { params: Promise<{ partido: string }> };
 
@@ -64,6 +65,7 @@ export default async function Page({ params }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
+      <AutoRefrescar segundos={30} activo={m.status === "live"} />
       <Link href={`/ligas/${m.competitionSlug}`} className="text-sm text-mut hover:text-acc">
         {m.competitionName}
       </Link>

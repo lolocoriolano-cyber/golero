@@ -92,7 +92,8 @@ export function matchesOfDay(day: Date, limit = 120): Promise<MatchRow[]> {
 export function liveMatches(limit = 60): Promise<MatchRow[]> {
   return safe("en-vivo", [], () =>
     selectMatches()
-      .where(eq(matches.status, "live"))
+      // Un partido que la API dejó «en vivo» hace más de 5 horas no se muestra.
+      .where(and(eq(matches.status, "live"), gte(matches.kickoffAt, new Date(Date.now() - 5 * 60 * 60 * 1000))))
       .orderBy(asc(competitions.priority), asc(matches.kickoffAt))
       .limit(limit),
   );

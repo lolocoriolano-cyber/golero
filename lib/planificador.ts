@@ -56,12 +56,12 @@ const PARTES: Record<Tarea, number> = {
   discover: 0.02,
   matches: 0.1,
   standings: 0.08,
-  live: 0.2,
-  temporada: 0.1,
+  live: 0.3, // el vivo de cada minuto, con muchas ligas jugando a la vez
+  temporada: 0.07,
   historico: 0.01,
-  eventos: 0.25,
+  eventos: 0.2,
   planteles: 0.05,
-  formaciones: 0.09,
+  formaciones: 0.08,
 };
 
 const INTERVALOS_GRANDE: Record<Tarea, number> = {

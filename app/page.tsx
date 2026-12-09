@@ -1,3 +1,4 @@
+import { AutoRefrescar } from "@/components/AutoRefrescar";
 import Link from "next/link";
 import { Card, MatchGroups, NoData, PageTitle, StandingsTable, UpdatedAt } from "@/components/ui";
 import { CompetitionList } from "@/components/ui";
@@ -10,7 +11,7 @@ import { esPrincipal } from "@/lib/site";
 import { FilaNoticia } from "@/components/Noticias";
 import { ultimasNoticias } from "@/lib/noticias";
 
-export const revalidate = 60;
+export const revalidate = 30;
 
 export default async function Home() {
   const [partidos, comps, destacada, sync, ranking, goleadores, noticias] = await Promise.all([
@@ -34,6 +35,7 @@ export default async function Home() {
       </aside>
 
       <div className="flex min-w-0 flex-col gap-4">
+        <AutoRefrescar segundos={45} activo={partidos.some((p) => p.status === "live")} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <PageTitle>Partidos de hoy</PageTitle>
           <div className="flex gap-2 text-sm">

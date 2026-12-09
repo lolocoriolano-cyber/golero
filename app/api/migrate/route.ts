@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     // Los partidos del minijuego no vienen de la API: se cargan del archivo.
     // Es idempotente, así que se puede correr en cada despliegue.
     const historicos = await cargarHistoricos();
-    const desdeApi = await importarDesdeApi();
+    const desdeApi = await importarDesdeApi(24 * 365 * 100);
     // Regalos únicos de fichas: se aplican una sola vez (ver lib/cuentas/regalos.ts).
     const regalos = await aplicarRegalos();
 

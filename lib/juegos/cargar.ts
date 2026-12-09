@@ -61,7 +61,11 @@ export async function cargarHistoricos(): Promise<{ enElArchivo: number; enLaBas
  * Entran como dificultad 3 porque nadie se acuerda del resultado de un
  * partido suelto, salvo que sea de su equipo, y para eso está el filtro.
  */
-export async function importarDesdeApi(): Promise<{ copiados: number }> {
+export async function importarDesdeApi(horas = 3): Promise<{ copiados: number }> {
+  // Solo los partidos que se trajeron de la API en las últimas horas: los
+  // anteriores ya se copiaron. Antes se recopiaban todos (más de 11.000) en
+  // cada vuelta del cron, y eso hacía lenta cada vuelta y atrasaba el vivo.
+  const desde = new Date(Date.now() - horas * 60 * 60 * 1000);
   const res = await db.execute(sql`
     INSERT INTO trivia_matches
       (clave, anio, competicion, instancia, equipo_a, goles_a, goles_b, equipo_b,
@@ -81,6 +85,7 @@ export async function importarDesdeApi(): Promise<{ copiados: number }> {
       AND m.home_goals IS NOT NULL
       AND m.away_goals IS NOT NULL
       AND ta.name <> tb.name
+      AND m.fetched_at >= ${desde}
     ON DUPLICATE KEY UPDATE
       goles_a = VALUES(goles_a),
       goles_b = VALUES(goles_b),
