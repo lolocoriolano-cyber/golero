@@ -63,7 +63,7 @@ export const competitions: SeedCompetition[] = [
   { slug: "liga-expansion-mx", name: "Liga de Expansión MX", area: "México", apiQuery: "Liga de Expansion MX", pais: "Mexico", alias: ["Liga de Expansión", "Ascenso MX", "Liga Expansion"], padre: "liga-mx", etiqueta: "Expansión MX" },
   { slug: "copa-mx", name: "Copa MX", area: "México", apiQuery: "Copa MX", pais: "Mexico", alias: ["Copa Mexico"], padre: "liga-mx" },
   { slug: "campeon-de-campeones-mx", name: "Campeón de Campeones", area: "México", apiQuery: "Campeon de Campeones", pais: "Mexico", alias: ["Supercopa MX", "Super Cup"], padre: "liga-mx", etiqueta: "Campeón de Campeones" },
-  { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF Champions Cup", alias: ["Concacaf Champions League", "CONCACAF Champions League"] },
+  { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF", alias: ["CONCACAF Champions Cup", "CONCACAF Champions League", "Champions Cup", "Champions League"] },
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },

@@ -448,7 +448,8 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
       conId.find((l) => nombres.includes(normal(l.name))) ??
       conId.find((l) => nombres.some((n) => normal(l.name).startsWith(n))) ??
       conId.find((l) => nombres.some((n) => normal(l.name).includes(n))) ??
-      (c.pais ? undefined : conId[0]);
+      // Sin país ni nombres alternativos, la primera que vino; con alternativos, solo si coincide alguno.
+      (c.pais || c.alias ? undefined : conId[0]);
 
     if (!elegida || typeof elegida.id !== "number") {
       const vistas = lista.slice(0, 30).map((l) => `${l.name ?? "?"} (${l.id ?? "?"})`);
