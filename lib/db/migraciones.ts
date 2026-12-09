@@ -183,4 +183,11 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `fantasy_resultados_user_idx` ON `fantasy_resultados` (`user_id`);",
     ],
   },
+  {
+    nombre: "0019_quiet_the_leader.sql",
+    sentencias: [
+      "CREATE TABLE `password_resets` (\n\t`token_hash` varchar(64) NOT NULL,\n\t`user_id` int NOT NULL,\n\t`created_at` datetime NOT NULL,\n\t`expires_at` datetime NOT NULL,\n\t`used_at` datetime,\n\tCONSTRAINT `password_resets_token_hash` PRIMARY KEY(`token_hash`)\n);",
+      "CREATE INDEX `password_resets_user_idx` ON `password_resets` (`user_id`,`created_at`);",
+    ],
+  },
 ];

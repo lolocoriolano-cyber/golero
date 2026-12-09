@@ -39,6 +39,10 @@ export default async function Page() {
         <Link href="/ingresar" className="font-medium text-acc hover:underline">
           Entrar
         </Link>
+        {" · "}
+        <Link href="/recuperar" className="font-medium text-acc hover:underline">
+          Olvidé mi contraseña
+        </Link>
       </p>
     </div>
   );

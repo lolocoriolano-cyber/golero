@@ -289,6 +289,23 @@ export const signupLimits = mysqlTable("signup_limits", {
   dia: varchar("dia", { length: 10 }).notNull(),
 });
 
+/**
+ * Pedidos de «Olvidé mi contraseña». El enlace del correo lleva un valor al
+ * azar; acá se guarda solo su sha256, igual que con las sesiones. Sirve una
+ * sola vez y vence a la hora.
+ */
+export const passwordResets = mysqlTable(
+  "password_resets",
+  {
+    tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+    userId: int("user_id").notNull(),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    expiresAt: datetime("expires_at", { mode: "date" }).notNull(),
+    usedAt: datetime("used_at", { mode: "date" }),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId, t.createdAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Amigos y desafíos
 // ---------------------------------------------------------------------------

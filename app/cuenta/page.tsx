@@ -40,8 +40,9 @@ function Apariencia() {
   );
 }
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ clave?: string }> }) {
   const usuario = await usuarioActual();
+  const { clave } = await searchParams;
 
   // Sin sesión no se redirige: el botón «Cuenta» está en todas las páginas y
   // acá vive el cambio de tema, que tiene que seguir al alcance de quien
@@ -81,6 +82,11 @@ export default async function Page() {
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
       <PageTitle>Mi cuenta</PageTitle>
+      {clave === "cambiada" && (
+        <p role="status" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-acc">
+          Listo: tu contraseña nueva quedó guardada y se cerraron las sesiones abiertas en otros dispositivos.
+        </p>
+      )}
 
       <Card title="Mis fichas">
         {/* En celular va apilado: lado a lado el número se partía en dos líneas. */}

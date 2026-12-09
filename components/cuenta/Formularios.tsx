@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { accionBorrarCuenta, accionEquipo, accionIngreso, accionNombre, accionRegistro, accionUsuario, type EstadoForm } from "@/lib/cuentas/acciones";
+import Link from "next/link";
+import { accionBorrarCuenta, accionEquipo, accionIngreso, accionNombre, accionNuevaClave, accionRecuperar, accionRegistro, accionUsuario, type EstadoForm } from "@/lib/cuentas/acciones";
 import { USUARIO_MAX } from "@/lib/duelos/reglas";
 import {
   MAX_LARGO_CLAVE,
@@ -189,9 +190,92 @@ export function FormIngreso({ volverA }: { volverA?: string }) {
           autoComplete="current-password"
           className={claseCampo}
         />
+        <p className="mt-1.5 text-right text-xs">
+          <Link href="/recuperar" className="text-acc hover:underline">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </p>
       </div>
       <button type="submit" disabled={pendiente} className={claseBoton}>
         {pendiente ? "Entrando…" : "Entrar"}
+      </button>
+    </form>
+  );
+}
+
+export function FormRecuperar({ marca }: { marca: string }) {
+  const [estado, accion, pendiente] = useActionState(accionRecuperar, inicial);
+
+  // Una vez enviado, no se muestra otra vez el formulario: evita reenvíos sin querer.
+  if (estado.aviso) return <Aviso estado={estado} />;
+
+  return (
+    <form action={accion} className="flex flex-col gap-4">
+      <Aviso estado={estado} />
+      <input type="hidden" name="marca" value={marca} />
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="sitio_web">No completar</label>
+        <input id="sitio_web" name="sitio_web" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+      </div>
+      <div>
+        <Etiqueta htmlFor="correo">Correo de tu cuenta</Etiqueta>
+        <input
+          id="correo"
+          name="correo"
+          type="email"
+          required
+          maxLength={MAX_LARGO_CORREO}
+          autoComplete="email"
+          defaultValue={estado.correo ?? ""}
+          className={claseCampo}
+        />
+      </div>
+      <button type="submit" disabled={pendiente} className={claseBoton}>
+        {pendiente ? "Enviando…" : "Mandarme el enlace"}
+      </button>
+    </form>
+  );
+}
+
+export function FormNuevaClave({ token }: { token: string }) {
+  const [estado, accion, pendiente] = useActionState(accionNuevaClave, inicial);
+
+  return (
+    <form action={accion} className="flex flex-col gap-4">
+      <Aviso estado={estado} />
+      <input type="hidden" name="token" value={token} />
+      <div>
+        <Etiqueta htmlFor="clave">Contraseña nueva</Etiqueta>
+        <input
+          id="clave"
+          name="clave"
+          type="password"
+          required
+          minLength={MIN_LARGO_CLAVE}
+          maxLength={MAX_LARGO_CLAVE}
+          autoComplete="new-password"
+          aria-describedby="ayuda-clave"
+          className={claseCampo}
+        />
+        <p id="ayuda-clave" className="mt-1.5 text-xs text-mut">
+          Al menos {MIN_LARGO_CLAVE} caracteres.
+        </p>
+      </div>
+      <div>
+        <Etiqueta htmlFor="repetir">Repetir la contraseña</Etiqueta>
+        <input
+          id="repetir"
+          name="repetir"
+          type="password"
+          required
+          minLength={MIN_LARGO_CLAVE}
+          maxLength={MAX_LARGO_CLAVE}
+          autoComplete="new-password"
+          className={claseCampo}
+        />
+      </div>
+      <button type="submit" disabled={pendiente} className={claseBoton}>
+        {pendiente ? "Guardando…" : "Guardar y entrar"}
       </button>
     </form>
   );

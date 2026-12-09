@@ -134,6 +134,13 @@
       "when": 1796789999050,
       "tag": "0018_strong_molecule_man",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796829078813,
+      "tag": "0019_quiet_the_leader",
+      "breakpoints": true
     }
   ]
 }

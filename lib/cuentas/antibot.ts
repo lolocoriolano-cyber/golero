@@ -61,17 +61,25 @@ function claveDe(ip: string, dia: string) {
 }
 
 /**
- * Suma una cuenta a la IP de hoy, si todavía no llegó al máximo. Es una sola
- * sentencia condicional, así que dos envíos simultáneos no lo pasan.
+ * Suma uno al contador de hoy de esta IP para `tipo`, si todavía no llegó a
+ * `maximo`. Es una sola sentencia condicional, así que dos envíos simultáneos
+ * no lo pasan.
  */
-export async function reservarCuentaPorIp(): Promise<boolean> {
+export async function reservarPorIp(tipo: string, maximo: number): Promise<boolean> {
   const dia = new Date().toISOString().slice(0, 10);
-  const clave = claveDe(await ipActual(), dia);
+  const ip = await ipActual();
+  // Las cuentas conservan la clave de siempre; los demás usos llevan su tipo adelante.
+  const clave = claveDe(tipo === "cuenta" ? ip : `${tipo}|${ip}`, dia);
   await db.execute(sql`INSERT IGNORE INTO signup_limits (clave, cuentas, dia) VALUES (${clave}, 0, ${dia})`);
   const res = await db.execute(
-    sql`UPDATE signup_limits SET cuentas = cuentas + 1 WHERE clave = ${clave} AND cuentas < ${MAX_CUENTAS_POR_IP}`,
+    sql`UPDATE signup_limits SET cuentas = cuentas + 1 WHERE clave = ${clave} AND cuentas < ${maximo}`,
   );
   // Limpieza de días viejos, de paso.
   await db.execute(sql`DELETE FROM signup_limits WHERE dia < ${dia}`);
   return ((res as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0) > 0;
+}
+
+/** Suma una cuenta a la IP de hoy, si todavía no llegó al máximo. */
+export function reservarCuentaPorIp(): Promise<boolean> {
+  return reservarPorIp("cuenta", MAX_CUENTAS_POR_IP);
 }
