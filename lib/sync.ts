@@ -345,7 +345,7 @@ export async function syncStandings(competitionId: number, season: number, count
 /** La competición cuya tabla lleva más tiempo sin actualizarse. */
 export async function competicionMasVieja() {
   const filas = await db
-    .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug })
+    .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug, standingsSyncedAt: competitions.standingsSyncedAt })
     .from(competitions)
     .orderBy(
       sql`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = competitions.id) > 0,

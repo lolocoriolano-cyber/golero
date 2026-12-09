@@ -59,27 +59,45 @@ export async function correr(tarea: Tarea, grande: boolean) {
     case "temporada":
       return runTask("temporada", (c) => syncTemporada(c));
     case "standings": {
-      const comp = await competicionMasVieja();
-      if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
+      const primera = await competicionMasVieja();
+      if (!primera) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
       return runTask("standings", async (c) => {
         // De paso, los logos que falten (no gasta nada si ya están todos).
         const logos = await completarLogos(c).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-        // Si la API responde con error (copas sin tabla, por ejemplo), igual se
-        // marca el intento: si no, esa competición queda primera para siempre
-        // y ninguna otra tabla se actualiza.
-        try {
-          if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c), logos };
-          // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
-          const season = temporadaPorDefecto(comp.slug);
-          let tabla = await syncStandings(comp.id, season, c);
-          if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
-          return { competicion: comp.name, tabla, logos };
-        } catch (e) {
-          if (e instanceof BudgetExhausted) throw e;
-          await db.update(competitions).set({ standingsSyncedAt: new Date() }).where(eq(competitions.id, comp.id));
-          return { competicion: comp.name, sinTabla: e instanceof Error ? e.message.slice(0, 200) : String(e), logos };
+        // Normalmente una tabla por vuelta. Mientras haya competiciones que
+        // nunca se intentaron (recién agregadas), hasta 8 por vuelta.
+        const tablas = [];
+        let comp: typeof primera | undefined = primera;
+        for (let i = 0; comp && i < 8; i++) {
+          tablas.push(await unaTabla(comp, c));
+          comp = await competicionMasVieja();
+          if (!comp || comp.standingsSyncedAt !== null) break;
         }
+        return { tablas, logos };
       });
     }
+  }
+}
+
+/**
+ * La tabla de una competición. Si la API responde con error (copas sin tabla,
+ * por ejemplo), igual se marca el intento: si no, esa competición queda
+ * primera para siempre y ninguna otra tabla se actualiza.
+ */
+async function unaTabla(
+  comp: { id: number; season: number | null; name: string; slug: string },
+  c: Parameters<typeof syncStandings>[2],
+) {
+  try {
+    if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c) };
+    // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
+    const season = temporadaPorDefecto(comp.slug);
+    let tabla = await syncStandings(comp.id, season, c);
+    if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
+    return { competicion: comp.name, tabla };
+  } catch (e) {
+    if (e instanceof BudgetExhausted) throw e;
+    await db.update(competitions).set({ standingsSyncedAt: new Date() }).where(eq(competitions.id, comp.id));
+    return { competicion: comp.name, sinTabla: e instanceof Error ? e.message.slice(0, 200) : String(e) };
   }
 }
