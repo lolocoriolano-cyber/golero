@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { accionAbandonarCarrera, accionEmpezarCarrera, accionFirmarOferta } from "@/lib/carrera/acciones";
-import { EDAD_INICIAL, EDAD_RETIRO, PAISES, POSICIONES, TROFEOS, VALORACION_SELECCION, puntosCarrera, titulo, totalTrofeos, type Carrera as TCarrera, type Oferta, type Posicion } from "@/lib/carrera/reglas";
+import { EDAD_INICIAL, EDAD_RETIRO, PAISES, POSICIONES, TROFEOS, VALORACION_SELECCION, puntosCarrera, titulo, totalTrofeos, type Carrera as TCarrera, type Oferta, type Posicion, type Temporada } from "@/lib/carrera/reglas";
 
 const nivel = (f: number) => (f < 1.8 ? "Divisiones de ascenso" : f < 2.8 ? "Ligas chicas de Sudamérica" : f < 3.8 ? "Primeras de primer nivel" : f < 4.8 ? "Grandes ligas de Europa" : "Élite mundial");
 
@@ -11,14 +11,20 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
   const [c, setC] = useState<TCarrera | null>(inicial);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  // Las temporadas recién jugadas, para mostrarlas en el centro de la pantalla.
+  const [recien, setRecien] = useState<Temporada[] | null>(null);
 
   async function correr(f: () => Promise<{ ok: true; carrera: TCarrera | null } | { ok: false; error: string }>) {
     setOcupado(true);
     setError("");
+    const antes = c?.historia.length ?? 0;
     const r = await f();
     setOcupado(false);
-    if (r.ok) setC(r.carrera);
-    else setError(r.error);
+    if (r.ok) {
+      setC(r.carrera);
+      const nuevas = r.carrera && r.carrera.historia.length > antes ? r.carrera.historia.slice(antes) : [];
+      if (nuevas.length > 0) setRecien(nuevas);
+    } else setError(r.error);
   }
 
   if (!c) {
@@ -27,6 +33,7 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {recien && <Balance temporadas={recien} portero={c.perfil.posicion === "portero"} onCerrar={() => setRecien(null)} />}
       <Resumen c={c} />
 
       {c.terminada ? (
@@ -233,5 +240,110 @@ function Final({ c, onNueva, ocupado }: { c: TCarrera; onNueva: () => void; ocup
         </Link>
       </div>
     </section>
+  );
+}
+
+/** Cuenta de `desde` a `hasta` en `ms` milisegundos, para el número de la media. */
+function useContador(desde: number, hasta: number, ms: number, activo: boolean) {
+  const [valor, setValor] = useState(desde);
+  useEffect(() => {
+    if (!activo) return;
+    const reducir = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducir || desde === hasta) {
+      setValor(hasta);
+      return;
+    }
+    let raf = 0;
+    const inicio = performance.now();
+    const paso = (ahora: number) => {
+      const t = Math.min(1, (ahora - inicio) / ms);
+      const suave = 1 - Math.pow(1 - t, 3);
+      setValor(Math.round(desde + (hasta - desde) * suave));
+      if (t < 1) raf = requestAnimationFrame(paso);
+    };
+    raf = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(raf);
+  }, [desde, hasta, ms, activo]);
+  return valor;
+}
+
+/**
+ * El balance de lo que se acaba de jugar, en el centro de la pantalla y por
+ * pasos: primero la media contando desde donde estaba (60 al empezar), después
+ * los títulos (o telarañas si no hubo) y al final goles y asistencias.
+ * Si el contrato fue de varios años, suma todas esas temporadas.
+ */
+function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; portero: boolean; onCerrar: () => void }) {
+  const primera = temporadas[0];
+  const ultima = temporadas[temporadas.length - 1];
+  const [paso, setPaso] = useState(0);
+  const media = useContador(primera.antes, ultima.despues, 1600, true);
+  const titulos = temporadas.flatMap((t) => [...t.trofeos, ...t.premios]);
+  const suma = (f: (t: Temporada) => number) => temporadas.reduce((a, t) => a + f(t), 0);
+  const subio = ultima.despues - primera.antes;
+
+  useEffect(() => {
+    const t1 = setTimeout(() => setPaso(1), 1900);
+    const t2 = setTimeout(() => setPaso(2), 3300);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [onCerrar]);
+
+  const aparecer = (visible: boolean) =>
+    `transition-all duration-500 motion-reduce:transition-none ${visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`;
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Balance de la temporada" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onCerrar}>
+      <div className="w-full max-w-sm rounded-[18px] border border-acc bg-card p-5 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className="text-xs text-mut">
+          {temporadas.length === 1 ? `Temporada ${primera.anio}` : `Temporadas ${primera.anio} a ${ultima.anio}`} · {ultima.club}
+        </p>
+
+        <p className="mt-3 text-sm font-semibold text-mut">Tu media</p>
+        <p className="font-display text-7xl font-bold leading-none text-acc tabular-nums" aria-live="polite">{media}</p>
+        <p className={`mt-1 text-sm font-semibold ${subio > 0 ? "text-acc" : "text-mut"} ${aparecer(media === ultima.despues)}`}>
+          {subio > 0 ? `▲ subiste ${subio}` : subio < 0 ? `▼ bajaste ${-subio}` : "Te mantuviste"}
+        </p>
+
+        <div className={`mt-4 ${aparecer(paso >= 1)}`}>
+          <p className="text-sm font-semibold text-mut">Títulos</p>
+          {titulos.length > 0 ? (
+            <ul className="mt-1 flex flex-col gap-1">
+              {titulos.map((t, i) => (
+                <li key={i} className="font-semibold text-acc">🏆 {t}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-1">
+              <p className="text-4xl" aria-hidden="true">🕸️🕸️</p>
+              <p className="text-sm text-mut">Vitrina vacía: ni un título esta vez</p>
+            </div>
+          )}
+        </div>
+
+        <div className={`mt-4 grid grid-cols-2 gap-2 ${aparecer(paso >= 2)}`}>
+          <div className="rounded-[10px] border border-line bg-bg px-2 py-2">
+            <p className="text-[11px] text-mut">{portero ? "Salvadas" : "Goles"}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{portero ? suma((t) => t.salvadas) : suma((t) => t.goles)}</p>
+          </div>
+          <div className="rounded-[10px] border border-line bg-bg px-2 py-2">
+            <p className="text-[11px] text-mut">{portero ? "Vallas invictas" : "Asistencias"}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{portero ? suma((t) => t.vallas) : suma((t) => t.asist)}</p>
+          </div>
+        </div>
+
+        <button type="button" onClick={onCerrar} className={`mt-5 h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg ${aparecer(paso >= 2)}`}>
+          Seguir
+        </button>
+      </div>
+    </div>
   );
 }
