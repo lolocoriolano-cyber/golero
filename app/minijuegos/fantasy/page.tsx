@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Fantasy } from "@/components/juegos/Fantasy";
 import { Card, PageTitle } from "@/components/ui";
 import { usuarioActual } from "@/lib/cuentas/sesion";
-import { cargarPlantel, liquidar } from "@/lib/fantasy/fantasy";
+import { cargarPlantel } from "@/lib/fantasy/fantasy";
 
 export const metadata = { title: "Fantasy Golero" };
 export const dynamic = "force-dynamic";
@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 export default async function Page() {
   const usuario = await usuarioActual();
   if (!usuario) redirect("/ingresar?volverA=/minijuegos/fantasy");
-  await liquidar(usuario.id);
   const estado = await cargarPlantel(usuario.id);
 
   return (

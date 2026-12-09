@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card, PageTitle } from "@/components/ui";
 import { PRESUPUESTO, millones } from "@/lib/fantasy/reglas";
 
-export const metadata = { title: "Cómo se puntúa el Fantasy" };
+export const metadata = { title: "Reglas del Fantasy" };
 
 export default function Page() {
   return (
@@ -10,16 +10,16 @@ export default function Page() {
       <PageTitle>Cómo funciona el Fantasy</PageTitle>
       <Card>
         <div className="flex flex-col gap-3 text-sm">
-          <p>Tenés {millones(PRESUPUESTO)} para armar un equipo de 17: 1 portero, 4 defensores, 4 mediocampistas y 2 delanteros titulares, más 6 en el banco.</p>
-          <p><strong>La media (60 a 99)</strong> no es un dato oficial: la calcula Golero con cuántos partidos fue titular el jugador y el nivel de su club y su liga. Cuanto más alta, más caro.</p>
-          <p><strong>Los puntos</strong> salen de los partidos reales y solo suman tus 11 titulares, desde el momento en que los compraste o los pusiste de titulares:</p>
+          <p>Tenés {millones(PRESUPUESTO)} para armar un equipo: 11 titulares (1 portero, 4 defensores, 4 mediocampistas y 2 delanteros), 11 suplentes y un DT.</p>
+          <p><strong>La media (60 a 99)</strong> de cada jugador la calcula Golero con cuántos partidos fue titular y el nivel de su club y su liga. No es un dato oficial. Cuanto más alta, mucho más caro. La de los DT también es una estimación de Golero.</p>
+          <p><strong>La química</strong> de cada titular va de 0 a 3 y suma a su media:</p>
           <ul className="list-disc pl-5">
-            <li>Jugar de titular: 2. Entrar desde el banco: 1.</li>
-            <li>Gol: 6 (portero y defensor), 5 (mediocampista), 4 (delantero). Asistencia: 3.</li>
-            <li>Valla invicta de un titular: 4 (portero y defensor), 1 (mediocampista).</li>
-            <li>Amarilla: −1. Roja: −3. Gol en contra: −2. Penal errado: −2.</li>
+            <li>+1 si juega otro titular de su mismo club, +2 si juegan dos o más.</li>
+            <li>+1 si hay al menos otros dos titulares de su misma liga.</li>
+            <li>+1 si tu DT es de su misma liga o del país de su club.</li>
           </ul>
-          <p>No se puede vender ni mover a un jugador mientras su equipo está jugando. Los puntos de un partido aparecen cuando la fuente informa las formaciones y los eventos.</p>
+          <p><strong>La valoración final</strong> es el promedio de la media más la química de tus 11 titulares, con un pequeño aporte de tu DT. La química del equipo es el porcentaje de la máxima posible.</p>
+          <p>Podés vender a cualquier jugador y se te devuelve lo que pagaste. Los suplentes no suman a la valoración, pero los vas a necesitar para los torneos.</p>
         </div>
       </Card>
       <Link href="/minijuegos/fantasy" className="text-sm text-acc">Ir a mi equipo</Link>

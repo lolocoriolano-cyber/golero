@@ -1,48 +1,64 @@
-/** Base de datos de «Fantasy Golero»: buscar jugadores, comprar, vender, mover y sumar puntos. */
+/** Base de datos de «Fantasy Golero»: buscar jugadores y DT, comprar, vender, mover y ranking. */
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { PAIS_DE_LIGA } from "@/lib/carrera/reglas";
 import { poolDeClubes } from "@/lib/carrera/carrera";
+import { DTS, dtPorId } from "./dts";
 import {
-  disponible, entraEn, lugarLibre, LUGARES, mediaDe, MINUTOS_FINAL_EVENTOS, mismoJugador, plantelVacio, precioDe, puestoDe, puntosPartido, TITULARES,
-  type DatosPartido, type Jugador, type Plantel, type Puesto,
+  disponible, entraEn, evaluar, lugarLibre, LUGARES, mediaDe, plantelVacio, precioDe, puestoDe,
+  type DTElegido, type Jugador, type Plantel, type Puesto, type Resultado,
 } from "./reglas";
 
-type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+type Res = { ok: true } | { ok: false; error: string };
 const filas = <T>(r: unknown): T[] => ((r as unknown as Array<T[]>)[0] ?? []) as T[];
 
-// ---- fuerza de los clubes (cacheada) ----
-let cacheFuerza: { en: number; mapa: Map<number, number> } | null = null;
-async function fuerzas(): Promise<Map<number, number>> {
-  if (cacheFuerza && Date.now() - cacheFuerza.en < 10 * 60 * 1000) return cacheFuerza.mapa;
-  const mapa = new Map<number, number>();
+// ---- fuerza y liga de los clubes (cacheadas) ----
+type InfoClub = { fuerza: number; liga: string };
+let cache: { en: number; mapa: Map<number, InfoClub> } | null = null;
+async function infoClubes(): Promise<Map<number, InfoClub>> {
+  if (cache && Date.now() - cache.en < 10 * 60 * 1000) return cache.mapa;
+  const mapa = new Map<number, InfoClub>();
   try {
-    for (const c of await poolDeClubes()) mapa.set(c.id, c.fuerza);
+    for (const c of await poolDeClubes()) mapa.set(c.id, { fuerza: c.fuerza, liga: "" });
+    const slugs = Object.keys(PAIS_DE_LIGA);
+    const ligas = filas<{ team_id: number; slug: string }>(
+      await db.execute(sql`
+        SELECT DISTINCT s.team_id, c.slug FROM standings s JOIN competitions c ON c.id = s.competition_id
+        WHERE c.slug IN (${sql.join(slugs.map((x) => sql`${x}`), sql`, `)})`),
+    );
+    for (const l of ligas) {
+      const i = mapa.get(Number(l.team_id));
+      if (i) i.liga = l.slug;
+      else mapa.set(Number(l.team_id), { fuerza: 2, liga: l.slug });
+    }
   } catch {
     /* sin datos de clubes: se usa la fuerza por defecto */
   }
-  cacheFuerza = { en: Date.now(), mapa };
+  cache = { en: Date.now(), mapa };
   return mapa;
 }
 
 type FilaJugador = { player_id: number; team_id: number; name: string; position: string | null; convocatorias: number; titularidades: number; last_seen_at: Date; equipo: string; escudo: string | null };
 
-function aJugador(f: FilaJugador, fuerza: Map<number, number>): Omit<Jugador, "desde"> | null {
+function aJugador(f: FilaJugador, info: Map<number, InfoClub>): Jugador | null {
   const puesto = puestoDe(f.position);
   if (!puesto) return null;
-  const media = mediaDe(fuerza.get(Number(f.team_id)) ?? 2, Number(f.convocatorias), Number(f.titularidades));
-  return { playerId: Number(f.player_id), teamId: Number(f.team_id), nombre: f.name, equipo: f.equipo, escudo: f.escudo, puesto, media, precio: precioDe(media) };
+  const club = info.get(Number(f.team_id));
+  const media = mediaDe(club?.fuerza ?? 2, Number(f.convocatorias), Number(f.titularidades));
+  const liga = club?.liga ?? "";
+  return { playerId: Number(f.player_id), teamId: Number(f.team_id), nombre: f.name, equipo: f.equipo, escudo: f.escudo, puesto, media, precio: precioDe(media), liga, pais: PAIS_DE_LIGA[liga] ?? "" };
 }
 
 const PREFIJO: Record<Puesto, string> = { POR: "goalkeeper%", DEF: "defender%", MED: "midfielder%", DEL: "forward%" };
 
-export type JugadorMercado = Omit<Jugador, "desde"> & { yaLoTenes: boolean };
+export type JugadorMercado = Jugador & { yaLoTenes: boolean };
 
 export async function buscarJugadores(userId: number, texto: string, puesto: Puesto | null): Promise<JugadorMercado[]> {
   const desde = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
   const q = texto.trim().slice(0, 60);
   const like = `%${q.replace(/[%_\\]/g, "")}%`;
-  const [fz, mio] = await Promise.all([fuerzas(), cargarPlantel(userId)]);
-  const tengo = new Set(mio.plantel.filter(Boolean).map((j) => j!.playerId));
+  const [info, mio] = await Promise.all([infoClubes(), cargarPlantel(userId)]);
+  const tengo = new Set(mio.plantel.lugares.filter(Boolean).map((j) => j!.playerId));
   const rows = filas<FilaJugador>(
     await db.execute(sql`
       SELECT tp.player_id, tp.team_id, tp.name, tp.position, tp.convocatorias, tp.titularidades, tp.last_seen_at, t.name AS equipo, t.logo_url AS escudo
@@ -60,47 +76,53 @@ export async function buscarJugadores(userId: number, texto: string, puesto: Pue
     if (!p || new Date(f.last_seen_at) > new Date(p.last_seen_at)) ultimo.set(Number(f.player_id), f);
   }
   return [...ultimo.values()]
-    .map((f) => aJugador(f, fz))
-    .filter((j): j is Omit<Jugador, "desde"> => j !== null)
+    .map((f) => aJugador(f, info))
+    .filter((j): j is Jugador => j !== null)
     .sort((a, b) => b.media - a.media || a.nombre.localeCompare(b.nombre))
     .slice(0, 30)
     .map((j) => ({ ...j, yaLoTenes: tengo.has(j.playerId) }));
 }
 
+export type DTMercado = DTElegido & { yaLoTenes: boolean };
+export async function buscarDTs(userId: number, texto: string): Promise<DTMercado[]> {
+  const mio = (await cargarPlantel(userId)).plantel.dt;
+  const t = texto.trim().toLowerCase();
+  return DTS.filter((d) => !t || d.nombre.toLowerCase().includes(t))
+    .map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media, precio: precioDe(d.media), yaLoTenes: mio?.id === d.id }))
+    .sort((a, b) => b.media - a.media);
+}
+
 // ---- el equipo ----
-export type EstadoFantasy = { plantel: Plantel; puntos: number; disponible: number };
+export type EstadoFantasy = { plantel: Plantel; resultado: Resultado; disponible: number };
 
 function leer(squad: string | null | undefined): Plantel {
   try {
-    const a = JSON.parse(squad ?? "[]") as Plantel;
-    return Array.isArray(a) && a.length === LUGARES ? a : plantelVacio();
+    const a = JSON.parse(squad ?? "null") as Plantel | null;
+    // Los equipos del primer diseño (lista de 17) no se pueden seguir usando.
+    return a && Array.isArray(a.lugares) && a.lugares.length === LUGARES ? a : plantelVacio();
   } catch {
     return plantelVacio();
   }
 }
 
+const estadoDe = (plantel: Plantel): EstadoFantasy => ({ plantel, resultado: evaluar(plantel), disponible: disponible(plantel) });
+
 export async function cargarPlantel(userId: number): Promise<EstadoFantasy> {
-  const r = filas<{ squad: string; points: number }>(await db.execute(sql`SELECT squad, points FROM fantasy_teams WHERE user_id = ${userId}`))[0];
-  const plantel = leer(r?.squad);
-  return { plantel, puntos: Number(r?.points ?? 0), disponible: disponible(plantel) };
+  const r = filas<{ squad: string }>(await db.execute(sql`SELECT squad FROM fantasy_teams WHERE user_id = ${userId}`))[0];
+  return estadoDe(leer(r?.squad));
 }
 
-async function conPlantel(userId: number, f: (p: Plantel) => { plantel?: Plantel; resultado: Res } | Promise<{ plantel?: Plantel; resultado: Res }>): Promise<Res> {
-  const ahora = new Date();
-  await db.execute(sql`INSERT IGNORE INTO fantasy_teams (user_id, squad, points, updated_at) VALUES (${userId}, ${JSON.stringify(plantelVacio())}, 0, ${ahora})`);
+async function conPlantel(userId: number, f: (p: Plantel) => { plantel?: Plantel; resultado: Res }): Promise<Res> {
+  await db.execute(sql`INSERT IGNORE INTO fantasy_teams (user_id, squad, points, updated_at) VALUES (${userId}, ${JSON.stringify(plantelVacio())}, 0, ${new Date()})`);
   return db.transaction(async (tx) => {
     const r = filas<{ squad: string }>(await tx.execute(sql`SELECT squad FROM fantasy_teams WHERE user_id = ${userId} FOR UPDATE`))[0];
-    const { plantel, resultado } = await f(leer(r?.squad));
-    if (plantel && resultado.ok) await tx.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantel)}, updated_at = ${new Date()} WHERE user_id = ${userId}`);
+    const { plantel, resultado } = f(leer(r?.squad));
+    if (plantel && resultado.ok) {
+      const ev = evaluar(plantel);
+      await tx.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantel)}, points = ${ev.completo ? ev.valoracion : 0}, updated_at = ${new Date()} WHERE user_id = ${userId}`);
+    }
     return resultado;
   });
-}
-
-/** ¿Alguno de estos clubes está jugando ahora? Mientras juegan no se los puede tocar. */
-async function jugandoAhora(teamIds: number[]): Promise<boolean> {
-  if (teamIds.length === 0) return false;
-  const r = filas<{ n: number }>(await db.execute(sql`SELECT COUNT(*) AS n FROM matches WHERE status = 'live' AND (home_team_id IN (${sql.join(teamIds.map((i) => sql`${i}`), sql`, `)}) OR away_team_id IN (${sql.join(teamIds.map((i) => sql`${i}`), sql`, `)}))`));
-  return Number(r[0]?.n ?? 0) > 0;
 }
 
 export async function comprar(userId: number, teamId: number, playerId: number): Promise<Res> {
@@ -111,31 +133,42 @@ export async function comprar(userId: number, teamId: number, playerId: number):
       WHERE tp.team_id = ${teamId} AND tp.player_id = ${playerId}`),
   );
   if (!fila) return { ok: false, error: "Ese jugador no existe." };
-  const base = aJugador(fila, await fuerzas());
+  const base = aJugador(fila, await infoClubes());
   if (!base) return { ok: false, error: "No se conoce el puesto de ese jugador." };
-  await liquidar(userId);
-  return conPlantel(userId, (p): { plantel?: Plantel; resultado: Res } => {
-    if (p.some((j) => j?.playerId === base.playerId)) return { resultado: { ok: false, error: "Ya tenés a ese jugador." } };
+  return conPlantel(userId, (p) => {
+    if (p.lugares.some((j) => j?.playerId === base.playerId)) return { resultado: { ok: false, error: "Ya tenés a ese jugador." } };
     if (base.precio > disponible(p)) return { resultado: { ok: false, error: "No te alcanza el dinero para ese jugador." } };
     const lugar = lugarLibre(p, base.puesto);
     if (lugar === null) return { resultado: { ok: false, error: "No tenés lugar: vendé a alguien primero." } };
-    const sig = [...p];
-    sig[lugar] = { ...base, desde: new Date().toISOString() };
-    return { plantel: sig, resultado: { ok: true } };
+    const lugares = [...p.lugares];
+    lugares[lugar] = base;
+    return { plantel: { ...p, lugares }, resultado: { ok: true } };
   });
+}
+
+export async function comprarDT(userId: number, id: string): Promise<Res> {
+  const d = dtPorId(String(id));
+  if (!d) return { ok: false, error: "Ese DT no existe." };
+  const dt: DTElegido = { id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media, precio: precioDe(d.media) };
+  return conPlantel(userId, (p) => {
+    // Si ya tenés un DT, el nuevo lo reemplaza y se te devuelve lo que costó el anterior.
+    const resto = { ...p, dt: null };
+    if (dt.precio > disponible(resto)) return { resultado: { ok: false, error: "No te alcanza el dinero para ese DT." } };
+    return { plantel: { ...p, dt }, resultado: { ok: true } };
+  });
+}
+
+export async function venderDT(userId: number): Promise<Res> {
+  return conPlantel(userId, (p) => (p.dt ? { plantel: { ...p, dt: null }, resultado: { ok: true } } : { resultado: { ok: false, error: "No tenés DT." } }));
 }
 
 export async function vender(userId: number, lugar: number): Promise<Res> {
   if (!Number.isInteger(lugar) || lugar < 0 || lugar >= LUGARES) return { ok: false, error: "Lugar inválido." };
-  await liquidar(userId);
-  const actual = await cargarPlantel(userId);
-  const j = actual.plantel[lugar];
-  if (j && (await jugandoAhora([j.teamId]))) return { ok: false, error: "Su equipo está jugando ahora: esperá a que termine." };
-  return conPlantel(userId, (p): { plantel?: Plantel; resultado: Res } => {
-    if (!p[lugar]) return { resultado: { ok: false, error: "No hay nadie en ese lugar." } };
-    const sig = [...p];
-    sig[lugar] = null;
-    return { plantel: sig, resultado: { ok: true } };
+  return conPlantel(userId, (p) => {
+    if (!p.lugares[lugar]) return { resultado: { ok: false, error: "No hay nadie en ese lugar." } };
+    const lugares = [...p.lugares];
+    lugares[lugar] = null;
+    return { plantel: { ...p, lugares }, resultado: { ok: true } };
   });
 }
 
@@ -143,104 +176,30 @@ export async function vender(userId: number, lugar: number): Promise<Res> {
 export async function mover(userId: number, a: number, b: number): Promise<Res> {
   const ok = (n: number) => Number.isInteger(n) && n >= 0 && n < LUGARES;
   if (!ok(a) || !ok(b) || a === b) return { ok: false, error: "Lugares inválidos." };
-  await liquidar(userId);
-  const actual = await cargarPlantel(userId);
-  const ja = actual.plantel[a];
-  const jb = actual.plantel[b];
-  const equipos = [ja?.teamId, jb?.teamId].filter((x): x is number => typeof x === "number");
-  if (await jugandoAhora(equipos)) return { ok: false, error: "Uno de los equipos está jugando ahora: esperá a que termine." };
-  return conPlantel(userId, (p): { plantel?: Plantel; resultado: Res } => {
-    const x = p[a];
-    const y = p[b];
+  return conPlantel(userId, (p) => {
+    const x = p.lugares[a];
+    const y = p.lugares[b];
     if (!x && !y) return { resultado: { ok: false, error: "No hay a quién mover." } };
     if (x && !entraEn(x, b)) return { resultado: { ok: false, error: "Ese jugador no puede ocupar ese lugar por su puesto." } };
     if (y && !entraEn(y, a)) return { resultado: { ok: false, error: "Ese jugador no puede ocupar ese lugar por su puesto." } };
-    const ahora = new Date().toISOString();
-    const sig = [...p];
-    // El que pasa a un lugar de titular empieza a sumar desde ahora.
-    sig[a] = y ? { ...y, desde: a < TITULARES ? ahora : y.desde } : null;
-    sig[b] = x ? { ...x, desde: b < TITULARES ? ahora : x.desde } : null;
-    return { plantel: sig, resultado: { ok: true } };
+    const lugares = [...p.lugares];
+    lugares[a] = y;
+    lugares[b] = x;
+    return { plantel: { ...p, lugares }, resultado: { ok: true } };
   });
 }
 
-// ---- puntos ----
-type Evento = { kind: string; player_name: string | null; assist_name: string | null; team_id: number | null };
-type Lado = Array<Array<{ id: number | null; nombre: string }>>;
-
-/** Suma los puntos de los partidos terminados de tus titulares. Cada jugador en cada partido, una sola vez. */
-export async function liquidar(userId: number): Promise<number> {
-  const r = filas<{ squad: string }>(await db.execute(sql`SELECT squad FROM fantasy_teams WHERE user_id = ${userId}`))[0];
-  if (!r) return 0;
-  const plantel = leer(r.squad);
-  const titulares = plantel.slice(0, TITULARES).filter((j): j is Jugador => !!j);
-  if (titulares.length === 0) return 0;
-
-  const eventos = new Map<number, Evento[]>();
-  const partidoCache = new Map<string, { titulares: number[]; suplentes: number[] } | null>();
-  let total = 0;
-
-  for (const j of titulares) {
-    const pendientes = filas<{ id: number; home: number; away: number; hg: number | null; ag: number | null }>(
-      await db.execute(sql`
-        SELECT m.id, m.home_team_id AS home, m.away_team_id AS away, m.home_goals AS hg, m.away_goals AS ag
-        FROM matches m JOIN match_details d ON d.match_id = m.id
-        WHERE m.status = 'finished' AND (m.home_team_id = ${j.teamId} OR m.away_team_id = ${j.teamId})
-          AND m.kickoff_at >= ${new Date(j.desde)}
-          AND d.lineups_synced_at IS NOT NULL AND d.events_synced_at IS NOT NULL
-          AND d.events_synced_at >= DATE_ADD(m.kickoff_at, INTERVAL ${MINUTOS_FINAL_EVENTOS} MINUTE)
-          AND NOT EXISTS (SELECT 1 FROM fantasy_settled s WHERE s.user_id = ${userId} AND s.match_id = m.id AND s.player_id = ${j.playerId})
-        ORDER BY m.kickoff_at ASC LIMIT 20`),
-    );
-    for (const m of pendientes) {
-      const clave = `${m.id}|${j.teamId}`;
-      if (!partidoCache.has(clave)) {
-        const l = filas<{ titulares: string; suplentes: string }>(await db.execute(sql`SELECT titulares, suplentes FROM match_lineups WHERE match_id = ${m.id} AND team_id = ${j.teamId}`))[0];
-        try {
-          partidoCache.set(clave, l ? { titulares: (JSON.parse(l.titulares) as Lado).flat().map((x) => Number(x.id)), suplentes: (JSON.parse(l.suplentes) as Lado[number]).map((x) => Number(x.id)) } : null);
-        } catch {
-          partidoCache.set(clave, null);
-        }
-      }
-      const alin = partidoCache.get(clave);
-      if (!alin) continue; // sin formación de su equipo todavía: se reintenta después
-      if (!eventos.has(m.id)) eventos.set(m.id, filas<Evento>(await db.execute(sql`SELECT kind, player_name, assist_name, team_id FROM match_events WHERE match_id = ${m.id}`)));
-      const evs = eventos.get(m.id) ?? [];
-      const es = (n: string | null) => !!n && mismoJugador(n, j.nombre);
-      const titular = alin.titulares.includes(j.playerId);
-      const d: DatosPartido = {
-        titular,
-        entro: !titular && alin.suplentes.includes(j.playerId) && evs.some((e) => e.kind === "substitution" && es(e.player_name)),
-        goles: evs.filter((e) => (e.kind === "goal" || e.kind === "penalty") && es(e.player_name) && e.team_id === j.teamId).length,
-        asistencias: evs.filter((e) => (e.kind === "goal" || e.kind === "penalty") && es(e.assist_name) && e.team_id === j.teamId).length,
-        amarillas: evs.filter((e) => e.kind === "yellow card" && es(e.player_name)).length,
-        rojas: evs.filter((e) => e.kind === "red card" && es(e.player_name)).length,
-        golesEnContra: evs.filter((e) => e.kind === "own goal" && es(e.player_name)).length,
-        penalesErrados: evs.filter((e) => e.kind === "missed penalty" && es(e.player_name)).length,
-        recibidos: Number((m.home === j.teamId ? m.ag : m.hg) ?? 0),
-      };
-      const pts = puntosPartido(j.puesto, d);
-      await db.transaction(async (tx) => {
-        const ins = await tx.execute(sql`INSERT IGNORE INTO fantasy_settled (user_id, match_id, player_id, points) VALUES (${userId}, ${m.id}, ${j.playerId}, ${pts})`);
-        const n = (ins as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0;
-        if (n > 0 && pts !== 0) {
-          await tx.execute(sql`UPDATE fantasy_teams SET points = points + ${pts} WHERE user_id = ${userId}`);
-          total += pts;
-        }
-      });
-    }
-  }
-  return total;
-}
-
-export type FilaFantasy = { puesto: number; usuario: string; puntos: number };
+export type FilaFantasy = { puesto: number; usuario: string; valoracion: number; quimica: number };
+/** Los mejores equipos completos, por valoración final. */
 export async function rankingFantasy(limite = 20): Promise<FilaFantasy[]> {
-  const rows = filas<{ usuario: string; puntos: number }>(
+  const rows = filas<{ usuario: string; squad: string; points: number }>(
     await db.execute(sql`
-      SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, f.points AS puntos
+      SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, f.squad, f.points
       FROM fantasy_teams f JOIN users u ON u.id = f.user_id
-      WHERE f.squad LIKE '%"playerId"%'
-      ORDER BY f.points DESC, f.updated_at ASC LIMIT ${limite}`),
+      WHERE f.points > 0 ORDER BY f.points DESC, f.updated_at ASC LIMIT ${limite}`),
   );
-  return rows.map((f, i) => ({ puesto: i + 1, usuario: f.usuario, puntos: Number(f.puntos) }));
+  return rows.map((f, i) => {
+    const ev = evaluar(leer(f.squad));
+    return { puesto: i + 1, usuario: f.usuario, valoracion: Number(f.points), quimica: ev.quimica };
+  });
 }

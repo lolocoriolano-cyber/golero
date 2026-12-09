@@ -1,12 +1,11 @@
 /**
- * Reglas de «Fantasy Golero». Funciones puras, sin base de datos.
+ * Reglas de «Fantasy Golero»: armás un equipo con 100 M y obtiene una valoración final y una química. Funciones puras, sin base de datos.
  *
  * Los jugadores, sus puestos y sus partidos como titular son datos reales de
  * las formaciones. La «media» (60 a 99) NO viene de la fuente: la calcula
  * Golero con cuánto juega el jugador y el nivel de su club y su liga.
  */
 export const PRESUPUESTO = 1000; // en décimas de millón: 100,0 M
-export const MINUTOS_FINAL_EVENTOS = 150;
 
 export type Puesto = "POR" | "DEF" | "MED" | "DEL";
 export const PUESTOS: Array<{ id: Puesto; nombre: string; plural: string }> = [
@@ -16,8 +15,8 @@ export const PUESTOS: Array<{ id: Puesto; nombre: string; plural: string }> = [
   { id: "DEL", nombre: "Delantero", plural: "Delanteros" },
 ];
 
-/** 17 lugares: 0 portero, 1-4 defensores, 5-8 mediocampistas, 9-10 delanteros (4-4-2) y 11-16 banco. */
-export const LUGARES = 17;
+/** 22 lugares: 0 portero, 1-4 defensores, 5-8 mediocampistas, 9-10 delanteros (4-4-2) y 11-21 suplentes. */
+export const LUGARES = 22;
 export const TITULARES = 11;
 export function puestoDeLugar(i: number): Puesto | "BAN" {
   if (i === 0) return "POR";
@@ -47,11 +46,13 @@ export type Jugador = {
   media: number;
   /** Lo que costó, en décimas de millón. */
   precio: number;
-  /** Desde cuándo suma puntos (ISO): compra o pase a titular. */
-  desde: string;
+  /** Liga local del club (slug) y su país, para la química. Vacíos si no se conocen. */
+  liga: string;
+  pais: string;
 };
-export type Plantel = Array<Jugador | null>;
-export const plantelVacio = (): Plantel => Array.from({ length: LUGARES }, () => null);
+export type DTElegido = { id: string; nombre: string; pais: string; liga: string; media: number; precio: number };
+export type Plantel = { lugares: Array<Jugador | null>; dt: DTElegido | null };
+export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGARES }, () => null), dt: null });
 
 /**
  * Media de 60 a 99. `fuerza` es la fuerza del club (1 a 5,5, la misma que usa
@@ -66,21 +67,21 @@ export function mediaDe(fuerza: number, convocatorias: number, titularidades: nu
   return Math.max(60, Math.min(99, Math.round(60 + 37 * score)));
 }
 
-/** Precio en décimas de millón: sube rápido con la media (0,3 M a 60; unos 24 M a 99). */
+/** Precio en décimas de millón: sube rápido con la media (0,3 M a 60; unos 14,7 M a 99). */
 export function precioDe(media: number): number {
   const m = Math.max(60, Math.min(99, media));
-  return Math.round(3 + Math.pow((m - 59) / 40, 3) * 240);
+  return Math.round(3 + Math.pow((m - 59) / 40, 3) * 144);
 }
 
 export const millones = (d: number): string => `${(d / 10).toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
 
-export const gastado = (p: Plantel): number => p.reduce((a, j) => a + (j?.precio ?? 0), 0);
+export const gastado = (p: Plantel): number => p.lugares.reduce((a, j) => a + (j?.precio ?? 0), 0) + (p.dt?.precio ?? 0);
 export const disponible = (p: Plantel): number => PRESUPUESTO - gastado(p);
 
 /** Dónde entra un jugador nuevo: su puesto en los titulares y, si está lleno, el banco. */
 export function lugarLibre(p: Plantel, puesto: Puesto): number | null {
-  for (let i = 0; i < TITULARES; i++) if (puestoDeLugar(i) === puesto && !p[i]) return i;
-  for (let i = TITULARES; i < LUGARES; i++) if (!p[i]) return i;
+  for (let i = 0; i < TITULARES; i++) if (puestoDeLugar(i) === puesto && !p.lugares[i]) return i;
+  for (let i = TITULARES; i < LUGARES; i++) if (!p.lugares[i]) return i;
   return null;
 }
 
@@ -91,58 +92,47 @@ export function entraEn(j: Jugador, i: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Puntos por partido
+// Química y valoración final
 // ---------------------------------------------------------------------------
 
-export type DatosPartido = {
-  /** Fue titular. */
-  titular: boolean;
-  /** Entró desde el banco. */
-  entro: boolean;
-  goles: number;
-  asistencias: number;
-  amarillas: number;
-  rojas: number;
-  golesEnContra: number;
-  penalesErrados: number;
-  /** Goles que recibió su equipo. */
-  recibidos: number;
-};
-
-const PUNTOS_GOL: Record<Puesto, number> = { POR: 6, DEF: 6, MED: 5, DEL: 4 };
-
-export function puntosPartido(puesto: Puesto, d: DatosPartido): number {
-  if (!d.titular && !d.entro) return 0;
-  let p = d.titular ? 2 : 1;
-  p += d.goles * PUNTOS_GOL[puesto];
-  p += d.asistencias * 3;
-  if (d.titular && d.recibidos === 0) p += puesto === "POR" || puesto === "DEF" ? 4 : puesto === "MED" ? 1 : 0;
-  p -= d.amarillas;
-  p -= d.rojas * 3;
-  p -= d.golesEnContra * 2;
-  p -= d.penalesErrados * 2;
-  return p;
+/**
+ * Química de un titular, de 0 a 3:
+ *  - club: +1 si hay otro titular de su club, +2 si hay dos o más;
+ *  - liga: +1 si hay al menos otros dos titulares de su misma liga;
+ *  - DT: +1 si el DT es de su misma liga o del país de su club.
+ * Se limita a 3.
+ */
+export function quimicaDe(p: Plantel, i: number): number {
+  const j = p.lugares[i];
+  if (!j || i >= TITULARES) return 0;
+  const otros = p.lugares.slice(0, TITULARES).filter((x, k): x is Jugador => !!x && k !== i);
+  const mismoClub = otros.filter((x) => x.teamId === j.teamId).length;
+  const mismaLiga = j.liga ? otros.filter((x) => x.liga === j.liga).length : 0;
+  let q = Math.min(2, mismoClub);
+  if (mismaLiga >= 2) q += 1;
+  if (p.dt && ((j.liga && p.dt.liga === j.liga) || (j.pais && p.dt.pais === j.pais))) q += 1;
+  return Math.min(3, q);
 }
 
-const limpio = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z\s]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
+export type Resultado = { completo: boolean; titulares: number; quimica: number; media: number; valoracion: number };
 
 /**
- * ¿Son el mismo jugador? Los nombres de las formaciones y los de los eventos
- * pueden venir escritos distinto («L. Messi» y «Lionel Messi»): se compara el
- * apellido y la inicial del nombre.
+ * Valoración final: promedio de (media + química) de los 11 titulares, más un
+ * pequeño aporte del DT. La química del equipo es de 0 a 100.
  */
-export function mismoJugador(a: string, b: string): boolean {
-  const x = limpio(a);
-  const y = limpio(b);
-  if (!x.length || !y.length) return false;
-  if (x.join(" ") === y.join(" ")) return true;
-  if (x[x.length - 1] !== y[y.length - 1]) return false;
-  return x.length === 1 || y.length === 1 || x[0][0] === y[0][0];
+export function evaluar(p: Plantel): Resultado {
+  const tit = p.lugares.slice(0, TITULARES);
+  const hay = tit.filter(Boolean).length;
+  const sumaQ = tit.reduce((a, _, i) => a + quimicaDe(p, i), 0);
+  const medias = tit.filter((j): j is Jugador => !!j).map((j) => j.media);
+  const media = medias.length ? medias.reduce((a, b) => a + b, 0) / medias.length : 0;
+  const conQuimica = medias.length ? (medias.reduce((a, b) => a + b, 0) + sumaQ) / medias.length : 0;
+  const bonoDT = p.dt ? (p.dt.media - 70) / 20 : 0;
+  return {
+    completo: hay === TITULARES && p.lugares.slice(TITULARES).every(Boolean) && !!p.dt,
+    titulares: hay,
+    quimica: Math.round((sumaQ / (TITULARES * 3)) * 100),
+    media: Math.round(media),
+    valoracion: hay ? Math.min(99, Math.round(conQuimica + bonoDT)) : 0,
+  };
 }
