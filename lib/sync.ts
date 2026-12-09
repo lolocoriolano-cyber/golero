@@ -6,12 +6,14 @@ import {
   type ApiStandingRow,
   mapEvent,
   mapMatch,
+  mapStatus,
+  parseScore,
   mapStandingRow,
   normalizarTipo,
   unwrapList,
 } from "@/lib/api/map";
 import { db } from "@/lib/db";
-import { competitions, dateSyncs, matchDetails, matchEvents, matches, matchLineups, standings, syncRuns, teams } from "@/lib/db/schema";
+import { competitions, dateSyncs, headToHead, matchStats, matchDetails, matchEvents, matches, matchLineups, standings, syncRuns, teams } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
 import { paisDelClub } from "@/lib/pais-club";
 import { mismoPais } from "@/lib/wikidata-clubes";
@@ -596,6 +598,76 @@ async function guardarFormaciones(
  * formaciones de los terminados en la última semana que todavía no las
  * tengan. Los eventos de un partido en juego se refrescan cada 3 minutos.
  */
+/** Guarda las estadísticas de los dos equipos que trae el detalle del partido. */
+async function guardarEstadisticas(matchId: number, crudo: unknown) {
+  if (!Array.isArray(crudo)) return 0;
+  const ahora = new Date();
+  let guardadas = 0;
+  for (const lado of crudo as Array<{ team?: { id?: unknown }; statistics?: unknown }>) {
+    const teamId = Number(lado?.team?.id);
+    if (!Number.isInteger(teamId) || !Array.isArray(lado.statistics)) continue;
+    const lista = (lado.statistics as Array<{ displayName?: unknown; value?: unknown }>)
+      .filter((x) => typeof x?.displayName === "string" && typeof x?.value === "number" && Number.isFinite(x.value))
+      .map((x) => ({ n: String(x.displayName).slice(0, 60), v: x.value as number }));
+    if (lista.length === 0) continue;
+    const stats = JSON.stringify(lista).slice(0, 60000);
+    await db
+      .insert(matchStats)
+      .values({ matchId, teamId, stats, fetchedAt: ahora })
+      .onDuplicateKeyUpdate({ set: { stats: sql`VALUES(stats)`, fetchedAt: sql`VALUES(fetched_at)` } });
+    guardadas++;
+  }
+  return guardadas;
+}
+
+export type PartidoHistorial = {
+  id: number;
+  fecha: string;
+  competicion: string | null;
+  localId: number;
+  local: string;
+  localLogo: string | null;
+  visitanteId: number;
+  visitante: string;
+  visitanteLogo: string | null;
+  gl: number;
+  gv: number;
+};
+
+/** Pide a la API el historial entre dos equipos y lo guarda resumido (solo partidos terminados). */
+async function guardarHistorial(a: number, b: number, counter: RequestCounter) {
+  const [low, high] = a < b ? [a, b] : [b, a];
+  const payload = await apiGet("head-2-head", { teamIdOne: low, teamIdTwo: high }, counter);
+  const lista: PartidoHistorial[] = [];
+  for (const m of unwrapList<ApiMatch>(payload)) {
+    if (typeof m?.id !== "number" || !m.date) continue;
+    if (mapStatus(m.state?.description, m.state?.clock) !== "finished") continue;
+    const [gl, gv] = parseScore(m.state?.score?.current);
+    const hid = Number(m.homeTeam?.id);
+    const aid = Number(m.awayTeam?.id);
+    if (gl === null || gv === null || !hid || !aid) continue;
+    lista.push({
+      id: m.id,
+      fecha: new Date(m.date).toISOString(),
+      competicion: m.league?.name?.slice(0, 120) ?? null,
+      localId: hid,
+      local: String(m.homeTeam?.name ?? "").slice(0, 120),
+      localLogo: m.homeTeam?.logo ?? null,
+      visitanteId: aid,
+      visitante: String(m.awayTeam?.name ?? "").slice(0, 120),
+      visitanteLogo: m.awayTeam?.logo ?? null,
+      gl,
+      gv,
+    });
+  }
+  lista.sort((x, y) => y.fecha.localeCompare(x.fecha));
+  await db
+    .insert(headToHead)
+    .values({ teamLow: low, teamHigh: high, data: JSON.stringify(lista.slice(0, 20)), fetchedAt: new Date() })
+    .onDuplicateKeyUpdate({ set: { data: sql`VALUES(data)`, fetchedAt: sql`VALUES(fetched_at)` } });
+  return lista.length;
+}
+
 export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) {
   const ahora = Date.now();
   const desde = new Date(ahora - 150 * 60 * 1000);
@@ -639,9 +711,10 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
   for (const { id } of enJuego) {
     if ((await remaining()) <= 3) break;
     const payload = await apiGet(`matches/${id}`, {}, counter);
-    const detalle = (Array.isArray(payload) ? payload[0] : payload) as { events?: unknown[] } | undefined;
+    const detalle = (Array.isArray(payload) ? payload[0] : payload) as { events?: unknown[]; statistics?: unknown } | undefined;
     const filas = eventosDe(detalle?.events, id, new Date());
     await guardarEventos(id, filas);
+    await guardarEstadisticas(id, detalle?.statistics);
     await db
       .insert(matchDetails)
       .values({ matchId: id, eventsSyncedAt: new Date(), eventsCount: filas.length })
@@ -649,7 +722,29 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
     eventos += filas.length;
   }
 
-  return { formaciones, partidosEnVivo: enJuego.length, eventos };
+  // Historial entre los equipos de los partidos de los próximos 3 días (o en
+  // juego) que no lo tengan o lo tengan de hace más de una semana.
+  const tres = new Date(ahora + 3 * 24 * 60 * 60 * 1000);
+  const sinHistorial = await db.execute(sql`
+    SELECT DISTINCT LEAST(m.home_team_id, m.away_team_id) AS low, GREATEST(m.home_team_id, m.away_team_id) AS high
+    FROM matches m
+      LEFT JOIN head_to_head h ON h.team_low = LEAST(m.home_team_id, m.away_team_id) AND h.team_high = GREATEST(m.home_team_id, m.away_team_id)
+    WHERE m.kickoff_at BETWEEN ${desde} AND ${tres} AND m.status IN ('scheduled', 'live', 'unknown')
+      AND (h.team_low IS NULL OR h.fetched_at < ${semana})
+    LIMIT ${porCorrida}`);
+  const parejas = (sinHistorial as unknown as Array<Array<{ low: number; high: number }>>)[0] ?? [];
+  let historiales = 0;
+  for (const p of parejas) {
+    if ((await remaining()) <= 3) break;
+    try {
+      await guardarHistorial(p.low, p.high, counter);
+      historiales++;
+    } catch (e) {
+      console.error("historial", p.low, p.high, e instanceof Error ? e.message : e);
+    }
+  }
+
+  return { formaciones, partidosEnVivo: enJuego.length, eventos, historiales };
 }
 
 /**
@@ -691,12 +786,13 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
 
     const payload = await apiGet(`matches/${id}`, {}, counter);
     const detalle = (Array.isArray(payload) ? payload[0] : unwrapList<Record<string, unknown>>(payload)[0] ?? payload) as
-      | { events?: unknown[]; venue?: { name?: unknown; city?: unknown; country?: unknown; capacity?: unknown } | null }
+      | { events?: unknown[]; statistics?: unknown; venue?: { name?: unknown; city?: unknown; country?: unknown; capacity?: unknown } | null }
       | undefined;
 
     const filas = eventosDe(detalle?.events, id, ahora);
 
     await guardarEventos(id, filas);
+    await guardarEstadisticas(id, detalle?.statistics);
 
     const v = detalle?.venue;
     // Solo se toma como estadio del club si queda en su país: en copas o

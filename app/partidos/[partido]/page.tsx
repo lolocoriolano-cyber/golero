@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import { Card, Escudo, NoData, UpdatedAt } from "@/components/ui";
 import { apellidosTitulares, Cancha, entraYSale, Suplentes, type EventoPartido } from "@/components/Cancha";
 import { PrediccionPartido } from "@/components/PrediccionPartido";
-import { eventsOfMatch, lineupsOfMatch, matchById } from "@/lib/queries";
+import { EstadisticasPartido, Historial } from "@/components/Partido";
+import { eventsOfMatch, historialEntre, lineupsOfMatch, matchById, statsOfMatch } from "@/lib/queries";
 
 export const revalidate = 60;
 
@@ -36,7 +37,14 @@ export default async function Page({ params }: Props) {
   const m = await matchById(id);
   if (!m) notFound();
 
-  const [eventos, formaciones] = await Promise.all([eventsOfMatch(id), lineupsOfMatch(id)]);
+  const [eventos, formaciones, stats, historial] = await Promise.all([
+    eventsOfMatch(id),
+    lineupsOfMatch(id),
+    statsOfMatch(id),
+    historialEntre(m.homeTeamId, m.awayTeamId, id),
+  ]);
+  const statsLocal = stats.get(m.homeTeamId) ?? [];
+  const statsVisitante = stats.get(m.awayTeamId) ?? [];
   const fLocal = formaciones.find((f) => f.teamId === m.homeTeamId);
   const fVisitante = formaciones.find((f) => f.teamId === m.awayTeamId);
   const titulares = apellidosTitulares(fLocal, fVisitante);
@@ -94,6 +102,28 @@ export default async function Page({ params }: Props) {
         finalizado={m.status === "finished"}
         resultado={m.homeGoals !== null && m.awayGoals !== null ? `${m.homeGoals}-${m.awayGoals}` : null}
       />
+
+      {m.status !== "scheduled" && (
+        <Card title="Estadísticas">
+          {statsLocal.length > 0 || statsVisitante.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex justify-between text-xs font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-acc" aria-hidden="true" />
+                  {m.homeName}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {m.awayName}
+                  <span className="h-2 w-2 rounded-full bg-[#38bdf8]" aria-hidden="true" />
+                </span>
+              </div>
+              <EstadisticasPartido local={statsLocal} visitante={statsVisitante} />
+            </div>
+          ) : (
+            <NoData>Las estadísticas de este partido todavía no se trajeron de la fuente.</NoData>
+          )}
+        </Card>
+      )}
 
       <Card title="Formaciones">
         {fLocal && fVisitante ? (
@@ -172,6 +202,14 @@ export default async function Page({ params }: Props) {
               );
             })}
           </ol>
+        )}
+      </Card>
+
+      <Card title="Historial entre ambos">
+        {historial.length > 0 ? (
+          <Historial partidos={historial} localId={m.homeTeamId} localNombre={m.homeName} visitanteNombre={m.awayName} />
+        ) : (
+          <NoData>Todavía no hay partidos anteriores entre estos equipos cargados.</NoData>
         )}
       </Card>
 

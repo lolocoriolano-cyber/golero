@@ -647,3 +647,38 @@ export const fantasyResultados = mysqlTable(
   },
   (t) => [index("fantasy_resultados_user_idx").on(t.userId)],
 );
+
+// ---------------------------------------------------------------------------
+// Estadísticas del partido e historial entre equipos
+// ---------------------------------------------------------------------------
+
+/**
+ * Estadísticas de un equipo en un partido (posesión, remates, faltas…), tal
+ * como vienen en el detalle del partido: `stats` es JSON con una lista de
+ * { n: nombre en inglés, v: valor }.
+ */
+export const matchStats = mysqlTable(
+  "match_stats",
+  {
+    matchId: int("match_id").notNull(),
+    teamId: int("team_id").notNull(),
+    stats: text("stats").notNull(),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.teamId] })],
+);
+
+/**
+ * Historial entre dos equipos, de la API (head-2-head). Una fila por pareja,
+ * con el id menor primero; `data` es JSON con los partidos ya resumidos.
+ */
+export const headToHead = mysqlTable(
+  "head_to_head",
+  {
+    teamLow: int("team_low").notNull(),
+    teamHigh: int("team_high").notNull(),
+    data: text("data").notNull(),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.teamLow, t.teamHigh] })],
+);

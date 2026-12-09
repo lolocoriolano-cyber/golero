@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } fr
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
 import { paisesQueCoinciden } from "@/lib/traducir";
-import { competitions, dateSyncs, matchEvents, matches, standings, syncRuns, matchLineups, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
+import { competitions, dateSyncs, headToHead, matchStats, matchEvents, matches, standings, syncRuns, matchLineups, teamPlayers, teams, teamVenues, teamWikidata, users } from "@/lib/db/schema";
 
 const homeTeams = alias(teams, "home_t");
 const awayTeams = alias(teams, "away_t");
@@ -829,5 +829,106 @@ export function lineupsOfMatch(matchId: number) {
       titulares: JSON.parse(f.titulares) as JugadorFormacion[][],
       suplentes: JSON.parse(f.suplentes) as JugadorFormacion[],
     }));
+  });
+}
+
+/** Estadísticas del partido por equipo: { teamId: [{ n, v }] }. */
+export function statsOfMatch(id: number) {
+  return safe("estadisticas-partido", new Map<number, Array<{ n: string; v: number }>>(), async () => {
+    const filas = await db.select().from(matchStats).where(eq(matchStats.matchId, id));
+    const m = new Map<number, Array<{ n: string; v: number }>>();
+    for (const f of filas) {
+      try {
+        m.set(f.teamId, JSON.parse(f.stats));
+      } catch {
+        /* fila dañada: se ignora */
+      }
+    }
+    return m;
+  });
+}
+
+export type PartidoPrevio = {
+  id: number;
+  fecha: Date;
+  competicion: string | null;
+  localId: number;
+  local: string;
+  localLogo: string | null;
+  visitanteId: number;
+  visitante: string;
+  visitanteLogo: string | null;
+  gl: number;
+  gv: number;
+  /** El partido está en nuestra base: se puede enlazar. */
+  enBase: boolean;
+};
+
+/**
+ * Historial entre dos equipos, del más nuevo al más viejo: el de la API si
+ * ya se trajo, sumado a los partidos terminados entre ellos que tenemos en
+ * la base. Sin repetir y sin el partido que se está mirando.
+ */
+export function historialEntre(a: number, b: number, excluir: number, limite = 10) {
+  return safe("historial", [] as PartidoPrevio[], async () => {
+    const [low, high] = a < b ? [a, b] : [b, a];
+    const deApi = await db
+      .select({ data: headToHead.data })
+      .from(headToHead)
+      .where(and(eq(headToHead.teamLow, low), eq(headToHead.teamHigh, high)))
+      .limit(1);
+
+    const propios = await selectMatches()
+      .where(
+        and(
+          eq(matches.status, "finished"),
+          or(
+            and(eq(matches.homeTeamId, a), eq(matches.awayTeamId, b)),
+            and(eq(matches.homeTeamId, b), eq(matches.awayTeamId, a)),
+          ),
+        ),
+      )
+      .orderBy(desc(matches.kickoffAt))
+      .limit(20);
+
+    const porId = new Map<number, PartidoPrevio>();
+    for (const m of propios) {
+      if (m.homeGoals === null || m.awayGoals === null) continue;
+      porId.set(m.id, {
+        id: m.id,
+        fecha: m.kickoffAt,
+        competicion: m.competitionName,
+        localId: m.homeTeamId,
+        local: m.homeName,
+        localLogo: m.homeLogo,
+        visitanteId: m.awayTeamId,
+        visitante: m.awayName,
+        visitanteLogo: m.awayLogo,
+        gl: m.homeGoals,
+        gv: m.awayGoals,
+        enBase: true,
+      });
+    }
+    if (deApi[0]) {
+      try {
+        const lista = JSON.parse(deApi[0].data) as Array<Omit<PartidoPrevio, "fecha" | "enBase"> & { fecha: string }>;
+        for (const x of lista) {
+          if (!porId.has(x.id)) porId.set(x.id, { ...x, fecha: new Date(x.fecha), enBase: false });
+        }
+      } catch {
+        /* dato dañado: queda solo lo propio */
+      }
+    }
+    porId.delete(excluir);
+    // Los de la API que también están en la base se pueden enlazar.
+    const sinMarcar = [...porId.values()].filter((p) => !p.enBase).map((p) => p.id);
+    if (sinMarcar.length) {
+      const existen = await db.select({ id: matches.id }).from(matches).where(inArray(matches.id, sinMarcar));
+      for (const e of existen) {
+        const p = porId.get(e.id);
+        if (p) p.enBase = true;
+      }
+    }
+    return [...porId.values()].sort((x, y) => y.fecha.getTime() - x.fecha.getTime()).slice(0, limite);
   });
 }
