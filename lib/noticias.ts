@@ -24,7 +24,7 @@ const DIAS_GUARDADAS = 7;
 
 /** Deportes que no son fútbol, para filtrar los feeds generales de deportes. */
 const OTRO_DEPORTE =
-  /\b(tenis|boxeo|boxeador|nba|básquet|basquet|rugby|pumas|f[oó]rmula 1|\bf1\b|colapinto|automovilismo|golf|v[oó]ley|hockey|leonas|nfl|mlb|ufc|ciclismo|atletismo|nataci[oó]n|polo|tc\b|turismo carretera|dakar|moto ?gp|ajedrez|atleta|olímpic|olimpic|maratón|maraton|next gen|atp|wta|roland garros|wimbledon|us open|knicks|lakers|celtics|warriors|super bowl|patinaje|esquí|handball|balonmano|surf|remo|softbol|béisbol|beisbol|nadal|djokovic|alcaraz|sinner)/i;
+  /\b(tenis|boxeo|boxeador|nba|básquet|basquet|rugby|pumas|f[oó]rmula 1|\bf1\b|colapinto|automovilismo|golf|v[oó]ley|hockey|leonas|nfl|mlb|ufc|ciclismo|atletismo|nataci[oó]n|polo|tc\b|turismo carretera|dakar|moto ?gp|ajedrez|atleta|olímpic|olimpic|maratón|maraton|next gen|atp|wta|roland garros|wimbledon|us open|knicks|lakers|celtics|warriors|super bowl|patinaje|esquí|handball|balonmano|surf|softbol|béisbol|beisbol|nadal|djokovic|alcaraz|sinner)/i;
 
 /** Títulos que hablan del mercado de pases. */
 const FICHAJE =
