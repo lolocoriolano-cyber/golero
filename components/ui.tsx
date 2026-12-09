@@ -54,17 +54,34 @@ export function PageTitle({ children }: { children: React.ReactNode }) {
   return <h1 className="font-display text-2xl font-bold md:text-[28px]">{children}</h1>;
 }
 
-export function Card({ title, href, children }: { title?: string; href?: string; children: React.ReactNode }) {
+export function Card({
+  title,
+  href,
+  logo,
+  children,
+}: {
+  title?: string;
+  href?: string;
+  /** Logo chico al lado del título (el de la competición). */
+  logo?: string | null;
+  children: React.ReactNode;
+}) {
+  const contenido = (
+    <span className="inline-flex items-center gap-2">
+      {logo !== undefined && <Escudo src={logo} alt="" size={20} />}
+      {title}
+    </span>
+  );
   return (
     <section className="rounded-[14px] border border-line bg-card">
       {title && (
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
           {href ? (
             <Link href={href} className="hover:text-acc">
-              {title}
+              {contenido}
             </Link>
           ) : (
-            title
+            contenido
           )}
         </h2>
       )}
@@ -142,9 +159,9 @@ export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: 
 export function MatchGroups({ rows, conFecha = false }: { rows: MatchRow[]; conFecha?: boolean }) {
   if (rows.length === 0) return <Card><NoData /></Card>;
 
-  const grupos = new Map<number, { name: string; slug: string; items: MatchRow[] }>();
+  const grupos = new Map<number, { name: string; slug: string; logo: string | null; items: MatchRow[] }>();
   for (const m of rows) {
-    const g = grupos.get(m.competitionId) ?? { name: m.competitionName, slug: m.competitionSlug, items: [] };
+    const g = grupos.get(m.competitionId) ?? { name: m.competitionName, slug: m.competitionSlug, logo: m.competitionLogo, items: [] };
     g.items.push(m);
     grupos.set(m.competitionId, g);
   }
@@ -152,7 +169,7 @@ export function MatchGroups({ rows, conFecha = false }: { rows: MatchRow[]; conF
   return (
     <div className="flex flex-col gap-4">
       {[...grupos.values()].map((g) => (
-        <Card key={g.slug} title={g.name} href={`/ligas/${g.slug}`}>
+        <Card key={g.slug} title={g.name} href={`/ligas/${g.slug}`} logo={g.logo}>
           {g.items.map((m) => (
             <MatchRowView key={m.id} m={m} conFecha={conFecha} />
           ))}

@@ -51,6 +51,12 @@ type Fila = NonNullable<ReturnType<typeof mapMatch>>;
 async function guardarPartidos(filas: Fila[]) {
   if (filas.length === 0) return;
   await guardarEquipos(filas.flatMap((f) => f.teams));
+  // Logo de la competición: las que se cargaron con id fijo no lo tienen.
+  const logos = new Map<number, string>();
+  for (const f of filas) if (f.leagueLogo) logos.set(f.match.competitionId, f.leagueLogo);
+  for (const [id, logo] of logos) {
+    await db.update(competitions).set({ logoUrl: logo }).where(and(eq(competitions.id, id), isNull(competitions.logoUrl)));
+  }
   await db
     .insert(matches)
     .values(filas.map((f) => f.match))

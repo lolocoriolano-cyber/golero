@@ -33,6 +33,7 @@ export type MatchRow = {
   competitionId: number;
   competitionName: string;
   competitionSlug: string;
+  competitionLogo: string | null;
   homeName: string;
   awayName: string;
   homeLogo: string | null;
@@ -58,6 +59,7 @@ function selectMatches() {
       competitionId: matches.competitionId,
       competitionName: competitions.name,
       competitionSlug: competitions.slug,
+      competitionLogo: competitions.logoUrl,
       homeName: homeTeams.name,
       awayName: awayTeams.name,
       homeLogo: homeTeams.logoUrl,

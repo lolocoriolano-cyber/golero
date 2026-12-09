@@ -96,6 +96,8 @@ export function mapMatch(m: ApiMatch, fetchedAt: Date) {
       fetchedAt,
     },
     teams: [home, away],
+    /** Logo de la competición, para completar el de las que se cargaron sin él. */
+    leagueLogo: str(m.league?.logo, 400),
   };
 }
 
