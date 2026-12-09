@@ -59,7 +59,7 @@ export async function correr(tarea: Tarea, grande: boolean) {
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
       return runTask("standings", async (c) => {
         // De paso, los logos que falten (no gasta nada si ya están todos).
-        const logos = await completarLogos(c);
+        const logos = await completarLogos(c).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
         if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c), logos };
         // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
         const season = temporadaPorDefecto(comp.slug);

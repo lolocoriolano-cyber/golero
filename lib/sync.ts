@@ -998,11 +998,18 @@ export async function completarLogos(counter: RequestCounter, cantidad = 10) {
   let puestos = 0;
   for (const { id } of faltan) {
     if ((await remaining()) <= 3) break;
-    const payload = await apiGet(`leagues/${id}`, {}, counter);
-    const liga = (Array.isArray(payload) ? payload[0] : (unwrapList<{ logo?: unknown }>(payload)[0] ?? payload)) as
-      | { logo?: unknown }
-      | undefined;
-    const logo = typeof liga?.logo === "string" && liga.logo.startsWith("http") ? liga.logo.slice(0, 400) : null;
+    // Si la API falla con una liga (no la tiene, error pasajero), se sigue con
+    // la dirección por id: un logo nunca debe frenar la tarea de tablas.
+    let logo: string | null = null;
+    try {
+      const payload = await apiGet(`leagues/${id}`, {}, counter);
+      const liga = (Array.isArray(payload) ? payload[0] : (unwrapList<{ logo?: unknown }>(payload)[0] ?? payload)) as
+        | { logo?: unknown }
+        | undefined;
+      logo = typeof liga?.logo === "string" && liga.logo.startsWith("http") ? liga.logo.slice(0, 400) : null;
+    } catch (e) {
+      if (e instanceof BudgetExhausted) throw e;
+    }
     // Si la API no lo da, se usa la dirección donde Highlightly guarda los logos
     // de las ligas (la misma que usa para el resto). Lo pidió así el dueño del sitio.
     await db.update(competitions).set({ logoUrl: logo ?? logoPorId(id) }).where(eq(competitions.id, id));
