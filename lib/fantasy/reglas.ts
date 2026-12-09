@@ -39,9 +39,28 @@ export function puestoDeLugar(i: number, formacion: string | null | undefined = 
 /** Posición de cada lugar en la cancha, en % (x, y). El arco está abajo. */
 export function posiciones(formacion: string | null | undefined): Array<[number, number]> {
   const f = formacionDe(formacion);
-  const fila = (n: number, y: number): Array<[number, number]> =>
-    Array.from({ length: n }, (_, k) => [n === 1 ? 50 : 14 + (72 * k) / (n - 1), y] as [number, number]);
-  return [[50, 86], ...fila(f.def, 66), ...fila(f.med, 44), ...fila(f.del, 18)];
+  // Cuanto más jugadores en la línea, más se abre hacia las bandas; las
+  // líneas de 5 se escalonan un poco (laterales más adelantados) para que
+  // las fichas no se pisen.
+  const fila = (n: number, y: number): Array<[number, number]> => {
+    if (n === 1) return [[50, y]];
+    const margen = n >= 5 ? 10 : n === 4 ? 13 : n === 3 ? 20 : 30;
+    return Array.from({ length: n }, (_, k) => {
+      const x = margen + ((100 - 2 * margen) * k) / (n - 1);
+      const borde = k === 0 || k === n - 1;
+      return [x, n >= 5 && borde ? y - 5 : y] as [number, number];
+    });
+  };
+  return [[50, 87], ...fila(f.def, 68), ...fila(f.med, 45), ...fila(f.del, 20)];
+}
+
+/** Cuántos hay en la línea de cada lugar (para el ancho de las fichas). */
+export function anchoDeLinea(i: number, formacion: string | null | undefined): number {
+  const f = formacionDe(formacion);
+  if (i === 0) return 1;
+  if (i <= f.def) return f.def;
+  if (i <= f.def + f.med) return f.med;
+  return f.del;
 }
 
 /** El puesto que informa la fuente («Goalkeeper», «Defender»…), o null si no se reconoce. */

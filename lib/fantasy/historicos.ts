@@ -5,7 +5,7 @@
  */
 export type Historico = { nombre: string; anio: number; valoracion: number };
 
-export const HISTORICOS: Historico[] = [
+const BASE: Historico[] = [
   { nombre: "Brasil", anio: 1970, valoracion: 91 },
   { nombre: "Barcelona", anio: 2011, valoracion: 90 },
   { nombre: "Barcelona", anio: 2009, valoracion: 89 },
@@ -47,3 +47,10 @@ export const HISTORICOS: Historico[] = [
   { nombre: "Dinamarca", anio: 1992, valoracion: 69 },
   { nombre: "Grecia", anio: 2004, valoracion: 68 },
 ];
+
+/**
+ * Lo que se usa en el torneo: la estimación con 2 puntos menos, para que los
+ * rivales sean un poco más accesibles.
+ */
+export const AJUSTE_RIVALES = 2;
+export const HISTORICOS: Historico[] = BASE.map((h) => ({ ...h, valoracion: h.valoracion - AJUSTE_RIVALES }));
