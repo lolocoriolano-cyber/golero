@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { careerResults, careerRuns } from "@/lib/db/schema";
 import { nombreSirve } from "@/lib/duelos/reglas";
-import { carreraNueva, firmar, FUERZA_LIGA, fuerzaClub, PAIS_DE_LIGA, paisDe, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
+import { carreraNueva, firmar, jugarMomento, opcionesPendientes, FUERZA_LIGA, fuerzaClub, PAIS_DE_LIGA, paisDe, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
 
 const ZONA_EU = new Set(["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "champions-league", "europa-league"]);
 const zonaDe = (slug: string): Zona => {
@@ -86,8 +86,25 @@ export async function firmarOferta(userId: number, indice: number): Promise<{ ok
 
   const pool = await poolDeClubes();
   const sig = firmar(c, oferta, pool, Math.random);
-  if (!sig.terminada && (!sig.ofertas || sig.ofertas.length === 0)) return { ok: false, error: "No se pudieron armar nuevas ofertas." };
+  if (!sig.terminada && !sig.pendiente && (!sig.ofertas || sig.ofertas.length === 0)) return { ok: false, error: "No se pudieron armar nuevas ofertas." };
+  await registrar(userId, sig);
+  return { ok: true, carrera: sig };
+}
 
+/** Tu jugada en la final en curso (penal, mano a mano o atajada). */
+export async function jugarJugada(userId: number, eleccion: string): Promise<{ ok: true; carrera: Carrera } | { ok: false; error: string }> {
+  const c = await carreraActual(userId);
+  if (!c || c.terminada || !c.pendiente) return { ok: false, error: "No hay ninguna jugada para hacer." };
+  if (!opcionesPendientes(c).includes(eleccion)) return { ok: false, error: "Esa jugada no vale." };
+  const pool = await poolDeClubes();
+  const sig = jugarMomento(c, eleccion, pool, Math.random);
+  if (!sig.terminada && !sig.pendiente && (!sig.ofertas || sig.ofertas.length === 0)) return { ok: false, error: "No se pudieron armar nuevas ofertas." };
+  await registrar(userId, sig);
+  return { ok: true, carrera: sig };
+}
+
+/** Guarda la carrera y, si terminó, la anota en el ranking. */
+async function registrar(userId: number, sig: Carrera) {
   if (sig.terminada) {
     await db.insert(careerResults).values({
       userId,
@@ -106,7 +123,6 @@ export async function firmarOferta(userId: number, indice: number): Promise<{ ok
   } else {
     await guardar(userId, sig, false);
   }
-  return { ok: true, carrera: sig };
 }
 
 export async function abandonarCarrera(userId: number): Promise<void> {

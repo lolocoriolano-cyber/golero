@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { accionAbandonarCarrera, accionEmpezarCarrera, accionFirmarOferta } from "@/lib/carrera/acciones";
+import { accionAbandonarCarrera, accionEmpezarCarrera, accionFirmarOferta, accionJugada } from "@/lib/carrera/acciones";
+import { OPCIONES_ATAJAR_MANO_A_MANO, OPCIONES_MANO_A_MANO, type Final as TFinal, type Zona } from "@/lib/carrera/finales";
 import { EDAD_INICIAL, EDAD_RETIRO, PAISES, POSICIONES, TROFEOS, VALORACION_SELECCION, puntosCarrera, titulo, totalTrofeos, type Carrera as TCarrera, type Oferta, type Posicion, type Temporada } from "@/lib/carrera/reglas";
 
 const nivel = (f: number) => (f < 1.8 ? "Divisiones de ascenso" : f < 2.8 ? "Ligas chicas de Sudamérica" : f < 3.8 ? "Primeras de primer nivel" : f < 4.8 ? "Grandes ligas de Europa" : "Élite mundial");
@@ -13,6 +14,9 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
   const [ocupado, setOcupado] = useState(false);
   // Las temporadas recién jugadas, para mostrarlas en el centro de la pantalla.
   const [recien, setRecien] = useState<Temporada[] | null>(null);
+  // La final que se acaba de terminar: se muestra antes del balance del año.
+  const [finalVista, setFinalVista] = useState<TFinal | null>(null);
+  const [recienEnEspera, setRecienEnEspera] = useState<Temporada[] | null>(null);
 
   async function correr(f: () => Promise<{ ok: true; carrera: TCarrera | null } | { ok: false; error: string }>) {
     setOcupado(true);
@@ -23,7 +27,10 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
     if (r.ok) {
       setC(r.carrera);
       const nuevas = r.carrera && r.carrera.historia.length > antes ? r.carrera.historia.slice(antes) : [];
-      if (nuevas.length > 0) setRecien(nuevas);
+      if (r.carrera?.ultimaFinal) {
+        setFinalVista(r.carrera.ultimaFinal);
+        setRecienEnEspera(nuevas.length > 0 ? nuevas : null);
+      } else if (nuevas.length > 0) setRecien(nuevas);
     } else setError(r.error);
   }
 
@@ -34,9 +41,24 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
   return (
     <div className="flex flex-col gap-4">
       {recien && <Balance temporadas={recien} portero={c.perfil.posicion === "portero"} onCerrar={() => setRecien(null)} />}
+      {finalVista && (
+        <ResultadoFinal
+          f={finalVista}
+          onCerrar={() => {
+            setFinalVista(null);
+            if (recienEnEspera) setRecien(recienEnEspera);
+            setRecienEnEspera(null);
+          }}
+        />
+      )}
       <Resumen c={c} />
 
-      {c.terminada ? (
+      {c.pendiente ? (
+        <Momento
+          f={c.pendiente.finales[c.pendiente.actual]}
+          nosotros={c.pendiente.parcial.finales?.[c.pendiente.actual]?.seleccion ? c.perfil.pais : c.pendiente.oferta.nombre}
+          ocupado={ocupado} error={error} onElegir={(x) => correr(() => accionJugada(x))} />
+      ) : c.terminada ? (
         <Final c={c} onNueva={() => correr(accionAbandonarCarrera)} ocupado={ocupado} />
       ) : (
         <section className="flex flex-col gap-3">
@@ -286,7 +308,7 @@ export function Balance({ temporadas, portero, onCerrar }: { temporadas: Tempora
   const primera = temporadas[0];
   const ultima = temporadas[temporadas.length - 1];
   const [paso, setPaso] = useState(0);
-  const media = useContador(primera.antes, ultima.despues, true);
+  const media = useContador(primera.antes, ultima.despues, true, 1500, 80, 220);
   const contado = media === ultima.despues;
   const titulos = temporadas.flatMap((t) => [...t.trofeos, ...t.premios]);
   const suma = (f: (t: Temporada) => number) => temporadas.reduce((a, t) => a + f(t), 0);
@@ -359,6 +381,119 @@ export function Balance({ temporadas, portero, onCerrar }: { temporadas: Tempora
         <button type="button" onClick={onCerrar} className={`mt-5 h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg ${aparecer(paso >= 2 && contA === numA && contB === numB)}`}>
           Seguir
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** La final en juego: el partido y la jugada que depende de vos. */
+function Momento({ f, nosotros, ocupado, error, onElegir }: { f: TFinal; nosotros: string; ocupado: boolean; error: string; onElegir: (x: string) => void }) {
+  const penal = f.paso === "penal";
+  return (
+    <section className="flex flex-col gap-3 rounded-[16px] border-2 border-acc bg-card p-4" aria-live="polite">
+      <p className="text-center text-xs font-semibold uppercase tracking-wide text-acc">🏆 Final · {f.torneo}</p>
+      <div className="flex items-center justify-center gap-3 text-center">
+        <span className="flex-1 text-right font-semibold">{nosotros}</span>
+        <span className="font-display text-3xl font-bold tabular-nums">{f.nos} - {f.ellos}</span>
+        <span className="flex-1 text-left font-semibold">{f.rival}</span>
+      </div>
+      {penal && f.tanda && <p className="text-center text-sm text-mut">Penales: {f.tanda[0]} - {f.tanda[1]}</p>}
+      {f.relato.length > 0 && (
+        <ul className="flex flex-col gap-1 rounded-[10px] bg-bg p-2 text-sm">
+          {f.relato.map((l, k) => <li key={k}>{l}</li>)}
+        </ul>
+      )}
+
+      {!penal && !f.portero && (
+        <>
+          <h2 className="font-display text-lg font-bold">Minuto {f.minuto}: ¡quedaste mano a mano con el arquero! ¿Qué hacés?</h2>
+          <div className="grid grid-cols-2 gap-2">
+            {OPCIONES_MANO_A_MANO.map((o) => (
+              <button key={o.id} type="button" disabled={ocupado} onClick={() => onElegir(o.id)} className="min-h-12 rounded-[10px] border border-line bg-bg px-3 py-2 text-sm font-semibold hover:border-acc disabled:opacity-60">
+                {o.nombre}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {!penal && f.portero && (
+        <>
+          <h2 className="font-display text-lg font-bold">Minuto {f.minuto}: ¡el delantero rival se te viene solo! ¿Qué hacés?</h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {OPCIONES_ATAJAR_MANO_A_MANO.map((o) => (
+              <button key={o.id} type="button" disabled={ocupado} onClick={() => onElegir(o.id)} className="min-h-12 rounded-[10px] border border-line bg-bg px-3 py-2 text-sm font-semibold hover:border-acc disabled:opacity-60">
+                {o.nombre}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {penal && (
+        <>
+          <h2 className="font-display text-lg font-bold">{f.portero ? "Patea el rival. ¿A dónde te tirás?" : "Penal decisivo. ¿A qué parte del arco pateás?"}</h2>
+          <Arco disabled={ocupado} onElegir={onElegir} portero={f.portero} />
+        </>
+      )}
+      {ocupado && <p className="text-center text-sm text-mut">…</p>}
+      {error && <p role="alert" className="text-sm text-[color:var(--live,#FF8A7A)]">{error}</p>}
+    </section>
+  );
+}
+
+const NOMBRE_ZONA: Record<Zona, string> = {
+  "arriba-izq": "Arriba a la izquierda",
+  "arriba-centro": "Arriba al medio",
+  "arriba-der": "Arriba a la derecha",
+  "abajo-izq": "Abajo a la izquierda",
+  "abajo-centro": "Abajo al medio",
+  "abajo-der": "Abajo a la derecha",
+};
+
+/** El arco dividido en 6 partes: tocás dónde patear o a dónde tirarte. */
+function Arco({ disabled, onElegir, portero }: { disabled: boolean; onElegir: (z: string) => void; portero: boolean }) {
+  const zonas: Zona[] = ["arriba-izq", "arriba-centro", "arriba-der", "abajo-izq", "abajo-centro", "abajo-der"];
+  return (
+    <div className="mx-auto w-full max-w-[420px]">
+      <div className="rounded-t-[6px] border-x-[6px] border-t-[6px] border-white bg-[repeating-linear-gradient(45deg,rgba(255,255,255,.08)_0_6px,transparent_6px_12px)] p-1">
+        <div className="grid grid-cols-3 grid-rows-2 gap-1" style={{ aspectRatio: "3 / 1.25" }}>
+          {zonas.map((z) => (
+            <button
+              key={z}
+              type="button"
+              disabled={disabled}
+              onClick={() => onElegir(z)}
+              aria-label={NOMBRE_ZONA[z]}
+              className="flex items-center justify-center rounded-[6px] border border-white/25 bg-white/5 text-2xl transition hover:border-acc hover:bg-acc/25 disabled:opacity-60"
+            >
+              <span aria-hidden>{portero ? "🧤" : "⚽"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="h-2 rounded-b bg-green-800" />
+      <p className="mt-1 text-center text-xs text-mut">{portero ? "Tocá la parte del arco a la que te tirás." : "Tocá la parte del arco a la que pateás. Arriba es más difícil de atajar, pero se puede ir afuera."}</p>
+    </div>
+  );
+}
+
+/** Cómo terminó la final, en el centro de la pantalla. */
+function ResultadoFinal({ f, onCerrar }: { f: TFinal; onCerrar: () => void }) {
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [onCerrar]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Resultado de la final" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onCerrar}>
+      <div className={`w-full max-w-sm rounded-[18px] border-2 bg-card p-5 text-center shadow-2xl ${f.gano ? "border-acc" : "border-line"}`} onClick={(e) => e.stopPropagation()}>
+        <p className="text-xs text-mut">Final · {f.torneo}</p>
+        <p className="mt-2 text-5xl" aria-hidden>{f.gano ? "🏆" : "😞"}</p>
+        <h2 className={`mt-1 font-display text-2xl font-bold ${f.gano ? "text-acc" : ""}`}>{f.gano ? "¡CAMPEÓN!" : "Subcampeón"}</h2>
+        <p className="text-sm text-mut">vs {f.rival} · {f.nos}-{f.ellos}{f.tanda ? ` (penales)` : ""}</p>
+        <ul className="mt-3 flex flex-col gap-1 text-left text-sm">
+          {f.relato.slice(-3).map((l, k) => <li key={k}>{l}</li>)}
+        </ul>
+        <button type="button" onClick={onCerrar} className="mt-5 h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg">Seguir</button>
       </div>
     </div>
   );

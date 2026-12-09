@@ -13,6 +13,8 @@
  * crecer.
  */
 
+import { finalNueva, jugar as jugarFinal, opcionesDe, type Final } from "./finales";
+
 export const EDAD_INICIAL = 16;
 export const EDAD_RETIRO = 36;
 export const VALORACION_INICIAL = 60;
@@ -145,6 +147,21 @@ export type Carrera = {
   terminada: boolean;
   /** Si no hay clubes del país elegido, se avisa de dónde salen las ofertas. */
   aviso?: string | null;
+  /** Una final en juego que espera tu jugada: la temporada queda en pausa. */
+  pendiente?: Pendiente | null;
+  /** Lo que pasó en la última final que se terminó, para mostrarlo una vez. */
+  ultimaFinal?: Final | null;
+};
+
+/** La temporada en pausa por una (o dos) finales que dependen de vos. */
+export type Pendiente = {
+  oferta: Oferta;
+  /** Qué año del contrato es (0, 1 o 2). */
+  anio: number;
+  parcial: ResultadoTemporada;
+  finales: Final[];
+  /** Cuál de las finales se está jugando. */
+  actual: number;
 };
 
 /** El año del calendario de cada edad: la carrera arranca en 2026. */
@@ -273,6 +290,13 @@ const NOMBRE_COPA: Record<string, string> = {
 const MAX_COPA: Record<string, number> = { champions: 0.3, europa: 0.25, libertadores: 0.28, sudamericana: 0.25 };
 
 export type ResultadoTemporada = {
+  /** Las finales que se juegan con tu jugada (clave del trofeo y torneo). */
+  finales?: Array<{ clave: TrofeoClave; torneo: string; seleccion: boolean }>;
+  /** Para los premios, que se calculan cuando se conocen los títulos. */
+  minutos?: number;
+  enEuropa?: boolean;
+  /** «Mundial», «Copa América»… si la selección llegó a la final. */
+  torneoSel?: string | null;
   goles: number;
   asist: number;
   salvadas: number;
@@ -366,13 +390,16 @@ export function simularTemporada(
 
   // Títulos del club: liga y, si le toca, copa continental. Los grandes ganan más; vos ayudás.
   const trofeos: TrofeoClave[] = [];
+  const finales: Array<{ clave: TrofeoClave; torneo: string; seleccion: boolean }> = [];
   const ayuda = limitar((valoracion - 75) / 60, -0.1, 0.4) * (minutos >= 0.6 ? 1 : 0.3);
   if (azar() < limitar(0.45 * Math.pow(club.q, 2.2) * (1 + ayuda), 0, 0.75)) trofeos.push("liga");
   const copa = copaDe(club);
   if (copa) {
     const rel = limitar((club.q - copa.qmin) / Math.max(0.01, 1 - copa.qmin), 0, 1);
     const pc = MAX_COPA[copa.copa] * Math.pow(0.25 + 0.75 * rel, 2) * (1 + ayuda);
-    if (azar() < pc) trofeos.push(copa.copa);
+    // Se llega a la final con el doble de chances de lo que antes era ganarla;
+    // la final la definís vos.
+    if (azar() < Math.min(0.85, pc * 2)) finales.push({ clave: copa.copa, torneo: NOMBRE_COPA[copa.copa], seleccion: false });
   }
 
   // Selección.
@@ -380,7 +407,7 @@ export function simularTemporada(
   const pais = paisDe(perfil.pais);
   let seleccion: string | null = null;
   let golesSel = 0;
-  let titSel: TrofeoClave | null = null;
+  let torneoSel: string | null = null;
   if (valoracion >= VALORACION_SELECCION) {
     const boost = 1 + limitar((valoracion - 83) / 60, 0, 0.3);
     let torneo: { nombre: string; clave: TrofeoClave; p: number } | null = null;
@@ -394,15 +421,27 @@ export function simularTemporada(
     if (torneo) {
       const r = resultadoTorneo(torneo.p, azar);
       seleccion = `${torneo.nombre}: ${ETAPAS_TORNEO[r]}`;
-      if (r === 0) titSel = torneo.clave;
+      // Campeón o subcampeón: llegó a la final, y la final la definís vos.
+      if (r <= 1) {
+        finales.push({ clave: torneo.clave, torneo: torneo.nombre, seleccion: true });
+        torneoSel = torneo.nombre;
+      }
       if (pos !== "portero") golesSel = poisson(Math.max(0.2, (valoracion - 55) / 40) * MULT_GOLES[pos] * (r === 5 ? 0.9 : 2.4 - r * 0.2), azar);
     } else seleccion = "Convocado (sin torneo este año)";
   }
-  if (titSel) trofeos.push(titSel);
 
-  // Premios individuales.
+  const nota = notas.length ? notas.join(" · ") : null;
+  const parcial: ResultadoTemporada = { goles, asist, salvadas, vallas, despues, nota, trofeos, premios: [], seleccion, golesSel, finales, minutos, enEuropa: club.zona === "EU", torneoSel };
+  return parcial;
+}
+
+/** Premios individuales del año, cuando ya se sabe qué títulos se ganaron. */
+export function premiosDe(r: ResultadoTemporada, pos: Posicion, azar: Azar): PremioClave[] {
+  const { goles, vallas, despues, trofeos } = r;
+  const minutos = r.minutos ?? 1;
+  const enEuropa = r.enEuropa ?? false;
+  const titSel = trofeos.find((t) => t === "mundial" || t === "continental") ?? null;
   const premios: PremioClave[] = [];
-  const enEuropa = club.zona === "EU";
   if (pos === "portero") {
     if (minutos >= 0.8 && vallas > Math.round(19.5 + normal(azar) * 2.5)) premios.push("guante");
   } else if (enEuropa && goles > Math.round(28 + normal(azar) * 3.5)) premios.push("bota");
@@ -422,9 +461,9 @@ export function simularTemporada(
     if (puntos > 96.5 + normal(azar) * 1.5) premios.push("balon");
   }
 
-  const nota = notas.length ? notas.join(" · ") : null;
-  return { goles, asist, salvadas, vallas, despues, nota, trofeos, premios, seleccion, golesSel };
+  return premios;
 }
+
 
 /**
  * Arma las ofertas. A los 16 son tres clubes flojos de la B; después, cuatro
@@ -504,7 +543,7 @@ const nombrePremio: Record<PremioClave, string> = { balon: "Balón de Oro", bota
 
 /** Firma una oferta: se juegan los años del contrato (sin pasar del retiro) y salen las nuevas ofertas. */
 export function firmar(c: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar): Carrera {
-  if (c.terminada || !c.ofertas) return c;
+  if (c.terminada || !c.ofertas || c.pendiente) return c;
   const sig: Carrera = {
     ...c,
     historia: [...c.historia],
@@ -512,42 +551,129 @@ export function firmar(c: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar)
     clubes: c.clubes + 1,
     trofeos: { ...c.trofeos },
     premios: { ...c.premios },
+    ultimaFinal: null,
   };
-  const conf = paisDe(c.perfil.pais).conf;
-  for (let i = 0; i < oferta.anios && sig.edad < EDAD_RETIRO; i++) {
-    const r = simularTemporada(sig.edad, sig.valoracion, oferta, oferta.anios, c.perfil, azar);
-    sig.historia.push({
-      edad: sig.edad,
-      anio: anioDe(sig.edad),
-      club: oferta.nombre,
-      escudo: oferta.escudo,
-      liga: oferta.liga,
-      goles: r.goles,
-      asist: r.asist,
-      salvadas: r.salvadas,
-      vallas: r.vallas,
-      antes: sig.valoracion,
-      despues: r.despues,
-      nota: r.nota,
-      trofeos: r.trofeos.map((t) => nombreTrofeo(t, conf)),
-      premios: r.premios.map((p) => nombrePremio[p]),
-      seleccion: r.seleccion,
-      golesSel: r.golesSel,
-    });
-    sig.goles += r.goles;
-    sig.asist += r.asist;
-    sig.salvadas += r.salvadas;
-    sig.vallas += r.vallas;
-    sig.golesSel += r.golesSel;
-    for (const t of r.trofeos) sig.trofeos[t] += 1;
-    for (const p of r.premios) sig.premios[p] += 1;
-    sig.valoracion = r.despues;
-    sig.maxima = Math.max(sig.maxima, r.despues);
-    sig.edad += 1;
+  return jugarContrato(sig, oferta, 0, pool, azar);
+}
+
+/**
+ * Juega los años del contrato desde `desde`. Si un año tiene una final, la
+ * carrera queda en pausa (`pendiente`) hasta que juegues la jugada.
+ */
+function jugarContrato(sig: Carrera, oferta: Oferta, desde: number, pool: ClubBase[], azar: Azar): Carrera {
+  for (let i = desde; i < oferta.anios && sig.edad < EDAD_RETIRO; i++) {
+    const r = simularTemporada(sig.edad, sig.valoracion, oferta, oferta.anios, sig.perfil, azar);
+    if (r.finales && r.finales.length > 0) {
+      const primera = r.finales[0];
+      sig.pendiente = { oferta, anio: i, parcial: r, finales: [armarFinal(sig, oferta, primera, pool, azar)], actual: 0 };
+      return sig;
+    }
+    cerrarTemporada(sig, oferta, r, azar);
   }
+  return terminarContrato(sig, oferta, pool, azar);
+}
+
+function terminarContrato(sig: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar): Carrera {
+  sig.pendiente = null;
   if (sig.edad >= EDAD_RETIRO) sig.terminada = true;
   else sig.ofertas = armarOfertas(sig.valoracion, sig.edad, pool, azar, oferta.id);
   return sig;
+}
+
+/** El rival de una final: un club fuerte de la misma zona, o una selección fuerte. */
+function armarFinal(c: Carrera, club: ClubBase, f: { clave: TrofeoClave; torneo: string; seleccion: boolean }, pool: ClubBase[], azar: Azar): Final {
+  const portero = c.perfil.posicion === "portero";
+  if (f.seleccion) {
+    const mio = paisDe(c.perfil.pais);
+    const conf = f.clave === "continental" ? mio.conf : null;
+    const cand = PAISES.filter((p) => p.nombre !== mio.nombre && p.fuerza >= 3.5 && (!conf || p.conf === conf));
+    const rival = cand.length ? cand[Math.floor(azar() * cand.length)] : PAISES.find((p) => p.nombre !== mio.nombre)!;
+    return finalNueva(f.torneo, f.clave, rival.nombre, portero, (mio.fuerza - rival.fuerza) / 2, azar);
+  }
+  const cand = pool
+    .filter((x) => x.id !== club.id && x.zona === club.zona && !LIGAS_B.has(x.slug))
+    .sort((a, b) => b.fuerza - a.fuerza)
+    .slice(0, 16);
+  const rival = cand.length ? cand[Math.floor(azar() * cand.length)] : null;
+  return finalNueva(f.torneo, f.clave, rival?.nombre ?? "el rival", portero, rival ? (club.fuerza - rival.fuerza) / 1.5 : 0, azar);
+}
+
+/** Opciones válidas de la jugada en curso (vacío si no hay ninguna). */
+export function opcionesPendientes(c: Carrera): string[] {
+  const f = c.pendiente?.finales[c.pendiente.actual];
+  return f ? opcionesDe(f) : [];
+}
+
+/**
+ * Tu jugada en la final en curso. Cuando la final termina, se suma (o no) el
+ * título; si había otra final ese año, se arma; si no, se cierra la temporada
+ * y sigue el contrato.
+ */
+export function jugarMomento(c: Carrera, eleccion: string, pool: ClubBase[], azar: Azar): Carrera {
+  const p = c.pendiente;
+  if (!p || c.terminada) return c;
+  const f = p.finales[p.actual];
+  if (!f || !opcionesDe(f).includes(eleccion)) return c;
+
+  const nivel = (c.valoracion - VALORACION_INICIAL) / (VALORACION_MAX - VALORACION_INICIAL);
+  const jugada = jugarFinal(f, eleccion, nivel, azar);
+  const finales = [...p.finales];
+  finales[p.actual] = jugada;
+  const sig: Carrera = { ...c, historia: [...c.historia], trofeos: { ...c.trofeos }, premios: { ...c.premios }, pendiente: { ...p, finales }, ultimaFinal: null };
+  if (!jugada.terminada) return sig;
+
+  // Terminó esta final.
+  sig.ultimaFinal = jugada;
+  const parcial: ResultadoTemporada = { ...p.parcial, trofeos: [...p.parcial.trofeos] };
+  const def = p.parcial.finales?.[p.actual];
+  if (jugada.gano && def) parcial.trofeos.push(def.clave);
+  if (def?.seleccion && p.parcial.torneoSel) parcial.seleccion = `${p.parcial.torneoSel}: ${jugada.gano ? "Campeón" : "Subcampeón"}`;
+  sig.pendiente = { ...p, finales, parcial };
+
+  // ¿Queda otra final este año?
+  const siguiente = p.parcial.finales?.[p.actual + 1];
+  if (siguiente) {
+    sig.pendiente = { ...sig.pendiente, finales: [...finales, armarFinal(sig, p.oferta, siguiente, pool, azar)], actual: p.actual + 1 };
+    return sig;
+  }
+
+  cerrarTemporada(sig, p.oferta, parcial, azar);
+  sig.pendiente = null;
+  return jugarContrato(sig, p.oferta, p.anio + 1, pool, azar);
+}
+
+/** Suma el año a la historia y a los totales. */
+function cerrarTemporada(sig: Carrera, oferta: Oferta, r: ResultadoTemporada, azar: Azar) {
+  const conf = paisDe(sig.perfil.pais).conf;
+  const premios = premiosDe(r, sig.perfil.posicion, azar);
+  sig.historia.push({
+    edad: sig.edad,
+    anio: anioDe(sig.edad),
+    club: oferta.nombre,
+    escudo: oferta.escudo,
+    liga: oferta.liga,
+    goles: r.goles,
+    asist: r.asist,
+    salvadas: r.salvadas,
+    vallas: r.vallas,
+    antes: sig.valoracion,
+    despues: r.despues,
+    nota: r.nota,
+    trofeos: r.trofeos.map((t) => nombreTrofeo(t, conf)),
+    premios: premios.map((p) => nombrePremio[p]),
+    seleccion: r.seleccion,
+    golesSel: r.golesSel,
+  });
+  sig.goles += r.goles;
+  sig.asist += r.asist;
+  sig.salvadas += r.salvadas;
+  sig.vallas += r.vallas;
+  sig.golesSel += r.golesSel;
+  for (const t of r.trofeos) sig.trofeos[t] += 1;
+  for (const p of premios) sig.premios[p] += 1;
+  sig.valoracion = r.despues;
+  sig.maxima = Math.max(sig.maxima, r.despues);
+  sig.edad += 1;
 }
 
 export const totalTrofeos = (c: Pick<Carrera, "trofeos">): number => Object.values(c.trofeos).reduce((a, b) => a + b, 0);
