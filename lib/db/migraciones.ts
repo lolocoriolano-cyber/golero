@@ -223,4 +223,10 @@ export const migraciones: Migracion[] = [
       "-- Las competiciones sin logo (o con la marca vacía) toman la dirección de Highlightly armada con su id.\nUPDATE `competitions` SET `logo_url` = CONCAT('https://highlightly.net/soccer/images/leagues/', `id`, '.png') WHERE `logo_url` IS NULL OR `logo_url` = '';",
     ],
   },
+  {
+    nombre: "0025_logos_por_id.sql",
+    sentencias: [
+      "-- Las competiciones sin logo (o con la marca vacía) toman la dirección de Highlightly armada con su id.\nUPDATE `competitions` SET `logo_url` = CONCAT('https://highlightly.net/soccer/images/leagues/', `id`, '.png') WHERE `logo_url` IS NULL OR `logo_url` = '';",
+    ],
+  },
 ];
