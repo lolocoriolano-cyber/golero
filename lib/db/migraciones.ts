@@ -175,4 +175,12 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `fantasy_teams_points_idx` ON `fantasy_teams` (`points`);",
     ],
   },
+  {
+    nombre: "0018_strong_molecule_man.sql",
+    sentencias: [
+      "CREATE TABLE `fantasy_resultados` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`user_id` int NOT NULL,\n\t`valoracion` int NOT NULL,\n\t`rondas` int NOT NULL,\n\t`campeon` boolean NOT NULL DEFAULT false,\n\t`ended_at` datetime NOT NULL,\n\tCONSTRAINT `fantasy_resultados_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `fantasy_torneos` (\n\t`user_id` int NOT NULL,\n\t`state` text NOT NULL,\n\t`recorded` boolean NOT NULL DEFAULT false,\n\t`updated_at` datetime NOT NULL,\n\tCONSTRAINT `fantasy_torneos_user_id` PRIMARY KEY(`user_id`)\n);",
+      "CREATE INDEX `fantasy_resultados_user_idx` ON `fantasy_resultados` (`user_id`);",
+    ],
+  },
 ];

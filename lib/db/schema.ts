@@ -607,3 +607,26 @@ export const fantasySettled = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.matchId, t.playerId] })],
 );
+
+/** El torneo offline en curso de cada usuario. `state` es el JSON de lib/fantasy/torneo.ts. */
+export const fantasyTorneos = mysqlTable("fantasy_torneos", {
+  userId: int("user_id").primaryKey(),
+  state: text("state").notNull(),
+  /** Ya se guardó el resultado en el ranking. */
+  recorded: boolean("recorded").notNull().default(false),
+  updatedAt: datetime("updated_at", { mode: "date" }).notNull(),
+});
+
+/** Torneos terminados, para el ranking. */
+export const fantasyResultados = mysqlTable(
+  "fantasy_resultados",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    valoracion: int("valoracion").notNull(),
+    rondas: int("rondas").notNull(),
+    campeon: boolean("campeon").notNull().default(false),
+    endedAt: datetime("ended_at", { mode: "date" }).notNull(),
+  },
+  (t) => [index("fantasy_resultados_user_idx").on(t.userId)],
+);

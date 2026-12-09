@@ -1,12 +1,10 @@
 /**
- * Reglas de «Fantasy Golero»: armás un equipo con 100 M y obtiene una valoración final y una química. Funciones puras, sin base de datos.
+ * Reglas de «Fantasy Golero»: armás un equipo eligiendo entre 5 opciones por puesto y obtiene una valoración final y una química. Funciones puras, sin base de datos.
  *
  * Los jugadores, sus puestos y sus partidos como titular son datos reales de
  * las formaciones. La «media» (60 a 99) NO viene de la fuente: la calcula
  * Golero con cuánto juega el jugador y el nivel de su club y su liga.
  */
-export const PRESUPUESTO = 1000; // en décimas de millón: 100,0 M
-
 export type Puesto = "POR" | "DEF" | "MED" | "DEL";
 export const PUESTOS: Array<{ id: Puesto; nombre: string; plural: string }> = [
   { id: "POR", nombre: "Portero", plural: "Porteros" },
@@ -15,15 +13,15 @@ export const PUESTOS: Array<{ id: Puesto; nombre: string; plural: string }> = [
   { id: "DEL", nombre: "Delantero", plural: "Delanteros" },
 ];
 
-/** 22 lugares: 0 portero, 1-4 defensores, 5-8 mediocampistas, 9-10 delanteros (4-4-2) y 11-21 suplentes. */
-export const LUGARES = 22;
+/** 11 lugares: 0 portero, 1-4 defensores, 5-8 mediocampistas y 9-10 delanteros (4-4-2). El 11 es el DT. */
+export const LUGARES = 11;
 export const TITULARES = 11;
-export function puestoDeLugar(i: number): Puesto | "BAN" {
+export const LUGAR_DT = 11;
+export function puestoDeLugar(i: number): Puesto {
   if (i === 0) return "POR";
   if (i <= 4) return "DEF";
   if (i <= 8) return "MED";
-  if (i <= 10) return "DEL";
-  return "BAN";
+  return "DEL";
 }
 
 /** El puesto que informa la fuente («Goalkeeper», «Defender»…), o null si no se reconoce. */
@@ -44,15 +42,39 @@ export type Jugador = {
   escudo: string | null;
   puesto: Puesto;
   media: number;
-  /** Lo que costó, en décimas de millón. */
-  precio: number;
   /** Liga local del club (slug) y su país, para la química. Vacíos si no se conocen. */
   liga: string;
   pais: string;
 };
-export type DTElegido = { id: string; nombre: string; pais: string; liga: string; media: number; precio: number };
-export type Plantel = { lugares: Array<Jugador | null>; dt: DTElegido | null };
-export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGARES }, () => null), dt: null });
+export type DTElegido = { id: string; nombre: string; pais: string; liga: string; media: number };
+/** Las 5 opciones abiertas de cada lugar (la clave es el lugar; el 11 es el DT). Quedan fijas hasta que se elige. */
+export type Ofertas = Record<string, Array<Jugador | DTElegido>>;
+export type Plantel = { lugares: Array<Jugador | null>; dt: DTElegido | null; ofertas: Ofertas };
+export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGARES }, () => null), dt: null, ofertas: {} });
+
+/** Cuántas opciones se ofrecen por lugar. */
+export const OPCIONES = 5;
+
+/** Los buenos salen poco: el peso de una media cae rápido. */
+export const pesoMedia = (media: number, base = 60): number => Math.exp(-(media - base) / 8);
+
+/** Elige `n` distintos al azar, con probabilidad proporcional a su peso. */
+export function sortear<T>(xs: T[], peso: (x: T) => number, n: number, azar: () => number): T[] {
+  const resto = xs.map((x) => ({ x, w: peso(x) }));
+  const elegidos: T[] = [];
+  while (elegidos.length < n && resto.length) {
+    const total = resto.reduce((a, r) => a + r.w, 0);
+    let t = azar() * total;
+    let k = 0;
+    while (k < resto.length - 1 && t >= resto[k].w) {
+      t -= resto[k].w;
+      k++;
+    }
+    elegidos.push(resto[k].x);
+    resto.splice(k, 1);
+  }
+  return elegidos;
+}
 
 /**
  * Media de 60 a 99. `fuerza` es la fuerza del club (1 a 5,5, la misma que usa
@@ -65,30 +87,6 @@ export function mediaDe(fuerza: number, convocatorias: number, titularidades: nu
   const rol = jugo * confianza + 0.35 * (1 - confianza);
   const score = 0.6 * club + 0.4 * rol;
   return Math.max(60, Math.min(99, Math.round(60 + 37 * score)));
-}
-
-/** Precio en décimas de millón: sube rápido con la media (0,3 M a 60; unos 14,7 M a 99). */
-export function precioDe(media: number): number {
-  const m = Math.max(60, Math.min(99, media));
-  return Math.round(3 + Math.pow((m - 59) / 40, 3) * 144);
-}
-
-export const millones = (d: number): string => `${(d / 10).toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
-
-export const gastado = (p: Plantel): number => p.lugares.reduce((a, j) => a + (j?.precio ?? 0), 0) + (p.dt?.precio ?? 0);
-export const disponible = (p: Plantel): number => PRESUPUESTO - gastado(p);
-
-/** Dónde entra un jugador nuevo: su puesto en los titulares y, si está lleno, el banco. */
-export function lugarLibre(p: Plantel, puesto: Puesto): number | null {
-  for (let i = 0; i < TITULARES; i++) if (puestoDeLugar(i) === puesto && !p.lugares[i]) return i;
-  for (let i = TITULARES; i < LUGARES; i++) if (!p.lugares[i]) return i;
-  return null;
-}
-
-/** ¿Puede ir `j` al lugar `i`? Los titulares exigen su puesto; el banco acepta cualquiera. */
-export function entraEn(j: Jugador, i: number): boolean {
-  const pl = puestoDeLugar(i);
-  return pl === "BAN" || pl === j.puesto;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +127,7 @@ export function evaluar(p: Plantel): Resultado {
   const conQuimica = medias.length ? (medias.reduce((a, b) => a + b, 0) + sumaQ) / medias.length : 0;
   const bonoDT = p.dt ? (p.dt.media - 70) / 20 : 0;
   return {
-    completo: hay === TITULARES && p.lugares.slice(TITULARES).every(Boolean) && !!p.dt,
+    completo: hay === TITULARES && !!p.dt,
     titulares: hay,
     quimica: Math.round((sumaQ / (TITULARES * 3)) * 100),
     media: Math.round(media),

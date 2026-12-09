@@ -20,7 +20,7 @@ export default async function Page() {
         <Fantasy inicial={estado} />
       </Card>
       <p className="text-sm text-mut">
-        <Link href="/minijuegos/fantasy/ranking" className="text-acc">Ver el ranking</Link>
+        <Link href="/minijuegos/fantasy/torneo" className="text-acc">Jugar el torneo</Link> · <Link href="/minijuegos/fantasy/ranking" className="text-acc">Ver el ranking</Link>
       </p>
     </div>
   );

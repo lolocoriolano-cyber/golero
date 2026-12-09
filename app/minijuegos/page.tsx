@@ -33,7 +33,7 @@ export default async function Page() {
 
         <Card title="Fantasy Golero" href="/minijuegos/fantasy">
           <p className="text-sm text-mut">
-            Armá tu equipo con 100 M de dólares: 11 titulares, 11 suplentes y un DT. Cada jugador tiene una media de 60 a 99 y juntar jugadores del mismo club o liga da química.
+            Elegí tu equipo entre 5 jugadores al azar por puesto (los buenos salen poco), sumá química y jugá un torneo contra equipos históricos.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
           <Link href="/minijuegos/fantasy" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">

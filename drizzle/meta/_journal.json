@@ -127,6 +127,13 @@
       "when": 1796789105797,
       "tag": "0017_curious_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796789999050,
+      "tag": "0018_strong_molecule_man",
+      "breakpoints": true
     }
   ]
 }
