@@ -785,7 +785,13 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
         ),
       ),
     )
-    .orderBy(asc(competitions.priority), desc(matches.kickoffAt))
+    // Primero los de los últimos 3 días (los que la gente mira), después el
+    // histórico por prioridad de la competición.
+    .orderBy(
+      sql`${matches.kickoffAt} >= NOW() - INTERVAL 3 DAY DESC`,
+      asc(competitions.priority),
+      desc(matches.kickoffAt),
+    )
     .limit(porCorrida);
 
   if (pendientes.length === 0) return { completo: true, partidos: 0, eventos: 0 };

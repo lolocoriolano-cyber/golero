@@ -56,11 +56,11 @@ const PARTES: Record<Tarea, number> = {
   discover: 0.02,
   matches: 0.1,
   standings: 0.05,
-  live: 0.25,
+  live: 0.2,
   temporada: 0.1,
   historico: 0.01,
-  eventos: 0.16,
-  planteles: 0.12,
+  eventos: 0.25,
+  planteles: 0.08,
   formaciones: 0.09,
 };
 
