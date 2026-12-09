@@ -21,6 +21,8 @@ export const R_POSTE = 5;
 export const DURACION = 180; // segundos de partido
 /** Segundos máximos de gol de oro. */
 export const ORO_MAX = 120;
+/** El primero que llega a esta cantidad de goles gana. */
+export const GOLES_MAX = 5;
 /** Cuadros que se puede cargar la patada (a fondo, casi el doble de fuerte). */
 export const CARGA_MAX = 40;
 export const ENERGIA_MAX = 100;
@@ -52,6 +54,8 @@ export type Jugador = Cuerpo & {
   equipo: Equipo;
   /** El que maneja la persona; los demás, la computadora. */
   humano: boolean;
+  /** En el modo online: el que maneja la otra persona (llega por la red). */
+  remoto?: boolean;
   pateando: boolean;
   /** Cuadros que lleva cargando la patada (solo la persona). */
   carga: number;
@@ -81,6 +85,8 @@ export type Estado = {
   saque: Equipo;
   /** Gol de oro: tiempo cumplido con empate. */
   oro: boolean;
+  /** Alguien llegó a 5: termina cuando acaba el festejo. */
+  cierre: boolean;
   terminado: boolean;
   dificultad: Dificultad;
   /** Poder tirado en la cancha, esperando que alguien lo agarre. */
@@ -113,7 +119,8 @@ function posicionesIniciales(c: Campo, n: number, e: Equipo, saca: boolean): Arr
   ];
 }
 
-export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad): Estado {
+/** `online`: el primer jugador de la visita lo maneja otra persona. */
+export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = false): Estado {
   const campo = CAMPOS[porEquipo];
   const jugadores: Jugador[] = [];
   for (const equipo of ["local", "visita"] as Equipo[]) {
@@ -126,6 +133,7 @@ export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad): Estado {
         m: MASA_JUGADOR,
         equipo,
         humano: equipo === "local" && i === 0,
+        remoto: online && equipo === "visita" && i === 0,
         pateando: false,
         carga: 0,
         enfriar: 0,
@@ -146,6 +154,7 @@ export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad): Estado {
     ultimoGol: null,
     saque: "local",
     oro: false,
+    cierre: false,
     terminado: false,
     dificultad,
     poder: null,
@@ -360,7 +369,7 @@ function patear(s: Estado, j: Jugador, multiplicador: number): boolean {
  * Avanza un cuadro. `humano` es lo que aprieta la persona. Devuelve lo que
  * pasó (gol, patada, poder, fin) para los carteles y los efectos.
  */
-export function paso(s: Estado, humano: Entrada, azar: () => number = Math.random): Evento[] {
+export function paso(s: Estado, humano: Entrada, azar: () => number = Math.random, remoto: Entrada | null = null): Evento[] {
   const eventos: Evento[] = [];
   if (s.terminado) return eventos;
   const c = s.campo;
@@ -368,7 +377,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
   if (s.festejo > 0) {
     s.festejo--;
     if (s.festejo === 0) {
-      if (s.oro) {
+      if (s.oro || s.cierre) {
         s.terminado = true;
         eventos.push({ tipo: "fin" });
         return eventos;
@@ -391,7 +400,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
   }
 
   for (const j of s.jugadores) {
-    const e = j.humano ? humano : pensar(s, j, azar);
+    const e = j.humano ? humano : j.remoto ? (remoto ?? { x: 0, y: 0, patear: false }) : pensar(s, j, azar);
     const l = Math.hypot(e.x, e.y);
     const ax = l > 1 ? e.x / l : e.x;
     const ay = l > 1 ? e.y / l : e.y;
@@ -412,7 +421,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
     j.r = j.poder?.tipo === "muralla" ? R_JUGADOR * 1.6 : R_JUGADOR;
     j.m = j.poder?.tipo === "muralla" ? MASA_JUGADOR * 3 : MASA_JUGADOR;
 
-    if (j.humano) {
+    if (j.humano || j.remoto) {
       // La persona carga mientras aprieta y patea al soltar (o al llegar al máximo).
       if (e.patear) {
         j.carga = Math.min(CARGA_MAX, j.carga + 1);
@@ -424,7 +433,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
       } else {
         if (j.carga > 0 && j.enfriar === 0) {
           const f = j.carga / CARGA_MAX;
-          if (patear(s, j, 1 + 0.9 * f)) eventos.push({ tipo: "patada", fuerza: f });
+          if (patear(s, j, 1 + 0.9 * f) && j.humano) eventos.push({ tipo: "patada", fuerza: f });
         }
         j.carga = 0;
         j.pateando = false;
@@ -486,6 +495,8 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
     s.festejo = 120;
     s.poder = null;
     eventos.push({ tipo: "gol", equipo: gol });
+    // Llegó a 5: termina después del festejo (igual que el gol de oro).
+    if (s.goles[gol] >= GOLES_MAX) s.cierre = true;
     return eventos;
   }
 

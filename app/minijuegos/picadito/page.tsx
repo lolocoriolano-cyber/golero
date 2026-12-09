@@ -11,12 +11,15 @@ export default async function Page() {
   const [usuario, clubes] = await Promise.all([usuarioActual(), clubesParaElegir().catch(() => [])]);
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4">
-      <PageTitle>Picadito</PageTitle>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <PageTitle>Picadito</PageTitle>
+        <Link href="/minijuegos/picadito/online" className="flex h-11 items-center rounded-[10px] border border-acc px-4 text-sm font-semibold text-acc">🌐 Jugar online</Link>
+      </div>
       <Card>
         <Picadito clubes={clubes} conCuenta={!!usuario} />
       </Card>
       <p className="text-sm text-mut">
-        <Link href="/minijuegos/picadito/ranking" className="text-acc">Ver el ranking</Link> · Pronto: partidos online contra otros usuarios.
+        <Link href="/minijuegos/picadito/online" className="font-semibold text-acc">Jugar online contra otra persona</Link> · <Link href="/minijuegos/picadito/ranking" className="text-acc">Ver el ranking</Link>
       </p>
     </div>
   );

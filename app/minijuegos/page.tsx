@@ -20,10 +20,11 @@ export default async function Page() {
           <p className="text-sm text-mut">
             Fútbol en 2D: elegí tu club y jugale a la computadora 1 contra 1 o 2 contra 2, con patada cargada, turbo y poderes que aparecen en la cancha (velocidad, cañonazo, congelar al rival, muralla). Se juega con teclado o con el celular.
           </p>
-          <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
-          <Link href="/minijuegos/picadito" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
-            Jugar
-          </Link>
+          <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Se juega contra la compu u online contra otra persona, y tiene su ranking.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Link href="/minijuegos/picadito" className="flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">Contra la compu</Link>
+            <Link href="/minijuegos/picadito/online" className="flex h-11 items-center justify-center rounded-[10px] border border-acc px-4 text-sm font-semibold text-acc">Online</Link>
+          </div>
         </Card>
 
         <Card title="Adiviná el resultado" href="/minijuegos/resultado">

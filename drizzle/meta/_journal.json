@@ -225,6 +225,13 @@
       "when": 1796858173075,
       "tag": "0031_picadito",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796859306953,
+      "tag": "0032_picadito_salas",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { picaditoPartidos } from "@/lib/db/schema";
-import { DURACION, type Dificultad } from "./motor";
+import { DURACION, GOLES_MAX, type Dificultad } from "./motor";
 
 export type ClubElegible = { id: number; nombre: string; escudo: string; liga: string };
 
@@ -54,7 +54,12 @@ export async function terminarPartido(userId: number, id: number, favor: number,
     .where(and(eq(picaditoPartidos.id, id), eq(picaditoPartidos.userId, userId), isNull(picaditoPartidos.finishedAt)));
   if (!p) return { ok: false, error: "Ese partido no existe o ya se guardó." };
   const segundos = (Date.now() - new Date(p.startedAt).getTime()) / 1000;
-  if (segundos < DURACION - 5) return { ok: false, error: "El partido no duró lo que tiene que durar." };
+  // Termina a los 3 minutos o cuando alguien llega a 5: en ese caso, cada gol
+  // lleva al menos unos segundos (más los 2 del festejo).
+  const llegoAlMax = Math.max(favor, contra) === GOLES_MAX && Math.min(favor, contra) < GOLES_MAX;
+  const minimo = llegoAlMax ? Math.min(DURACION - 5, 8 + 5 * (favor + contra)) : DURACION - 5;
+  if (segundos < minimo) return { ok: false, error: "El partido no duró lo que tiene que durar." };
+  if (Math.max(favor, contra) > GOLES_MAX) return { ok: false, error: "Resultado inválido." };
   if (segundos > 3 * 60 * 60) return { ok: false, error: "Ese partido quedó abierto demasiado tiempo." };
 
   const hoy = new Date(Date.now() - 24 * 60 * 60 * 1000);

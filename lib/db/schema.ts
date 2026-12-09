@@ -721,3 +721,29 @@ export const picaditoPartidos = mysqlTable(
   },
   (t) => [index("picadito_user_idx").on(t.userId, t.startedAt)],
 );
+
+/**
+ * Salas de «Picadito» online. Golero solo guarda lo necesario para que los dos
+ * navegadores se conecten directo entre sí (WebRTC): la oferta del anfitrión
+ * y la respuesta del invitado. El partido no pasa por el servidor.
+ */
+export const picaditoSalas = mysqlTable(
+  "picadito_salas",
+  {
+    codigo: varchar("codigo", { length: 8 }).primaryKey(),
+    hostId: int("host_id").notNull(),
+    invitadoId: int("invitado_id"),
+    /** abierta, llena, jugando o cerrada. */
+    estado: varchar("estado", { length: 12 }).notNull(),
+    publica: boolean("publica").notNull().default(true),
+    oferta: text("oferta"),
+    respuesta: text("respuesta"),
+    creada: datetime("creada", { mode: "date" }).notNull(),
+    actualizada: datetime("actualizada", { mode: "date" }).notNull(),
+    empezada: datetime("empezada", { mode: "date" }),
+    /** Resultado que informa cada uno, desde su lado («3-2»). */
+    resultadoHost: varchar("resultado_host", { length: 10 }),
+    resultadoInvitado: varchar("resultado_invitado", { length: 10 }),
+  },
+  (t) => [index("picadito_salas_estado_idx").on(t.estado, t.actualizada)],
+);

@@ -22,7 +22,7 @@ import {
 } from "@/lib/picadito/motor";
 
 /** Colores de camiseta para elegir. */
-const COLORES = [
+export const COLORES = [
   { id: "#e11d48", nombre: "Rojo" },
   { id: "#2563eb", nombre: "Azul" },
   { id: "#f8fafc", nombre: "Blanco" },
@@ -193,7 +193,7 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
         {ocupado ? "Entrando a la cancha…" : "¡A jugar!"}
       </button>
       <p className="text-xs text-mut">
-        Teclado: flechas o WASD para moverte, Espacio para patear (mantenelo apretado para cargar un cañonazo) y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. En la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Partidos de 3 minutos; si terminan empatados, gol de oro.
+        Teclado: flechas o WASD para moverte, Espacio para patear (mantenelo apretado para cargar un cañonazo) y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. En la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Gana el primero que llega a 5 goles o el que va ganando a los 3 minutos; si hay empate, gol de oro.
         {!conCuenta && " Sin cuenta podés jugar, pero no sumás al ranking."}
       </p>
     </div>
@@ -204,7 +204,7 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
 // Partido
 // ---------------------------------------------------------------------------
 
-function usarImagen(src: string | null | undefined) {
+export function usarImagen(src: string | null | undefined) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     if (!src) return;
@@ -223,7 +223,6 @@ const claro = (hex: string) => {
 function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: (favor: number, contra: number) => void; onSalir: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const estado = useRef<Estado>(nuevoPartido(config.porEquipo, config.dificultad));
-  const teclas = useRef(new Set<string>());
   const tactil = useRef<Entrada>({ x: 0, y: 0, patear: false });
   const [marcador, setMarcador] = useState({ local: 0, visita: 0, quedan: 180, oro: false });
   const [cartel, setCartel] = useState<string | null>("¡Arranca el partido!");
@@ -231,15 +230,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
   const [aviso, setAviso] = useState<string | null>(null);
   const pausaRef = useRef(false);
   // Efectos que solo se dibujan: estela de la pelota, temblor y papel picado.
-  const efectos = useRef<{ estela: Array<{ x: number; y: number }>; temblor: number; papelitos: Array<{ x: number; y: number; vx: number; vy: number; c: string; vida: number }> }>({ estela: [], temblor: 0, papelitos: [] });
-  const lanzarPapelitos = (x: number, y: number) => {
-    const colores = [config.color, "#ffffff", "#B8F35B", "#facc15"];
-    for (let i = 0; i < 70; i++) {
-      const a = Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
-      const v = 2 + Math.random() * 5;
-      efectos.current.papelitos.push({ x, y, vx: -Math.sin(a) * v * (Math.random() < 0.5 ? 1 : -1), vy: -Math.cos(a) * v - 2, c: colores[i % colores.length], vida: 90 + Math.random() * 40 });
-    }
-  };
+  const efectos = useRef<Efectos>(efectosVacios());
   const escudo = usarImagen(config.club?.escudo);
   const escudoRival = usarImagen(config.rival?.escudo);
   const imgs = useRef<{ a: HTMLImageElement | null; b: HTMLImageElement | null }>({ a: null, b: null });
@@ -257,32 +248,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
     pausaRef.current = !pausaRef.current;
     setPausa(pausaRef.current);
   }, []);
-
-  // Teclado.
-  useEffect(() => {
-    const juego = ["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "x", "k", "shift", "z", "l"];
-    const abajo = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      if (k === "escape" || k === "p") {
-        alternarPausa();
-        return;
-      }
-      if (juego.includes(k)) {
-        e.preventDefault();
-        teclas.current.add(k);
-      }
-    };
-    const arriba = (e: KeyboardEvent) => teclas.current.delete(e.key.toLowerCase());
-    const perder = () => teclas.current.clear();
-    window.addEventListener("keydown", abajo);
-    window.addEventListener("keyup", arriba);
-    window.addEventListener("blur", perder);
-    return () => {
-      window.removeEventListener("keydown", abajo);
-      window.removeEventListener("keyup", arriba);
-      window.removeEventListener("blur", perder);
-    };
-  }, [alternarPausa]);
+  const teclas = useTeclado(alternarPausa);
 
   // Bucle del juego: paso fijo de 60 por segundo, dibujo a cada cuadro de pantalla.
   useEffect(() => {
@@ -290,18 +256,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
     let previo = performance.now();
     let acumulado = 0;
     const DT = 1000 / 60;
-    const entrada = (): Entrada => {
-      const t = teclas.current;
-      let x = (t.has("arrowright") || t.has("d") ? 1 : 0) - (t.has("arrowleft") || t.has("a") ? 1 : 0);
-      let y = (t.has("arrowdown") || t.has("s") ? 1 : 0) - (t.has("arrowup") || t.has("w") ? 1 : 0);
-      const patear = t.has(" ") || t.has("x") || t.has("k") || tactil.current.patear;
-      const turbo = t.has("shift") || t.has("z") || t.has("l") || !!tactil.current.turbo;
-      if (x === 0 && y === 0) {
-        x = tactil.current.x;
-        y = tactil.current.y;
-      }
-      return { x, y, patear, turbo };
-    };
+    const entrada = (): Entrada => leerEntrada(teclas.current, tactil.current);
     const bucle = (ahora: number) => {
       raf = requestAnimationFrame(bucle);
       const dt = Math.min(250, ahora - previo);
@@ -318,7 +273,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
           if (ev.tipo === "gol") {
             setCartel(ev.equipo === "local" ? "¡GOOOL!" : "Gol del rival");
             efectos.current.temblor = 22;
-            if (ev.equipo === "local") lanzarPapelitos(s.campo.ancho, s.campo.alto / 2);
+            if (ev.equipo === "local") lanzarPapelitos(efectos.current, config.color, s.campo.ancho, s.campo.alto / 2);
           }
           if (ev.tipo === "patada" && ev.fuerza > 0.7) efectos.current.temblor = Math.max(efectos.current.temblor, 6);
           if (ev.tipo === "poder") {
@@ -333,19 +288,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
           }
         }
         if (s.festejo === 1) setCartel(null);
-        const fx = efectos.current;
-        const rapidez = Math.hypot(s.pelota.vx, s.pelota.vy);
-        fx.estela.push({ x: s.pelota.x, y: s.pelota.y });
-        if (fx.estela.length > (rapidez > 4 ? 10 : 3)) fx.estela.splice(0, fx.estela.length - (rapidez > 4 ? 10 : 3));
-        if (fx.temblor > 0) fx.temblor--;
-        for (const p of fx.papelitos) {
-          p.x += p.vx;
-          p.y += p.vy;
-          p.vy += 0.12;
-          p.vx *= 0.98;
-          p.vida--;
-        }
-        fx.papelitos = fx.papelitos.filter((p) => p.vida > 0);
+        avanzarEfectos(efectos.current, s);
       }
       setMarcador((m) => {
         const q = quedan(s);
@@ -358,182 +301,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function dibujar() {
-    const cv = canvas.current;
-    if (!cv) return;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    const ancho = cv.clientWidth;
-    const alto = cv.clientHeight;
-    if (cv.width !== Math.round(ancho * dpr) || cv.height !== Math.round(alto * dpr)) {
-      cv.width = Math.round(ancho * dpr);
-      cv.height = Math.round(alto * dpr);
-    }
-    const s = estado.current;
-    const c = s.campo;
-    const totalW = c.ancho + 2 * BORDE;
-    const totalH = c.alto + 2 * BORDE;
-    const esc = Math.min(cv.width / totalW, cv.height / totalH);
-    const fx = efectos.current;
-    const tx = fx.temblor > 0 ? (Math.random() - 0.5) * fx.temblor * 0.6 : 0;
-    const ty = fx.temblor > 0 ? (Math.random() - 0.5) * fx.temblor * 0.6 : 0;
-    ctx.setTransform(esc, 0, 0, esc, (cv.width - totalW * esc) / 2 + (BORDE + tx) * esc, (cv.height - totalH * esc) / 2 + (BORDE + ty) * esc);
-
-    // Fondo y pasto a franjas.
-    ctx.fillStyle = "#14532d";
-    ctx.fillRect(-BORDE - 10, -BORDE - 10, totalW + 20, totalH + 20);
-    const franjas = c.ancho < 700 ? 10 : 12;
-    for (let k = 0; k < franjas; k++) {
-      ctx.fillStyle = k % 2 ? "#15803d" : "#166534";
-      ctx.fillRect((c.ancho / franjas) * k, 0, c.ancho / franjas + 1, c.alto);
-    }
-    // Líneas.
-    ctx.strokeStyle = "rgba(255,255,255,.75)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(0, 0, c.ancho, c.alto);
-    ctx.beginPath();
-    ctx.moveTo(c.ancho / 2, 0);
-    ctx.lineTo(c.ancho / 2, c.alto);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(c.ancho / 2, c.alto / 2, c.alto * 0.17, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(c.ancho / 2, c.alto / 2, 4, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255,255,255,.75)";
-    ctx.fill();
-    const areaW = c.ancho * 0.13;
-    const areaH = c.alto * 0.6;
-    for (const lado of [0, 1]) {
-      ctx.strokeRect(lado ? c.ancho - areaW : 0, c.alto / 2 - areaH / 2, areaW, areaH);
-      ctx.beginPath();
-      ctx.arc(lado ? c.ancho - areaW : areaW, c.alto / 2, c.alto * 0.1, lado ? Math.PI / 2 : -Math.PI / 2, lado ? (3 * Math.PI) / 2 : Math.PI / 2);
-      ctx.stroke();
-    }
-    // Arcos con red.
-    for (const lado of [0, 1]) {
-      const x0 = lado ? c.ancho : -FONDO_ARCO;
-      ctx.fillStyle = "rgba(255,255,255,.12)";
-      ctx.fillRect(x0, c.alto / 2 - c.arco / 2, FONDO_ARCO, c.arco);
-      ctx.strokeStyle = "rgba(255,255,255,.25)";
-      ctx.lineWidth = 1;
-      for (let k = 0; k <= c.arco; k += 9) {
-        ctx.beginPath();
-        ctx.moveTo(x0, c.alto / 2 - c.arco / 2 + k);
-        ctx.lineTo(x0 + FONDO_ARCO, c.alto / 2 - c.arco / 2 + k);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x0, c.alto / 2 - c.arco / 2, FONDO_ARCO, c.arco);
-    }
-    for (const p of postes(c)) {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, R_POSTE, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff";
-      ctx.fill();
-    }
-
-    // Poder en la cancha, latiendo.
-    if (s.poder) {
-      const lat = 1 + Math.sin(s.cuadros / 8) * 0.12;
-      ctx.beginPath();
-      ctx.arc(s.poder.x, s.poder.y, 14 * lat, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(184,243,91,.25)";
-      ctx.fill();
-      ctx.strokeStyle = "#B8F35B";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.font = `${16 * lat}px system-ui, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(PODERES[s.poder.tipo].icono, s.poder.x, s.poder.y + 1);
-    }
-
-    // Jugadores.
-    for (const j of s.jugadores) {
-      const local = j.equipo === "local";
-      const color = local ? config.color : config.colorRival;
-      const congelado = j.congelado > s.cuadros;
-      if (j.turbo) {
-        // Rastro del turbo.
-        ctx.beginPath();
-        ctx.arc(j.x - j.vx * 3, j.y - j.vy * 3, j.r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255,.18)";
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.arc(j.x, j.y, j.r, 0, Math.PI * 2);
-      ctx.fillStyle = congelado ? "#bae6fd" : color;
-      ctx.fill();
-      ctx.lineWidth = j.pateando ? 4 : 2;
-      ctx.strokeStyle = j.pateando ? "#ffffff" : claro(color) ? "#111827" : "rgba(0,0,0,.6)";
-      ctx.stroke();
-      const img = local ? imgs.current.a : imgs.current.b;
-      if (img) {
-        const t = j.r * 1.15;
-        try {
-          ctx.drawImage(img, j.x - t / 2, j.y - t / 2, t, t);
-        } catch {
-          /* sin escudo */
-        }
-      }
-      if (j.poder) {
-        ctx.font = "13px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(PODERES[j.poder.tipo].icono, j.x + j.r * 0.8, j.y - j.r * 0.8);
-      }
-      if (congelado) {
-        ctx.font = "13px system-ui, sans-serif";
-        ctx.fillText("🧊", j.x - j.r * 0.8, j.y - j.r * 0.8);
-      }
-      if (j.humano) {
-        // Anillo de la patada cargada.
-        if (j.carga > 0) {
-          ctx.beginPath();
-          ctx.arc(j.x, j.y, j.r + 6, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * j.carga) / CARGA_MAX);
-          ctx.strokeStyle = j.carga >= CARGA_MAX * 0.8 ? "#f97316" : "#B8F35B";
-          ctx.lineWidth = 4;
-          ctx.stroke();
-        }
-        // Flechita y barra de energía.
-        ctx.beginPath();
-        ctx.moveTo(j.x, j.y - j.r - 8);
-        ctx.lineTo(j.x - 6, j.y - j.r - 17);
-        ctx.lineTo(j.x + 6, j.y - j.r - 17);
-        ctx.closePath();
-        ctx.fillStyle = "#B8F35B";
-        ctx.fill();
-        const bw = 30;
-        ctx.fillStyle = "rgba(0,0,0,.45)";
-        ctx.fillRect(j.x - bw / 2, j.y + j.r + 7, bw, 4);
-        ctx.fillStyle = j.energia > 30 ? "#38bdf8" : "#f87171";
-        ctx.fillRect(j.x - bw / 2, j.y + j.r + 7, (bw * j.energia) / ENERGIA_MAX, 4);
-      }
-    }
-    // Estela y pelota.
-    fx.estela.forEach((p, k) => {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, s.pelota.r * ((k + 1) / fx.estela.length) * 0.9, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255,255,255,${0.05 + (0.3 * (k + 1)) / fx.estela.length})`;
-      ctx.fill();
-    });
-    const b = s.pelota;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#111827";
-    ctx.stroke();
-    // Papel picado.
-    for (const p of fx.papelitos) {
-      ctx.fillStyle = p.c;
-      ctx.fillRect(p.x, p.y, 4, 6);
-    }
-  }
+  const dibujar = () => dibujarCancha(canvas.current, estado.current, { local: config.color, visita: config.colorRival }, imgs.current, efectos.current);
 
   const mm = Math.floor(marcador.quedan / 60);
   const ss = String(marcador.quedan % 60).padStart(2, "0");
@@ -581,7 +349,263 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
   );
 }
 
-function Equipo({ nombre, escudo, color, derecha = false }: { nombre: string; escudo?: string; color: string; derecha?: boolean }) {
+
+export type Efectos = { estela: Array<{ x: number; y: number }>; temblor: number; papelitos: Array<{ x: number; y: number; vx: number; vy: number; c: string; vida: number }> };
+export const efectosVacios = (): Efectos => ({ estela: [], temblor: 0, papelitos: [] });
+
+export function lanzarPapelitos(fx: Efectos, color: string, x: number, y: number) {
+  const colores = [color, "#ffffff", "#B8F35B", "#facc15"];
+  for (let i = 0; i < 70; i++) {
+    const a = Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
+    const v = 2 + Math.random() * 5;
+    fx.papelitos.push({ x, y, vx: -Math.sin(a) * v * (Math.random() < 0.5 ? 1 : -1), vy: -Math.cos(a) * v - 2, c: colores[i % colores.length], vida: 90 + Math.random() * 40 });
+  }
+}
+
+/** Avanza un cuadro los efectos (estela, temblor, papel picado). */
+export function avanzarEfectos(fx: Efectos, s: Estado) {
+  const rapidez = Math.hypot(s.pelota.vx, s.pelota.vy);
+  fx.estela.push({ x: s.pelota.x, y: s.pelota.y });
+  if (fx.estela.length > (rapidez > 4 ? 10 : 3)) fx.estela.splice(0, fx.estela.length - (rapidez > 4 ? 10 : 3));
+  if (fx.temblor > 0) fx.temblor--;
+  for (const p of fx.papelitos) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.12;
+    p.vx *= 0.98;
+    p.vida--;
+  }
+  fx.papelitos = fx.papelitos.filter((p) => p.vida > 0);
+}
+
+/** Teclado del juego: devuelve las teclas apretadas. P o Escape llaman a `onPausa`. */
+export function useTeclado(onPausa?: () => void) {
+  const teclas = useRef(new Set<string>());
+  useEffect(() => {
+    const juego = ["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "x", "k", "shift", "z", "l"];
+    const abajo = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if ((k === "escape" || k === "p") && onPausa) {
+        onPausa();
+        return;
+      }
+      if (juego.includes(k)) {
+        const enCampo = (e.target as HTMLElement | null)?.closest?.("input, textarea, select");
+        if (enCampo) return;
+        e.preventDefault();
+        teclas.current.add(k);
+      }
+    };
+    const arriba = (e: KeyboardEvent) => teclas.current.delete(e.key.toLowerCase());
+    const perder = () => teclas.current.clear();
+    window.addEventListener("keydown", abajo);
+    window.addEventListener("keyup", arriba);
+    window.addEventListener("blur", perder);
+    return () => {
+      window.removeEventListener("keydown", abajo);
+      window.removeEventListener("keyup", arriba);
+      window.removeEventListener("blur", perder);
+    };
+  }, [onPausa]);
+  return teclas;
+}
+
+/** Lo que aprieta la persona, juntando teclado y controles táctiles. */
+export function leerEntrada(t: Set<string>, tactil: Entrada): Entrada {
+  let x = (t.has("arrowright") || t.has("d") ? 1 : 0) - (t.has("arrowleft") || t.has("a") ? 1 : 0);
+  let y = (t.has("arrowdown") || t.has("s") ? 1 : 0) - (t.has("arrowup") || t.has("w") ? 1 : 0);
+  const patear = t.has(" ") || t.has("x") || t.has("k") || tactil.patear;
+  const turbo = t.has("shift") || t.has("z") || t.has("l") || !!tactil.turbo;
+  if (x === 0 && y === 0) {
+    x = tactil.x;
+    y = tactil.y;
+  }
+  return { x, y, patear, turbo };
+}
+
+export function dibujarCancha(
+cv: HTMLCanvasElement | null,
+s: Estado,
+colores: { local: string; visita: string },
+imgsActuales: { a: HTMLImageElement | null; b: HTMLImageElement | null },
+fx: Efectos,
+) {
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  const ancho = cv.clientWidth;
+  const alto = cv.clientHeight;
+  if (cv.width !== Math.round(ancho * dpr) || cv.height !== Math.round(alto * dpr)) {
+    cv.width = Math.round(ancho * dpr);
+    cv.height = Math.round(alto * dpr);
+  }
+  const c = s.campo;
+  const totalW = c.ancho + 2 * BORDE;
+  const totalH = c.alto + 2 * BORDE;
+  const esc = Math.min(cv.width / totalW, cv.height / totalH);
+  const tx = fx.temblor > 0 ? (Math.random() - 0.5) * fx.temblor * 0.6 : 0;
+  const ty = fx.temblor > 0 ? (Math.random() - 0.5) * fx.temblor * 0.6 : 0;
+  ctx.setTransform(esc, 0, 0, esc, (cv.width - totalW * esc) / 2 + (BORDE + tx) * esc, (cv.height - totalH * esc) / 2 + (BORDE + ty) * esc);
+
+  // Fondo y pasto a franjas.
+  ctx.fillStyle = "#14532d";
+  ctx.fillRect(-BORDE - 10, -BORDE - 10, totalW + 20, totalH + 20);
+  const franjas = c.ancho < 700 ? 10 : 12;
+  for (let k = 0; k < franjas; k++) {
+    ctx.fillStyle = k % 2 ? "#15803d" : "#166534";
+    ctx.fillRect((c.ancho / franjas) * k, 0, c.ancho / franjas + 1, c.alto);
+  }
+  // Líneas.
+  ctx.strokeStyle = "rgba(255,255,255,.75)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, 0, c.ancho, c.alto);
+  ctx.beginPath();
+  ctx.moveTo(c.ancho / 2, 0);
+  ctx.lineTo(c.ancho / 2, c.alto);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(c.ancho / 2, c.alto / 2, c.alto * 0.17, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(c.ancho / 2, c.alto / 2, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,.75)";
+  ctx.fill();
+  const areaW = c.ancho * 0.13;
+  const areaH = c.alto * 0.6;
+  for (const lado of [0, 1]) {
+    ctx.strokeRect(lado ? c.ancho - areaW : 0, c.alto / 2 - areaH / 2, areaW, areaH);
+    ctx.beginPath();
+    ctx.arc(lado ? c.ancho - areaW : areaW, c.alto / 2, c.alto * 0.1, lado ? Math.PI / 2 : -Math.PI / 2, lado ? (3 * Math.PI) / 2 : Math.PI / 2);
+    ctx.stroke();
+  }
+  // Arcos con red.
+  for (const lado of [0, 1]) {
+    const x0 = lado ? c.ancho : -FONDO_ARCO;
+    ctx.fillStyle = "rgba(255,255,255,.12)";
+    ctx.fillRect(x0, c.alto / 2 - c.arco / 2, FONDO_ARCO, c.arco);
+    ctx.strokeStyle = "rgba(255,255,255,.25)";
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= c.arco; k += 9) {
+      ctx.beginPath();
+      ctx.moveTo(x0, c.alto / 2 - c.arco / 2 + k);
+      ctx.lineTo(x0 + FONDO_ARCO, c.alto / 2 - c.arco / 2 + k);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x0, c.alto / 2 - c.arco / 2, FONDO_ARCO, c.arco);
+  }
+  for (const p of postes(c)) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R_POSTE, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+  }
+
+  // Poder en la cancha, latiendo.
+  if (s.poder) {
+    const lat = 1 + Math.sin(s.cuadros / 8) * 0.12;
+    ctx.beginPath();
+    ctx.arc(s.poder.x, s.poder.y, 14 * lat, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(184,243,91,.25)";
+    ctx.fill();
+    ctx.strokeStyle = "#B8F35B";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = `${16 * lat}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(PODERES[s.poder.tipo].icono, s.poder.x, s.poder.y + 1);
+  }
+
+  // Jugadores.
+  for (const j of s.jugadores) {
+    const local = j.equipo === "local";
+    const color = local ? colores.local : colores.visita;
+    const congelado = j.congelado > s.cuadros;
+    if (j.turbo) {
+      // Rastro del turbo.
+      ctx.beginPath();
+      ctx.arc(j.x - j.vx * 3, j.y - j.vy * 3, j.r * 0.8, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,.18)";
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(j.x, j.y, j.r, 0, Math.PI * 2);
+    ctx.fillStyle = congelado ? "#bae6fd" : color;
+    ctx.fill();
+    ctx.lineWidth = j.pateando ? 4 : 2;
+    ctx.strokeStyle = j.pateando ? "#ffffff" : claro(color) ? "#111827" : "rgba(0,0,0,.6)";
+    ctx.stroke();
+    const img = local ? imgsActuales.a : imgsActuales.b;
+    if (img) {
+      const t = j.r * 1.15;
+      try {
+        ctx.drawImage(img, j.x - t / 2, j.y - t / 2, t, t);
+      } catch {
+        /* sin escudo */
+      }
+    }
+    if (j.poder) {
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(PODERES[j.poder.tipo].icono, j.x + j.r * 0.8, j.y - j.r * 0.8);
+    }
+    if (congelado) {
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("🧊", j.x - j.r * 0.8, j.y - j.r * 0.8);
+    }
+    if (j.humano || j.remoto) {
+      // Anillo de la patada cargada.
+      if (j.carga > 0) {
+        ctx.beginPath();
+        ctx.arc(j.x, j.y, j.r + 6, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * j.carga) / CARGA_MAX);
+        ctx.strokeStyle = j.carga >= CARGA_MAX * 0.8 ? "#f97316" : "#B8F35B";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    }
+    if (j.humano) {
+      // Flechita y barra de energía: solo en el jugador que manejás.
+      ctx.beginPath();
+      ctx.moveTo(j.x, j.y - j.r - 8);
+      ctx.lineTo(j.x - 6, j.y - j.r - 17);
+      ctx.lineTo(j.x + 6, j.y - j.r - 17);
+      ctx.closePath();
+      ctx.fillStyle = "#B8F35B";
+      ctx.fill();
+      const bw = 30;
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.fillRect(j.x - bw / 2, j.y + j.r + 7, bw, 4);
+      ctx.fillStyle = j.energia > 30 ? "#38bdf8" : "#f87171";
+      ctx.fillRect(j.x - bw / 2, j.y + j.r + 7, (bw * j.energia) / ENERGIA_MAX, 4);
+    }
+  }
+  // Estela y pelota.
+  fx.estela.forEach((p, k) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s.pelota.r * ((k + 1) / fx.estela.length) * 0.9, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${0.05 + (0.3 * (k + 1)) / fx.estela.length})`;
+    ctx.fill();
+  });
+  const b = s.pelota;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#111827";
+  ctx.stroke();
+  // Papel picado.
+  for (const p of fx.papelitos) {
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x, p.y, 4, 6);
+  }
+}
+
+export function Equipo({ nombre, escudo, color, derecha = false }: { nombre: string; escudo?: string; color: string; derecha?: boolean }) {
   return (
     <div className={`flex min-w-0 flex-1 items-center gap-2 ${derecha ? "flex-row-reverse text-right" : ""}`}>
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white/40" style={{ background: color }}>
@@ -596,7 +620,7 @@ function Equipo({ nombre, escudo, color, derecha = false }: { nombre: string; es
 }
 
 /** Joystick y botón de patear para pantallas táctiles. */
-function Controles({ tactil }: { tactil: React.MutableRefObject<Entrada> }) {
+export function Controles({ tactil }: { tactil: React.MutableRefObject<Entrada> }) {
   const zona = useRef<HTMLDivElement>(null);
   const [perilla, setPerilla] = useState({ x: 0, y: 0 });
   const dedo = useRef<number | null>(null);
