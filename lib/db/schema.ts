@@ -682,3 +682,23 @@ export const headToHead = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.teamLow, t.teamHigh] })],
 );
+
+/**
+ * Titulares de diarios (por RSS) para la sección de noticias. Solo el título,
+ * el enlace y la fecha: la nota completa se lee en el diario.
+ */
+export const news = mysqlTable(
+  "news",
+  {
+    /** sha256 del enlace: la misma nota no se guarda dos veces. */
+    id: varchar("id", { length: 64 }).primaryKey(),
+    source: varchar("source", { length: 60 }).notNull(),
+    title: varchar("title", { length: 300 }).notNull(),
+    link: varchar("link", { length: 600 }).notNull(),
+    publishedAt: datetime("published_at", { mode: "date" }).notNull(),
+    /** El título habla de pases, refuerzos o contratos. */
+    fichaje: boolean("fichaje").notNull().default(false),
+    fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  },
+  (t) => [index("news_fecha_idx").on(t.publishedAt)],
+);

@@ -7,11 +7,13 @@ import { RankingJugadores } from "@/components/Estadisticas";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
 import { featuredStandings, lastSync, listCompetitions, matchesOfDay, topScorers } from "@/lib/queries";
 import { esPrincipal } from "@/lib/site";
+import { FilaNoticia } from "@/components/Noticias";
+import { ultimasNoticias } from "@/lib/noticias";
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const [partidos, comps, destacada, sync, ranking, goleadores] = await Promise.all([
+  const [partidos, comps, destacada, sync, ranking, goleadores, noticias] = await Promise.all([
     matchesOfDay(new Date()),
     listCompetitions(),
     featuredStandings(),
@@ -20,6 +22,7 @@ export default async function Home() {
     // cacheada y el ranking queda, como mucho, un minuto atrasado.
     rankingPeriodo("semana", claveSemana(), 5).catch(() => []),
     topScorers(5),
+    ultimasNoticias(6),
   ]);
 
   return (
@@ -56,7 +59,17 @@ export default async function Home() {
           unidad="goles"
           vacio="Los goleadores se calculan con los goles de cada partido, que se van cargando de a poco."
         />
-        <Card title="Noticias"><NoData>Las noticias se suman en una etapa posterior.</NoData></Card>
+        <Card title="Noticias" href="/noticias">
+          {noticias.length > 0 ? (
+            <ul className="-my-3">
+              {noticias.map((n) => (
+                <FilaNoticia key={n.id} n={n} />
+              ))}
+            </ul>
+          ) : (
+            <NoData>Los titulares se cargan cada 20 minutos.</NoData>
+          )}
+        </Card>
 
         <Card title="Minijuegos" href="/minijuegos">
           <p className="text-sm text-mut">

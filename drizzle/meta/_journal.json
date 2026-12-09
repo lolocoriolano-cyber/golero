@@ -197,6 +197,13 @@
       "when": 1796838481665,
       "tag": "0027_logos_commons_png",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1796839024799,
+      "tag": "0028_noticias",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
+import { actualizarNoticias } from "@/lib/noticias";
 import { completarDescripciones, completarWikidata } from "@/lib/wikidata";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 import {
@@ -152,6 +153,16 @@ export async function GET(req: Request) {
     }
   }
 
+  // Titulares de los diarios (RSS), cada 20 minutos. No gasta consultas de Highlightly.
+  let noticias: Awaited<ReturnType<typeof actualizarNoticias>> | string | null = null;
+  if (pedida === "auto" && Date.now() - inicio < 80_000) {
+    try {
+      noticias = await actualizarNoticias();
+    } catch (e) {
+      noticias = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   // `tarea` y los campos de la primera corrida quedan arriba, como antes, para
   // no romper a quien lea la respuesta; el detalle de todas va en `corridas`.
   return NextResponse.json({
@@ -161,6 +172,7 @@ export async function GET(req: Request) {
     alJuego,
     wikidata,
     descripciones,
+    noticias,
     quedan: await remaining(),
   });
 }
