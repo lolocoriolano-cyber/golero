@@ -12,7 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function Page() {
   const usuario = await usuarioActual();
   if (!usuario) redirect("/ingresar?volverA=/minijuegos/fantasy/torneo");
-  const [torneo, { resultado }] = await Promise.all([torneoActual(usuario.id), cargarPlantel(usuario.id)]);
+  const [torneoViejo, { resultado }] = await Promise.all([torneoActual(usuario.id), cargarPlantel(usuario.id)]);
+
+  // Si el torneo anterior ya terminó y ya armaste un equipo nuevo, se ofrece empezar otro.
+  const torneo = torneoViejo?.terminado && resultado.completo ? null : torneoViejo;
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
