@@ -2,83 +2,109 @@ import Link from "next/link";
 import { Escudo, TZ } from "@/components/ui";
 import type { PartidoPrevio } from "@/lib/queries";
 
+type Stat = { n: string; v: number };
+
 /**
- * Nombre en castellano y orden de las estadísticas que manda la API (en
- * inglés). Lo que no está en la lista se muestra igual, al final y como vino.
+ * Las estadísticas que manda la API (nombres en inglés, revisados con
+ * partidos reales), en castellano y en el orden en que se muestran. `pct`:
+ * viene como proporción (0,38) y se muestra como porcentaje.
  */
-const ESTADISTICAS: Array<{ re: RegExp; nombre: string }> = [
-  { re: /^possession/i, nombre: "Posesión" },
-  { re: /^expected goals|^xg$/i, nombre: "Goles esperados (xG)" },
-  { re: /^(total )?shots$|^shots total|^total shots/i, nombre: "Remates" },
-  { re: /^shots on (target|goal)/i, nombre: "Remates al arco" },
-  { re: /^shots off (target|goal)/i, nombre: "Remates afuera" },
-  { re: /^blocked shots|^shots blocked/i, nombre: "Remates bloqueados" },
-  { re: /^shots inside/i, nombre: "Remates dentro del área" },
-  { re: /^shots outside/i, nombre: "Remates fuera del área" },
-  { re: /^shots accuracy/i, nombre: "Precisión de remates" },
-  { re: /^(big|great) chances/i, nombre: "Ocasiones claras" },
-  { re: /^corner/i, nombre: "Córners" },
-  { re: /^offside/i, nombre: "Fuera de juego" },
-  { re: /^fouls/i, nombre: "Faltas" },
-  { re: /^yellow/i, nombre: "Tarjetas amarillas" },
-  { re: /^red/i, nombre: "Tarjetas rojas" },
-  { re: /^(goalkeeper )?saves/i, nombre: "Atajadas" },
-  { re: /^(total )?passes$|^passes total|^total passes/i, nombre: "Pases" },
-  { re: /^(accurate|successful) passes|^passes accurate/i, nombre: "Pases acertados" },
-  { re: /^pass(es)? accuracy|^passes %/i, nombre: "Precisión de pases" },
-  { re: /^crosses/i, nombre: "Centros" },
-  { re: /^tackles/i, nombre: "Quites" },
-  { re: /^throw/i, nombre: "Laterales" },
-  { re: /^free kicks/i, nombre: "Tiros libres" },
-  { re: /^goal kicks/i, nombre: "Saques de arco" },
+const PRINCIPALES: Array<{ n: string; nombre: string; pct?: boolean; dec?: boolean }> = [
+  { n: "Possession", nombre: "Posesión", pct: true },
+  { n: "Expected Goals", nombre: "Goles esperados (xG)", dec: true },
+  { n: "Total shots", nombre: "Remates" },
+  { n: "Shots on target", nombre: "Remates al arco" },
+  { n: "Shots off target", nombre: "Remates afuera" },
+  { n: "Blocked shots", nombre: "Remates bloqueados" },
+  { n: "Big Chances Created", nombre: "Ocasiones claras" },
+  { n: "Corners", nombre: "Córners" },
+  { n: "Fouls", nombre: "Faltas" },
+  { n: "Offsides", nombre: "Fuera de juego" },
+  { n: "Yellow cards", nombre: "Tarjetas amarillas" },
+  { n: "Red cards", nombre: "Tarjetas rojas" },
+  { n: "Goalkeeper saves", nombre: "Atajadas" },
 ];
 
-/** Las que vienen como proporción (0,55) y se muestran como porcentaje. */
-const esPorcentaje = (n: string) => /possession|accuracy|percentage|%/i.test(n);
+const SECUNDARIAS: Array<{ n: string; nombre: string; pct?: boolean; dec?: boolean }> = [
+  { n: "Total passes", nombre: "Pases" },
+  { n: "Successful passes", nombre: "Pases acertados" },
+  { n: "Passes accuracy", nombre: "Precisión de pases", pct: true },
+  { n: "Failed passes", nombre: "Pases errados" },
+  { n: "Key Passes", nombre: "Pases clave" },
+  { n: "Passes Into Final Third", nombre: "Pases al último tercio" },
+  { n: "Passes Own Half", nombre: "Pases en campo propio" },
+  { n: "Passes Opposition Half", nombre: "Pases en campo rival" },
+  { n: "Backward Passes", nombre: "Pases hacia atrás" },
+  { n: "Long Passes", nombre: "Pases largos" },
+  { n: "Successful Long Passes", nombre: "Pases largos acertados" },
+  { n: "Crosses", nombre: "Centros" },
+  { n: "Successful Crosses", nombre: "Centros acertados" },
+  { n: "Shots accuracy", nombre: "Precisión de remates", pct: true },
+  { n: "Shots within penalty area", nombre: "Remates dentro del área" },
+  { n: "Shots outside penalty area", nombre: "Remates fuera del área" },
+  { n: "Expected Assists", nombre: "Asistencias esperadas (xA)", dec: true },
+  { n: "Attacks", nombre: "Ataques" },
+  { n: "Dribbles", nombre: "Gambetas intentadas" },
+  { n: "Successful Dribbles", nombre: "Gambetas logradas" },
+  { n: "Tackles", nombre: "Quites intentados" },
+  { n: "Successful Tackles", nombre: "Quites logrados" },
+  { n: "Interceptions", nombre: "Intercepciones" },
+  { n: "Clearances", nombre: "Despejes" },
+  { n: "Aerial Duels", nombre: "Duelos aéreos" },
+  { n: "Successful Aerial Duels", nombre: "Duelos aéreos ganados" },
+  { n: "Free Kicks", nombre: "Tiros libres" },
+  { n: "Throw-Ins", nombre: "Laterales" },
+  { n: "Goal Kicks", nombre: "Saques de arco" },
+];
 
-function textoValor(nombre: string, v: number): string {
-  if (esPorcentaje(nombre)) return `${Math.round(v <= 1 ? v * 100 : v)}%`;
-  if (/expected goals|xg/i.test(nombre)) return v.toFixed(2).replace(".", ",");
-  return String(Math.round(v * 100) / 100).replace(".", ",");
+/** Agrega las que se calculan con otras: remates totales y precisión de pases. */
+function completar(lista: Stat[]): Map<string, number> {
+  const m = new Map(lista.map((x) => [x.n.toLowerCase(), x.v]));
+  const g = (n: string) => m.get(n.toLowerCase());
+  if (g("Total shots") === undefined) {
+    const partes = [g("Shots on target"), g("Shots off target"), g("Blocked shots")];
+    if (partes.some((x) => x !== undefined)) m.set("total shots", partes.reduce<number>((a, x) => a + (x ?? 0), 0));
+  }
+  const total = g("Total passes");
+  const buenos = g("Successful passes");
+  if (g("Passes accuracy") === undefined && total && buenos !== undefined) m.set("passes accuracy", buenos / total);
+  return m;
 }
 
-export function EstadisticasPartido({
+function textoValor(v: number, pct?: boolean, dec?: boolean): string {
+  if (pct) return `${Math.round(v <= 1 ? v * 100 : v)}%`;
+  if (dec) return v.toFixed(2).replace(".", ",");
+  return String(Math.round(v));
+}
+
+function Filas({
+  defs,
   local,
   visitante,
 }: {
-  local: Array<{ n: string; v: number }>;
-  visitante: Array<{ n: string; v: number }>;
+  defs: typeof PRINCIPALES;
+  local: Map<string, number>;
+  visitante: Map<string, number>;
 }) {
-  const nombres = [...new Set([...local.map((x) => x.n), ...visitante.map((x) => x.n)])];
-  const filas = nombres
-    .map((n) => {
-      const i = ESTADISTICAS.findIndex((e) => e.re.test(n));
-      return {
-        n,
-        nombre: i >= 0 ? ESTADISTICAS[i].nombre : n,
-        orden: i >= 0 ? i : 1000,
-        l: local.find((x) => x.n === n)?.v ?? null,
-        v: visitante.find((x) => x.n === n)?.v ?? null,
-      };
-    })
-    .sort((a, b) => a.orden - b.orden);
-
   return (
     <ul className="flex flex-col gap-3">
-      {filas.map((f) => {
-        const l = f.l ?? 0;
-        const v = f.v ?? 0;
+      {defs.map((d) => {
+        const vl = local.get(d.n.toLowerCase());
+        const vv = visitante.get(d.n.toLowerCase());
+        if (vl === undefined && vv === undefined) return null;
+        const l = vl ?? 0;
+        const v = vv ?? 0;
         const total = l + v;
         const pl = total > 0 ? (l / total) * 100 : 50;
         return (
-          <li key={f.n} className="flex flex-col gap-1">
+          <li key={d.n} className="flex flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <span className={`w-14 tabular-nums ${l > v ? "font-semibold" : "text-mut"}`}>
-                {f.l === null ? "–" : textoValor(f.n, f.l)}
+                {vl === undefined ? "–" : textoValor(vl, d.pct, d.dec)}
               </span>
-              <span className="text-center text-xs text-mut">{f.nombre}</span>
+              <span className="text-center text-xs text-mut">{d.nombre}</span>
               <span className={`w-14 text-right tabular-nums ${v > l ? "font-semibold" : "text-mut"}`}>
-                {f.v === null ? "–" : textoValor(f.n, f.v)}
+                {vv === undefined ? "–" : textoValor(vv, d.pct, d.dec)}
               </span>
             </div>
             <div className="flex h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
@@ -89,6 +115,34 @@ export function EstadisticasPartido({
         );
       })}
     </ul>
+  );
+}
+
+export function EstadisticasPartido({ local, visitante }: { local: Stat[]; visitante: Stat[] }) {
+  const l = completar(local);
+  const v = completar(visitante);
+  const conocidas = new Set([...PRINCIPALES, ...SECUNDARIAS].map((d) => d.n.toLowerCase()));
+  // Si la API suma alguna nueva, se muestra al final tal como viene.
+  const nuevas = [...new Set([...l.keys(), ...v.keys()])]
+    .filter((n) => !conocidas.has(n))
+    .map((n) => ({ n, nombre: [...local, ...visitante].find((x) => x.n.toLowerCase() === n)?.n ?? n }));
+  const hayMas = SECUNDARIAS.some((d) => l.has(d.n.toLowerCase()) || v.has(d.n.toLowerCase())) || nuevas.length > 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Filas defs={PRINCIPALES} local={l} visitante={v} />
+      {hayMas && (
+        <details className="group">
+          <summary className="cursor-pointer list-none text-center text-sm font-medium text-acc hover:underline">
+            <span className="group-open:hidden">Más estadísticas</span>
+            <span className="hidden group-open:inline">Menos estadísticas</span>
+          </summary>
+          <div className="mt-4">
+            <Filas defs={[...SECUNDARIAS, ...nuevas]} local={l} visitante={v} />
+          </div>
+        </details>
+      )}
+    </div>
   );
 }
 

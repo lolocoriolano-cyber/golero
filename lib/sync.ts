@@ -610,11 +610,6 @@ function numeroStat(v: unknown): number | null {
 }
 
 async function guardarEstadisticas(matchId: number, crudo: unknown) {
-  // Diagnóstico temporal: cómo vienen las estadísticas.
-  if (Array.isArray(crudo) && crudo[0]) {
-    const st = (crudo[0] as { statistics?: Array<{ displayName?: unknown; value?: unknown }> }).statistics ?? [];
-    console.log("[stats-nombres]", matchId, st.map((x) => `${String(x.displayName)}=${String(x.value)}`).join(" | ").slice(0, 3000));
-  }
   if (!Array.isArray(crudo)) return 0;
   const ahora = new Date();
   let guardadas = 0;
