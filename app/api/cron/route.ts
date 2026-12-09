@@ -6,6 +6,7 @@ import { completarDescripciones, completarWikidata } from "@/lib/wikidata";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
+  completarLogos,
   diaUtc,
   discoverCompetitions,
   runTask,
@@ -72,7 +73,11 @@ async function correr(tarea: Tarea, grande: boolean) {
       const comp = await competicionMasVieja();
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
       const season = comp.season ?? new Date().getUTCFullYear();
-      return runTask("standings", (c) => syncStandings(comp.id, season, c));
+      return runTask("standings", async (c) => {
+        // De paso, los logos que falten (no gasta nada si ya están todos).
+        const logos = await completarLogos(c);
+        return { tabla: await syncStandings(comp.id, season, c), logos };
+      });
     }
   }
 }

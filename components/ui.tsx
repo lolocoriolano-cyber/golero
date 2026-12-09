@@ -68,7 +68,7 @@ export function Card({
 }) {
   const contenido = (
     <span className="inline-flex items-center gap-2">
-      {logo !== undefined && <Escudo src={logo} alt="" size={20} />}
+      {logo !== undefined && <Escudo src={logo || null} alt="" size={20} />}
       {title}
     </span>
   );
@@ -129,9 +129,14 @@ function Marcador({ v }: { v: number | null }) {
 export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: boolean }) {
   return (
     <div className="grid grid-cols-[64px_minmax(0,1fr)_28px] items-center gap-3 border-b border-line py-3 last:border-0">
-      <div className="text-xs font-medium">
-        {conFecha && <span className="mr-1 text-mut">{fechaFmt.format(m.kickoffAt)}</span>}
-        <Estado m={m} />
+      <div className="flex flex-col items-start gap-1 text-xs font-medium">
+        {m.competitionLogo && (
+          <img src={m.competitionLogo} alt={m.competitionName} title={m.competitionName} width={18} height={18} loading="lazy" className="h-[18px] w-[18px] object-contain" />
+        )}
+        <div>
+          {conFecha && <span className="mr-1 text-mut">{fechaFmt.format(m.kickoffAt)}</span>}
+          <Estado m={m} />
+        </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
         <Link href={`/equipos/${m.homeTeamId}`} className="flex min-w-0 items-center gap-2 hover:text-acc">
@@ -273,14 +278,15 @@ export function StandingsTable({ rows, compacta = false }: { rows: StandingView[
   );
 }
 
-export function CompetitionList({ items }: { items: Array<{ slug: string; name: string }> }) {
+export function CompetitionList({ items }: { items: Array<{ slug: string; name: string; logoUrl?: string | null }> }) {
   if (items.length === 0) return <NoData>Las competiciones se cargan en la primera sincronización.</NoData>;
   return (
     <ul>
       {items.map((c) => (
         <li key={c.slug}>
-          <Link href={`/ligas/${c.slug}`} className="block py-2.5 text-sm hover:text-acc">
-            {c.name}
+          <Link href={`/ligas/${c.slug}`} className="flex items-center gap-2 py-2.5 text-sm hover:text-acc">
+            <Escudo src={c.logoUrl || null} alt="" size={20} />
+            <span className="min-w-0 truncate">{c.name}</span>
           </Link>
         </li>
       ))}

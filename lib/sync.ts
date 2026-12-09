@@ -55,7 +55,7 @@ async function guardarPartidos(filas: Fila[]) {
   const logos = new Map<number, string>();
   for (const f of filas) if (f.leagueLogo) logos.set(f.match.competitionId, f.leagueLogo);
   for (const [id, logo] of logos) {
-    await db.update(competitions).set({ logoUrl: logo }).where(and(eq(competitions.id, id), isNull(competitions.logoUrl)));
+    await db.update(competitions).set({ logoUrl: logo }).where(and(eq(competitions.id, id), or(isNull(competitions.logoUrl), eq(competitions.logoUrl, ""))));
   }
   await db
     .insert(matches)
@@ -952,4 +952,30 @@ export async function runTask<T>(task: string, fn: (c: RequestCounter) => Promis
       .where(eq(syncRuns.id, insertado.id));
     return { ok: false as const, error: message, agotado, requests: counter.used };
   }
+}
+
+/**
+ * Completa el logo de las competiciones que no lo tienen, pidiendo cada una
+ * a la API (leagues/{id}): una consulta por competición, pocas por vez.
+ */
+export async function completarLogos(counter: RequestCounter, cantidad = 10) {
+  const faltan = await db
+    .select({ id: competitions.id })
+    .from(competitions)
+    .where(isNull(competitions.logoUrl))
+    .orderBy(asc(competitions.priority))
+    .limit(cantidad);
+  let puestos = 0;
+  for (const { id } of faltan) {
+    if ((await remaining()) <= 3) break;
+    const payload = await apiGet(`leagues/${id}`, {}, counter);
+    const liga = (Array.isArray(payload) ? payload[0] : (unwrapList<{ logo?: unknown }>(payload)[0] ?? payload)) as
+      | { logo?: unknown }
+      | undefined;
+    const logo = typeof liga?.logo === "string" && liga.logo.startsWith("http") ? liga.logo.slice(0, 400) : null;
+    // Si la API no tiene logo, se deja una marca vacía para no volver a pedirlo en cada vuelta.
+    await db.update(competitions).set({ logoUrl: logo ?? "" }).where(eq(competitions.id, id));
+    if (logo) puestos++;
+  }
+  return { revisadas: faltan.length, conLogo: puestos };
 }

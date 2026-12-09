@@ -55,7 +55,10 @@ export default async function Page({ params }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <PageTitle>{comp.name}</PageTitle>
+        <div className="flex items-center gap-3">
+          {comp.logoUrl && <Escudo src={comp.logoUrl} alt="" size={36} />}
+          <PageTitle>{comp.name}</PageTitle>
+        </div>
         {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}
       </div>
       <OpcionesLiga actual={comp.slug} cargadas={cargadas} />
