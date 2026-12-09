@@ -44,43 +44,43 @@ export type SeedCompetition = {
 
 /** Las competiciones que seguimos, en orden de prioridad. */
 export const competitions: SeedCompetition[] = [
-  { slug: "liga-profesional-argentina", name: "Liga Profesional Argentina", area: "Argentina", apiQuery: "Liga Profesional", apiId: 109712 },
+  { slug: "liga-profesional-argentina", name: "Liga Profesional Argentina", area: "Argentina", apiQuery: "Liga Profesional", apiId: 109712, etiqueta: "Liga Profesional" },
   { slug: "copa-libertadores", name: "Copa Libertadores", area: "Sudamérica", apiQuery: "CONMEBOL Libertadores", apiId: 11847 },
   { slug: "copa-sudamericana", name: "Copa Sudamericana", area: "Sudamérica", apiQuery: "CONMEBOL Sudamericana", apiId: 10145 },
   { slug: "champions-league", name: "UEFA Champions League", area: "Europa", apiQuery: "UEFA Champions League", apiId: 2486 },
   { slug: "europa-league", name: "UEFA Europa League", area: "Europa", apiQuery: "UEFA Europa League", apiId: 3337 },
-  { slug: "premier-league", name: "Premier League", area: "Inglaterra", apiQuery: "Premier League", apiId: 33973 },
-  { slug: "laliga", name: "LaLiga", area: "España", apiQuery: "La Liga", apiId: 119924 },
-  { slug: "serie-a", name: "Serie A", area: "Italia", apiQuery: "Serie A", apiId: 115669 },
-  { slug: "bundesliga", name: "Bundesliga", area: "Alemania", apiQuery: "Bundesliga", apiId: 67162 },
-  { slug: "ligue-1", name: "Ligue 1", area: "Francia", apiQuery: "Ligue 1", apiId: 52695 },
-  { slug: "primeira-liga", name: "Primeira Liga", area: "Portugal", apiQuery: "Primeira Liga", pais: "Portugal", apiId: 80778 },
-  { slug: "eredivisie", name: "Eredivisie", area: "Países Bajos", apiQuery: "Eredivisie", pais: "Netherlands" },
-  { slug: "brasileirao", name: "Brasileirão", area: "Brasil", apiQuery: "Serie A", apiId: 61205 },
+  { slug: "premier-league", name: "Premier League", area: "Inglaterra", apiQuery: "Premier League", apiId: 33973, etiqueta: "Premier League" },
+  { slug: "laliga", name: "LaLiga", area: "España", apiQuery: "La Liga", apiId: 119924, etiqueta: "LaLiga" },
+  { slug: "serie-a", name: "Serie A", area: "Italia", apiQuery: "Serie A", apiId: 115669, etiqueta: "Serie A" },
+  { slug: "bundesliga", name: "Bundesliga", area: "Alemania", apiQuery: "Bundesliga", apiId: 67162, etiqueta: "Bundesliga" },
+  { slug: "ligue-1", name: "Ligue 1", area: "Francia", apiQuery: "Ligue 1", apiId: 52695, etiqueta: "Ligue 1" },
+  { slug: "primeira-liga", name: "Primeira Liga", area: "Portugal", apiQuery: "Primeira Liga", pais: "Portugal", apiId: 80778, etiqueta: "Primeira Liga" },
+  { slug: "eredivisie", name: "Eredivisie", area: "Países Bajos", apiQuery: "Eredivisie", pais: "Netherlands", etiqueta: "Eredivisie" },
+  { slug: "brasileirao", name: "Brasileirão", area: "Brasil", apiQuery: "Serie A", apiId: 61205, etiqueta: "Serie A" },
   { slug: "mls", name: "MLS", area: "Estados Unidos y Canadá", apiQuery: "Major League Soccer", apiId: 216087 },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
 
   // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.
-  { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina" },
+  { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina", padre: "liga-profesional-argentina" },
   // La Primera B Metropolitana no está en Highlightly (revisado en diciembre de 2026).
-  { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818 },
-  { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"] },
-  { slug: "primera-d", name: "Primera D", area: "Argentina", apiQuery: "Primera D", pais: "Argentina", alias: ["Primera D Metropolitana"] },
+  { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818, padre: "liga-profesional-argentina", etiqueta: "Federal A" },
+  { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"], padre: "liga-profesional-argentina" },
+  { slug: "primera-d", name: "Primera D", area: "Argentina", apiQuery: "Primera D", pais: "Argentina", alias: ["Primera D Metropolitana"], padre: "liga-profesional-argentina" },
   { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },
 
   // Primeras divisiones de Sudamérica.
   { slug: "liga-uruguaya", name: "Primera División de Uruguay – Apertura", area: "Uruguay", apiQuery: "Primera Division", pais: "Uruguay", alias: ["Primera División", "Liga AUF Uruguaya", "Liga AUF"], apiId: 228852, etiqueta: "Apertura" },
   { slug: "liga-uruguaya-clausura", name: "Primera División de Uruguay – Clausura", area: "Uruguay", apiQuery: "Division", pais: "Uruguay", apiId: 230554, padre: "liga-uruguaya", etiqueta: "Clausura" },
-  { slug: "liga-chilena", name: "Primera División de Chile", area: "Chile", apiQuery: "Primera Division", pais: "Chile", alias: ["Primera División", "Liga de Primera"], apiId: 226299 },
-  { slug: "liga-colombiana", name: "Liga BetPlay de Colombia", area: "Colombia", apiQuery: "Primera A", pais: "Colombia", alias: ["Primera A", "Liga BetPlay", "Liga Dimayor"] },
+  { slug: "liga-chilena", name: "Primera División de Chile", area: "Chile", apiQuery: "Primera Division", pais: "Chile", alias: ["Primera División", "Liga de Primera"], apiId: 226299, etiqueta: "Primera División" },
+  { slug: "liga-colombiana", name: "Liga BetPlay de Colombia", area: "Colombia", apiQuery: "Primera A", pais: "Colombia", alias: ["Primera A", "Liga BetPlay", "Liga Dimayor"], etiqueta: "Primera A" },
   { slug: "liga-paraguaya", name: "Primera División de Paraguay – Apertura", area: "Paraguay", apiQuery: "Primera Division", pais: "Paraguay", alias: ["Division Profesional", "Primera División"], apiId: 213534, etiqueta: "Apertura" },
   { slug: "liga-paraguaya-clausura", name: "Primera División de Paraguay – Clausura", area: "Paraguay", apiQuery: "Division", pais: "Paraguay", apiId: 215236, padre: "liga-paraguaya", etiqueta: "Clausura" },
-  { slug: "liga-peruana", name: "Liga 1 de Perú", area: "Perú", apiQuery: "Liga 1", pais: "Peru", alias: ["Liga 1", "Primera División"], apiId: 239915 },
-  { slug: "liga-ecuatoriana", name: "Liga Pro de Ecuador", area: "Ecuador", apiQuery: "Liga Pro", pais: "Ecuador", alias: ["Liga Pro", "LigaPro Serie A", "Serie A"] },
-  { slug: "liga-boliviana", name: "Primera División de Bolivia", area: "Bolivia", apiQuery: "Division Profesional", pais: "Bolivia", alias: ["Division Profesional", "Primera División", "Liga de Futbol Profesional Boliviano"], apiId: 293528 },
-  { slug: "liga-venezolana", name: "Liga FUTVE de Venezuela", area: "Venezuela", apiQuery: "Liga FUTVE", pais: "Venezuela", alias: ["Liga FUTVE", "Primera División"], apiId: 255233 },
+  { slug: "liga-peruana", name: "Liga 1 de Perú", area: "Perú", apiQuery: "Liga 1", pais: "Peru", alias: ["Liga 1", "Primera División"], apiId: 239915, etiqueta: "Liga 1" },
+  { slug: "liga-ecuatoriana", name: "Liga Pro de Ecuador", area: "Ecuador", apiQuery: "Liga Pro", pais: "Ecuador", alias: ["Liga Pro", "LigaPro Serie A", "Serie A"], etiqueta: "Liga Pro" },
+  { slug: "liga-boliviana", name: "Primera División de Bolivia", area: "Bolivia", apiQuery: "Division Profesional", pais: "Bolivia", alias: ["Division Profesional", "Primera División", "Liga de Futbol Profesional Boliviano"], apiId: 293528, etiqueta: "Primera División" },
+  { slug: "liga-venezolana", name: "Liga FUTVE de Venezuela", area: "Venezuela", apiQuery: "Liga FUTVE", pais: "Venezuela", alias: ["Liga FUTVE", "Primera División"], apiId: 255233, etiqueta: "Primera División" },
 
   // Copas nacionales.
   { slug: "copa-do-brasil", name: "Copa do Brasil", area: "Brasil", apiQuery: "Copa do Brasil", pais: "Brazil", padre: "brasileirao" },
@@ -100,17 +100,17 @@ export const competitions: SeedCompetition[] = [
   { slug: "copa-venezuela", name: "Copa Venezuela", area: "Venezuela", apiQuery: "Copa Venezuela", pais: "Venezuela", alias: ["Copa Venezuela"], padre: "liga-venezolana" },
   { slug: "copa-bolivia", name: "Copa de la División Profesional (Bolivia)", area: "Bolivia", apiQuery: "Copa Bolivia", pais: "Bolivia", alias: ["Copa de la División Profesional"], apiId: 821148, padre: "liga-boliviana", etiqueta: "Copa" },
   // Segundas divisiones: sirven para que «Carrera de futbolista» arranque en la B del país elegido.
-  { slug: "brasileirao-serie-b", name: "Brasileirão Serie B", area: "Brasil", apiQuery: "Serie B", pais: "Brazil", alias: ["Serie B"] },
-  { slug: "championship", name: "Championship", area: "Inglaterra", apiQuery: "Championship", pais: "England", alias: ["EFL Championship"] },
-  { slug: "laliga-2", name: "LaLiga 2", area: "España", apiQuery: "La Liga 2", pais: "Spain", alias: ["Segunda División", "LaLiga2", "LaLiga Hypermotion"], apiId: 120775 },
-  { slug: "serie-b", name: "Serie B", area: "Italia", apiQuery: "Serie B", pais: "Italy", alias: ["Serie B"] },
-  { slug: "2-bundesliga", name: "2. Bundesliga", area: "Alemania", apiQuery: "2. Bundesliga", pais: "Germany", alias: ["2. Bundesliga", "Bundesliga 2"] },
-  { slug: "ligue-2", name: "Ligue 2", area: "Francia", apiQuery: "Ligue 2", pais: "France", alias: ["Ligue 2"] },
-  { slug: "liga-portugal-2", name: "Liga Portugal 2", area: "Portugal", apiQuery: "Liga Portugal 2", pais: "Portugal", alias: ["Segunda Liga", "Liga Portugal 2"] },
-  { slug: "eerste-divisie", name: "Eerste Divisie", area: "Países Bajos", apiQuery: "Eerste Divisie", pais: "Netherlands", alias: ["Eerste Divisie"] },
-  { slug: "segunda-uruguay", name: "Segunda División de Uruguay", area: "Uruguay", apiQuery: "Segunda Division", pais: "Uruguay", alias: ["Segunda División", "Segunda División Profesional"], apiId: 229703 },
-  { slug: "primera-b-chile", name: "Primera B de Chile", area: "Chile", apiQuery: "Primera B", pais: "Chile", alias: ["Primera B", "Ascenso"] },
-  { slug: "primera-b-colombia", name: "Primera B de Colombia", area: "Colombia", apiQuery: "Primera B", pais: "Colombia", alias: ["Primera B", "Torneo BetPlay"] },
+  { slug: "brasileirao-serie-b", name: "Brasileirão Serie B", area: "Brasil", apiQuery: "Serie B", pais: "Brazil", alias: ["Serie B"], padre: "brasileirao", etiqueta: "Serie B" },
+  { slug: "championship", name: "Championship", area: "Inglaterra", apiQuery: "Championship", pais: "England", alias: ["EFL Championship"], padre: "premier-league" },
+  { slug: "laliga-2", name: "LaLiga 2", area: "España", apiQuery: "La Liga 2", pais: "Spain", alias: ["Segunda División", "LaLiga2", "LaLiga Hypermotion"], apiId: 120775, padre: "laliga" },
+  { slug: "serie-b", name: "Serie B", area: "Italia", apiQuery: "Serie B", pais: "Italy", alias: ["Serie B"], padre: "serie-a" },
+  { slug: "2-bundesliga", name: "2. Bundesliga", area: "Alemania", apiQuery: "2. Bundesliga", pais: "Germany", alias: ["2. Bundesliga", "Bundesliga 2"], padre: "bundesliga" },
+  { slug: "ligue-2", name: "Ligue 2", area: "Francia", apiQuery: "Ligue 2", pais: "France", alias: ["Ligue 2"], padre: "ligue-1" },
+  { slug: "liga-portugal-2", name: "Liga Portugal 2", area: "Portugal", apiQuery: "Liga Portugal 2", pais: "Portugal", alias: ["Segunda Liga", "Liga Portugal 2"], padre: "primeira-liga" },
+  { slug: "eerste-divisie", name: "Eerste Divisie", area: "Países Bajos", apiQuery: "Eerste Divisie", pais: "Netherlands", alias: ["Eerste Divisie"], padre: "eredivisie" },
+  { slug: "segunda-uruguay", name: "Segunda División de Uruguay", area: "Uruguay", apiQuery: "Segunda Division", pais: "Uruguay", alias: ["Segunda División", "Segunda División Profesional"], apiId: 229703, padre: "liga-uruguaya", etiqueta: "Segunda División" },
+  { slug: "primera-b-chile", name: "Primera B de Chile", area: "Chile", apiQuery: "Primera B", pais: "Chile", alias: ["Primera B", "Ascenso"], padre: "liga-chilena", etiqueta: "Primera B" },
+  { slug: "primera-b-colombia", name: "Primera B de Colombia", area: "Colombia", apiQuery: "Primera B", pais: "Colombia", alias: ["Primera B", "Torneo BetPlay"], padre: "liga-colombiana", etiqueta: "Primera B" },
 ];
 
 /** Dirección pública del sitio, para el sitemap y los enlaces al compartir. */
@@ -123,12 +123,19 @@ export function esPrincipal(slug: string): boolean {
 
 /**
  * Las opciones del selector de una liga: la liga y lo que cuelga de ella
- * (Clausura, copa nacional), en el orden de esta lista.
+ * (Clausura, divisiones de ascenso, copas nacionales).
  */
 export function familiaDe(slug: string): Array<{ slug: string; etiqueta: string }> {
   const raiz = competitions.find((c) => c.slug === slug)?.padre ?? slug;
   const madre = competitions.find((c) => c.slug === raiz);
-  const hijas = competitions.filter((c) => c.padre === raiz);
+  // Primero los torneos de la liga (Clausura), después las divisiones de
+  // ascenso y al final las copas.
+  const esCopa = (c: SeedCompetition) => /copa|cup|pokal|coppa|ta[cç]a|beker|coupe/i.test(c.name);
+  const hijas = competitions
+    .filter((c) => c.padre === raiz)
+    .map((c, i) => ({ c, i, peso: c.etiqueta === "Clausura" ? 0 : esCopa(c) ? 2 : 1 }))
+    .sort((a, b) => a.peso - b.peso || a.i - b.i)
+    .map((x) => x.c);
   if (!madre || hijas.length === 0) return [];
   return [
     { slug: madre.slug, etiqueta: madre.etiqueta ?? "Liga" },
