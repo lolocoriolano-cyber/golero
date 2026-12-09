@@ -1,3 +1,4 @@
+import { ImagenSegura } from "@/components/Imagen";
 import Link from "next/link";
 import { estado } from "@/lib/traducir";
 import type { MatchRow, StandingView } from "@/lib/queries";
@@ -36,18 +37,7 @@ export function Escudo({ src, alt, size = 18 }: { src: string | null; alt: strin
       />
     );
   }
-  return (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      loading="lazy"
-      decoding="async"
-      className="shrink-0 rounded-full object-contain"
-      style={{ width: size, height: size }}
-    />
-  );
+  return <ImagenSegura src={src} size={size} className="rounded-full" />;
 }
 
 export function PageTitle({ children }: { children: React.ReactNode }) {
@@ -131,7 +121,7 @@ export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: 
     <div className="grid grid-cols-[64px_minmax(0,1fr)_28px] items-center gap-3 border-b border-line py-3 last:border-0">
       <div className="flex flex-col items-start gap-1 text-xs font-medium">
         {m.competitionLogo && (
-          <img src={m.competitionLogo} alt={m.competitionName} title={m.competitionName} width={18} height={18} loading="lazy" className="h-[18px] w-[18px] object-contain" />
+          <ImagenSegura src={m.competitionLogo} alt={m.competitionName} title={m.competitionName} size={18} />
         )}
         <div>
           {conFecha && <span className="mr-1 text-mut">{fechaFmt.format(m.kickoffAt)}</span>}
