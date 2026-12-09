@@ -52,7 +52,8 @@ export async function pedirRecuperacion(correoCrudo: string): Promise<void> {
   });
 
   const enlace = `${SITE_URL}/recuperar/${token}`;
-  await enviarCorreo({
+  try {
+    await enviarCorreo({
     para: correo,
     asunto: "Cambiá tu contraseña de Golero",
     texto:
@@ -65,7 +66,12 @@ export async function pedirRecuperacion(correoCrudo: string): Promise<void> {
       `<p style="font-size:13px;color:#555">Si el botón no funciona, copiá este enlace en el navegador:<br>${enlace}</p>` +
       `<p style="font-size:13px;color:#555">El enlace vence en una hora y sirve una sola vez. Si no lo pediste vos, ignorá este correo: tu contraseña sigue igual.</p>` +
       `</div>`,
-  });
+    });
+  } catch (e) {
+    // Si el correo no salió, el pedido no cuenta para el tope de 3 por hora.
+    await db.delete(passwordResets).where(eq(passwordResets.tokenHash, hash(token)));
+    throw e;
+  }
 }
 
 /** ¿El enlace sigue sirviendo? Solo para decidir qué mostrar en la página. */

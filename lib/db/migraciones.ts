@@ -190,4 +190,10 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `password_resets_user_idx` ON `password_resets` (`user_id`,`created_at`);",
     ],
   },
+  {
+    nombre: "0020_limpiar_recuperar.sql",
+    sentencias: [
+      "-- Los pedidos de recuperación del 9/12/2026 fallaron por la configuración del correo y ninguno llegó; se borran para que no cuenten en el tope por hora.\nDELETE FROM `password_resets`;",
+    ],
+  },
 ];
