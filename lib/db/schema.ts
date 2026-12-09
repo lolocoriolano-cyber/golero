@@ -535,3 +535,23 @@ export type Team = typeof teams.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type StandingRow = typeof standings.$inferSelect;
 export type User = typeof users.$inferSelect;
+
+/**
+ * Predicciones de resultado de cada partido. Una por usuario y partido, que se
+ * puede cambiar hasta que arranca. `settledAt` marca que ya se liquidó: es lo
+ * que impide cobrar las fichas dos veces.
+ */
+export const matchPredictions = mysqlTable(
+  "match_predictions",
+  {
+    userId: int("user_id").notNull(),
+    matchId: int("match_id").notNull(),
+    homeGoals: int("home_goals").notNull(),
+    awayGoals: int("away_goals").notNull(),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    settledAt: datetime("settled_at", { mode: "date" }),
+    /** Fichas que ganó con esta predicción (0 si erró). */
+    reward: int("reward").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.matchId] }), index("match_predictions_match_idx").on(t.matchId, t.settledAt)],
+);

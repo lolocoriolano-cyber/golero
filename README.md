@@ -158,6 +158,7 @@ Desde 1.000 consultas diarias (`PLAN_GRANDE` en `lib/planificador.ts`):
 
 - Las fichas se recargan solas (10 cada 8 horas) **hasta 30**. El tope solo frena la recarga: los regalos y las misiones pueden dejar el saldo por encima y esas fichas no se pierden; la recarga se reanuda cuando el saldo baja de 30. Todo en `lib/cuentas/fichas.ts`; para sumar fichas hay que usar `acreditarFichas` (`lib/cuentas/usuarios.ts`).
 - **Regalo de bienvenida**: `/api/migrate` aplica una sola vez (marca en la tabla `_regalos`) +10 fichas a cada cuenta existente. Es idempotente.
+- **Predicciones de partidos** (`match_predictions`, `lib/predicciones/`): en la página de cada partido se predice el marcador hasta que arranca (se puede cambiar). Al terminar, acertar el resultado exacto da 3 fichas, una sola vez: la liquidación marca `settled_at` y acredita en la misma transacción. Se liquida cuando el usuario carga cualquier página (`/api/mi-estado`) o el partido (`/api/prediccion/[id]`). Cuenta el marcador de la API, sin penales.
 - **Misiones** (`lib/misiones/`): diarias y semanales, siempre de acertar (preguntas de los minijuegos y escudos de los desafíos). El progreso se calcula desde `quiz_rounds`, `game_rounds` y `duel_answers`/`duels`; reclamar guarda una fila en `mission_claims` (clave única por usuario, misión y período) y suma las fichas en la misma transacción, así no se cobra dos veces. Días y semanas cortan con hora de Argentina.
 
 ## Desarrollo

@@ -3,6 +3,7 @@ import { estado as traducirEstado, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, NoData, UpdatedAt } from "@/components/ui";
 import { Cancha, Suplentes, type EventoPartido } from "@/components/Cancha";
+import { PrediccionPartido } from "@/components/PrediccionPartido";
 import { eventsOfMatch, lineupsOfMatch, matchById } from "@/lib/queries";
 
 export const revalidate = 60;
@@ -83,6 +84,14 @@ export default async function Page({ params }: Props) {
         )}
         {m.round && <p className="mt-3 text-center text-xs text-mut">{ronda(m.round)}</p>}
       </Card>
+
+      <PrediccionPartido
+        partidoId={m.id}
+        local={m.homeName}
+        visitante={m.awayName}
+        finalizado={m.status === "finished"}
+        resultado={m.homeGoals !== null && m.awayGoals !== null ? `${m.homeGoals}-${m.awayGoals}` : null}
+      />
 
       <Card title="Formaciones">
         {fLocal && fVisitante ? (

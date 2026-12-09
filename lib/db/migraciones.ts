@@ -142,4 +142,11 @@ export const migraciones: Migracion[] = [
       "ALTER TABLE `duels` ADD `kind` varchar(16) DEFAULT 'escudos' NOT NULL;",
     ],
   },
+  {
+    nombre: "0014_reflective_old_lace.sql",
+    sentencias: [
+      "CREATE TABLE `match_predictions` (\n\t`user_id` int NOT NULL,\n\t`match_id` int NOT NULL,\n\t`home_goals` int NOT NULL,\n\t`away_goals` int NOT NULL,\n\t`created_at` datetime NOT NULL,\n\t`settled_at` datetime,\n\t`reward` int NOT NULL DEFAULT 0,\n\tCONSTRAINT `match_predictions_user_id_match_id_pk` PRIMARY KEY(`user_id`,`match_id`)\n);",
+      "CREATE INDEX `match_predictions_match_idx` ON `match_predictions` (`match_id`,`settled_at`);",
+    ],
+  },
 ];

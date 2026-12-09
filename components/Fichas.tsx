@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type Estado = { autenticado: boolean; fichas?: number; tope?: number };
+type Estado = { autenticado: boolean; fichas?: number; tope?: number; prediccionesAcertadas?: number; fichasGanadas?: number };
 
 /** Lo dispara el minijuego cuando gasta una ficha, para refrescar el número. */
 export const AVISO_FICHAS = "golero:fichas";
@@ -22,13 +22,21 @@ export const avisarFichas = () => window.dispatchEvent(new Event(AVISO_FICHAS));
 export function Fichas() {
   const [estado, setEstado] = useState<Estado | null>(null);
   const ruta = usePathname();
+  const [aviso, setAviso] = useState("");
 
   useEffect(() => {
     let vigente = true;
     const pedir = () => {
       fetch("/api/mi-estado", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : { autenticado: false }))
-        .then((d) => vigente && setEstado(d))
+        .then((d) => {
+          if (!vigente) return;
+          setEstado(d);
+          if (d.prediccionesAcertadas > 0) {
+            setAviso(`¡Acertaste ${d.prediccionesAcertadas === 1 ? "un resultado" : `${d.prediccionesAcertadas} resultados`}! Ganaste ${d.fichasGanadas} fichas.`);
+            setTimeout(() => setAviso(""), 8000);
+          }
+        })
         .catch(() => vigente && setEstado({ autenticado: false }));
     };
     pedir();
@@ -48,6 +56,12 @@ export function Fichas() {
   if (!estado?.autenticado || typeof estado.fichas !== "number") return null;
 
   return (
+    <>
+      {aviso && (
+        <div role="status" className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-[460px] rounded-[14px] border border-acc bg-card p-4 text-sm shadow-lg md:bottom-6 md:left-auto md:right-6 md:mx-0">
+          {aviso}
+        </div>
+      )}
     <Link
       href="/cuenta"
       title={`${estado.fichas} fichas`}
@@ -57,5 +71,6 @@ export function Fichas() {
       <span className="font-semibold tabular-nums">{estado.fichas}</span>
       <span className="sr-only">fichas</span>
     </Link>
+    </>
   );
 }
