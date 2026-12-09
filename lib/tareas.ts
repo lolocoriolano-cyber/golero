@@ -10,6 +10,7 @@ import type { Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
   completarLogos,
+  detalleEnVivo,
   diaUtc,
   discoverCompetitions,
   runTask,
@@ -45,7 +46,12 @@ export async function correr(tarea: Tarea, grande: boolean) {
         return res;
       });
     case "live":
-      return runTask("live", (c) => syncLive(c, grande ? 15 : 6));
+      return runTask("live", async (c) => {
+        const ligas = await syncLive(c, grande ? 20 : 6);
+        // Con un plan grande, también goles, tarjetas y estadísticas de cada partido en juego.
+        const detalle = grande ? await detalleEnVivo(c) : null;
+        return { ...ligas, detalle };
+      });
     case "historico":
       return runTask("historico", (c) =>
         syncHistorico(c, grande ? { atras: 120, adelante: 45, porCorrida: 2, porLiga: true } : {}),

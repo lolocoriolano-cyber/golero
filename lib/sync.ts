@@ -687,6 +687,50 @@ export type PartidoHistorial = {
   gv: number;
 };
 
+
+/**
+ * Goles, tarjetas, cambios y estadísticas de los partidos en juego: una
+ * consulta por partido, cada 2 minutos como mucho. La llama la tarea «live»,
+ * que corre a cada minuto.
+ */
+export async function detalleEnVivo(counter: RequestCounter, maximo = 25) {
+  const hace2 = new Date(Date.now() - 2 * 60 * 1000);
+  const recientes = new Date(Date.now() - 5 * 60 * 60 * 1000);
+  const enJuego = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
+    .where(
+      and(
+        eq(matches.status, "live"),
+        gte(matches.kickoffAt, recientes),
+        or(isNull(matchDetails.eventsSyncedAt), lte(matchDetails.eventsSyncedAt, hace2)),
+      ),
+    )
+    .orderBy(asc(matchDetails.eventsSyncedAt))
+    .limit(maximo);
+
+  let eventos = 0;
+  for (const { id } of enJuego) {
+    if ((await remaining()) <= 3) break;
+    try {
+      const payload = await apiGet(`matches/${id}`, {}, counter);
+      const detalle = (Array.isArray(payload) ? payload[0] : payload) as { events?: unknown[]; statistics?: unknown } | undefined;
+      const filas = eventosDe(detalle?.events, id, new Date());
+      await guardarEventos(id, filas);
+      await guardarEstadisticas(id, detalle?.statistics);
+      await db
+        .insert(matchDetails)
+        .values({ matchId: id, eventsSyncedAt: new Date(), eventsCount: filas.length })
+        .onDuplicateKeyUpdate({ set: { eventsSyncedAt: sql`VALUES(events_synced_at)`, eventsCount: sql`VALUES(events_count)` } });
+      eventos += filas.length;
+    } catch (e) {
+      if (e instanceof BudgetExhausted) throw e;
+    }
+  }
+  return { partidos: enJuego.length, eventos };
+}
+
 /** Pide a la API el historial entre dos equipos y lo guarda resumido (solo partidos terminados). */
 async function guardarHistorial(a: number, b: number, counter: RequestCounter) {
   const [low, high] = a < b ? [a, b] : [b, a];
@@ -727,7 +771,6 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
   const hasta = new Date(ahora + 70 * 60 * 1000);
   const semana = new Date(ahora - 7 * 24 * 60 * 60 * 1000);
   const hace10 = new Date(ahora - 10 * 60 * 1000);
-  const hace3 = new Date(ahora - 3 * 60 * 1000);
 
   // Formaciones: en juego o por empezar sin formación (o con una de hace más
   // de 10 minutos, por si cambió), y terminados de la semana sin formación.
@@ -741,7 +784,7 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
           AND (l.match_id IS NULL OR (l.fetched_at < ${hace10} AND m.status <> 'live')))
         OR (m.status = 'finished' AND m.kickoff_at >= ${semana} AND l.match_id IS NULL)
       )
-    ORDER BY (m.status = 'live') DESC, m.kickoff_at DESC
+    ORDER BY (m.status = 'live') DESC, (m.status = 'finished') ASC, m.kickoff_at DESC
     LIMIT ${porCorrida}`);
   const filasF = (sinFormacion as unknown as Array<Array<{ id: number; home: number; away: number }>>)[0] ?? [];
 
@@ -752,28 +795,8 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
     formaciones += (await guardarFormaciones(f.id, { home: f.home, away: f.away }, payload)) ?? 0;
   }
 
-  // Goles en vivo: partidos en juego con eventos de hace más de 3 minutos.
-  const enJuego = await db
-    .select({ id: matches.id })
-    .from(matches)
-    .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
-    .where(and(eq(matches.status, "live"), or(isNull(matchDetails.eventsSyncedAt), lte(matchDetails.eventsSyncedAt, hace3))))
-    .limit(porCorrida);
-
-  let eventos = 0;
-  for (const { id } of enJuego) {
-    if ((await remaining()) <= 3) break;
-    const payload = await apiGet(`matches/${id}`, {}, counter);
-    const detalle = (Array.isArray(payload) ? payload[0] : payload) as { events?: unknown[]; statistics?: unknown } | undefined;
-    const filas = eventosDe(detalle?.events, id, new Date());
-    await guardarEventos(id, filas);
-    await guardarEstadisticas(id, detalle?.statistics);
-    await db
-      .insert(matchDetails)
-      .values({ matchId: id, eventsSyncedAt: new Date(), eventsCount: filas.length })
-      .onDuplicateKeyUpdate({ set: { eventsSyncedAt: sql`VALUES(events_synced_at)`, eventsCount: sql`VALUES(events_count)` } });
-    eventos += filas.length;
-  }
+  // Los goles, tarjetas y estadísticas en vivo los trae la tarea «live» (detalleEnVivo).
+  const eventos = 0;
 
   // Historial entre los equipos de los partidos de los próximos 3 días (o en
   // juego) que no lo tengan o lo tengan de hace más de una semana.
@@ -784,7 +807,7 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
       LEFT JOIN head_to_head h ON h.team_low = LEAST(m.home_team_id, m.away_team_id) AND h.team_high = GREATEST(m.home_team_id, m.away_team_id)
     WHERE m.kickoff_at BETWEEN ${desde} AND ${tres} AND m.status IN ('scheduled', 'live', 'unknown')
       AND (h.team_low IS NULL OR h.fetched_at < ${semana})
-    LIMIT ${porCorrida}`);
+    LIMIT 3`);
   const parejas = (sinHistorial as unknown as Array<Array<{ low: number; high: number }>>)[0] ?? [];
   let historiales = 0;
   for (const p of parejas) {
@@ -797,7 +820,7 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
     }
   }
 
-  return { formaciones, partidosEnVivo: enJuego.length, eventos, historiales };
+  return { formaciones, eventos, historiales };
 }
 
 /**
