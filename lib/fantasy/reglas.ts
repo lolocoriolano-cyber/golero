@@ -42,6 +42,8 @@ export type Jugador = {
   escudo: string | null;
   puesto: Puesto;
   media: number;
+  /** Zona del club: SA (Sudamérica y resto), EU (Europa). */
+  zona?: "SA" | "EU" | "OT";
   /** Liga local del club (slug) y su país, para la química. Vacíos si no se conocen. */
   liga: string;
   pais: string;
@@ -56,7 +58,7 @@ export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGA
 export const OPCIONES = 5;
 
 /** Los buenos salen poco: el peso de una media cae rápido. */
-export const pesoMedia = (media: number, base = 60): number => Math.exp(-(media - base) / 8);
+export const pesoMedia = (media: number, base = 60): number => Math.exp(-(media - base) / 10);
 
 /** Elige `n` distintos al azar, con probabilidad proporcional a su peso. */
 export function sortear<T>(xs: T[], peso: (x: T) => number, n: number, azar: () => number): T[] {
@@ -80,13 +82,18 @@ export function sortear<T>(xs: T[], peso: (x: T) => number, n: number, azar: () 
  * Media de 60 a 99. `fuerza` es la fuerza del club (1 a 5,5, la misma que usa
  * la carrera). Si casi no se lo vio jugar, se supone que juega poco.
  */
-export function mediaDe(fuerza: number, convocatorias: number, titularidades: number): number {
+/** Techo de la media según dónde juega: Europa hasta 94; el resto, hasta 82. */
+export const TECHO_MEDIA: Record<string, number> = { EU: 94, SA: 82, OT: 82 };
+
+export function mediaDe(fuerza: number, convocatorias: number, titularidades: number, zona: string = "SA"): number {
   const club = Math.max(0, Math.min(1, (fuerza - 1) / 4.5));
   const confianza = Math.min(1, convocatorias / 8);
   const jugo = convocatorias > 0 ? titularidades / convocatorias : 0;
   const rol = jugo * confianza + 0.35 * (1 - confianza);
   const score = 0.6 * club + 0.4 * rol;
-  return Math.max(60, Math.min(99, Math.round(60 + 37 * score)));
+  const techo = TECHO_MEDIA[zona] ?? 82;
+  // Se reparte entre 60 y el techo de su zona: el orden entre jugadores no cambia.
+  return Math.max(60, Math.min(techo, Math.round(60 + (techo - 60) * score)));
 }
 
 // ---------------------------------------------------------------------------

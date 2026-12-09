@@ -10,7 +10,7 @@ export default function Page() {
       <Card>
         <div className="flex flex-col gap-3 text-sm">
           <p>Armás un equipo de 11 titulares (1 portero, 4 defensores, 4 mediocampistas y 2 delanteros) y un DT. No hay dinero ni mercado: tocás un lugar vacío, se abren 5 jugadores al azar de ese puesto y elegís uno. Lo que elegís queda fijo; si querés otro equipo, lo borrás y empezás de nuevo.</p>
-          <p><strong>La media (60 a 99)</strong> de cada jugador la calcula Golero con cuántos partidos fue titular y el nivel de su club y su liga. No es un dato oficial. Los jugadores muy buenos salen con muy poca probabilidad. La de los DT también es una estimación de Golero.</p>
+          <p><strong>La media (60 a 99)</strong> de cada jugador la calcula Golero con cuántos partidos fue titular y el nivel de su club y su liga. No es un dato oficial. Los jugadores que juegan en Europa llegan hasta 94 y los de Sudamérica y el resto hasta 82. Las 5 opciones mezclan jugadores de las dos zonas y los muy buenos salen con poca probabilidad. La de los DT también es una estimación de Golero.</p>
           <p><strong>La química</strong> de cada titular va de 0 a 3 y suma a su media:</p>
           <ul className="list-disc pl-5">
             <li>+1 si juega otro titular de su mismo club, +2 si juegan dos o más.</li>

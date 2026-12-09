@@ -13,13 +13,13 @@ type Res = { ok: true } | { ok: false; error: string };
 const filas = <T>(r: unknown): T[] => ((r as unknown as Array<T[]>)[0] ?? []) as T[];
 
 // ---- fuerza y liga de los clubes (cacheadas) ----
-type InfoClub = { fuerza: number; liga: string };
+type InfoClub = { fuerza: number; liga: string; zona: "SA" | "EU" | "OT" };
 let cache: { en: number; mapa: Map<number, InfoClub> } | null = null;
 async function infoClubes(): Promise<Map<number, InfoClub>> {
   if (cache && Date.now() - cache.en < 10 * 60 * 1000) return cache.mapa;
   const mapa = new Map<number, InfoClub>();
   try {
-    for (const c of await poolDeClubes()) mapa.set(c.id, { fuerza: c.fuerza, liga: "" });
+    for (const c of await poolDeClubes()) mapa.set(c.id, { fuerza: c.fuerza, liga: "", zona: c.zona });
     const slugs = Object.keys(PAIS_DE_LIGA);
     const ligas = filas<{ team_id: number; slug: string }>(
       await db.execute(sql`
@@ -29,7 +29,7 @@ async function infoClubes(): Promise<Map<number, InfoClub>> {
     for (const l of ligas) {
       const i = mapa.get(Number(l.team_id));
       if (i) i.liga = l.slug;
-      else mapa.set(Number(l.team_id), { fuerza: 2, liga: l.slug });
+      else mapa.set(Number(l.team_id), { fuerza: 2, liga: l.slug, zona: "SA" });
     }
   } catch {
     /* sin datos de clubes: se usa la fuerza por defecto */
@@ -44,9 +44,10 @@ function aJugador(f: FilaJugador, info: Map<number, InfoClub>): Jugador | null {
   const puesto = puestoDe(f.position);
   if (!puesto) return null;
   const club = info.get(Number(f.team_id));
-  const media = mediaDe(club?.fuerza ?? 2, Number(f.convocatorias), Number(f.titularidades));
+  const zona = club?.zona ?? "SA";
+  const media = mediaDe(club?.fuerza ?? 2, Number(f.convocatorias), Number(f.titularidades), zona);
   const liga = club?.liga ?? "";
-  return { playerId: Number(f.player_id), teamId: Number(f.team_id), nombre: f.name, equipo: f.equipo, escudo: f.escudo, puesto, media, liga, pais: PAIS_DE_LIGA[liga] ?? "" };
+  return { playerId: Number(f.player_id), teamId: Number(f.team_id), nombre: f.name, equipo: f.equipo, escudo: f.escudo, puesto, media, zona, liga, pais: PAIS_DE_LIGA[liga] ?? "" };
 }
 
 const PREFIJO: Record<Puesto, string> = { POR: "goalkeeper%", DEF: "defender%", MED: "midfielder%", DEL: "forward%" };
@@ -124,7 +125,13 @@ export async function ofertasDe(userId: number, lugar: number): Promise<{ ok: tr
   } else {
     const usados = new Set(actual.lugares.filter(Boolean).map((j) => j!.playerId));
     const pool = (await poolDe(puestoDeLugar(lugar))).filter((j) => !usados.has(j.playerId));
-    opciones = sortear(pool, (j) => pesoMedia(j.media), OPCIONES, Math.random);
+    // Mezcladas: hasta 2 de Europa y 2 de Sudamérica, y el resto de cualquiera.
+    const sacar = (xs: Jugador[], n: number) => sortear(xs, (j) => pesoMedia(j.media), n, Math.random);
+    const eu = sacar(pool.filter((j) => j.zona === "EU"), 2);
+    const sa = sacar(pool.filter((j) => j.zona !== "EU"), 2);
+    const ya = new Set([...eu, ...sa].map((j) => j.playerId));
+    const resto = sacar(pool.filter((j) => !ya.has(j.playerId)), OPCIONES - eu.length - sa.length);
+    opciones = sortear([...eu, ...sa, ...resto], () => 1, OPCIONES, Math.random);
     if (opciones.length === 0) return { ok: false, error: "Todavía no hay jugadores de ese puesto cargados. Probá más tarde." };
   }
   const r = await conPlantel(userId, (p) => {
