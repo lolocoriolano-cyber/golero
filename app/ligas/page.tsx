@@ -1,15 +1,45 @@
 import { Card, CompetitionList, PageTitle } from "@/components/ui";
 import { listCompetitions } from "@/lib/queries";
+import { competitions as semilla } from "@/lib/site";
 
 export const metadata = { title: "Ligas y competiciones" };
 export const revalidate = 3600;
 
+/** A qué sección va cada zona de lib/site.ts. */
+const ZONAS: Array<{ titulo: string; areas: string[] }> = [
+  { titulo: "Argentina", areas: ["Argentina"] },
+  { titulo: "Sudamérica", areas: ["Sudamérica", "Brasil", "Uruguay", "Chile", "Colombia", "Paraguay", "Perú", "Ecuador", "Bolivia", "Venezuela"] },
+  { titulo: "Europa", areas: ["Europa", "Inglaterra", "España", "Italia", "Alemania", "Francia", "Portugal", "Países Bajos"] },
+  { titulo: "Selecciones", areas: ["Selecciones"] },
+  { titulo: "Norteamérica", areas: ["Estados Unidos y Canadá"] },
+];
+
 export default async function Page() {
   const comps = await listCompetitions();
+  const areaDe = new Map(semilla.map((c) => [c.slug, c.area]));
+  const usadas = new Set<string>();
+
+  const grupos = ZONAS.map((z) => {
+    const items = comps.filter((c) => z.areas.includes(areaDe.get(c.slug) ?? ""));
+    items.forEach((c) => usadas.add(c.slug));
+    return { titulo: z.titulo, items };
+  }).filter((g) => g.items.length > 0);
+
+  const otras = comps.filter((c) => !usadas.has(c.slug));
+  if (otras.length > 0) grupos.push({ titulo: "Otras", items: otras });
+
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Ligas y competiciones</PageTitle>
-      <Card><CompetitionList items={comps} /></Card>
+      {grupos.length === 0 ? (
+        <Card><CompetitionList items={comps} /></Card>
+      ) : (
+        grupos.map((g) => (
+          <Card key={g.titulo} title={g.titulo}>
+            <CompetitionList items={g.items} />
+          </Card>
+        ))
+      )}
     </div>
   );
 }
