@@ -162,6 +162,23 @@ export function MatchGroups({ rows, conFecha = false }: { rows: MatchRow[]; conF
   );
 }
 
+/** Qué significa cada color de la tabla, debajo de ella. */
+function Referencias({ filas }: { filas: StandingView[] }) {
+  const vistas = new Map<string, string>();
+  for (const f of filas) if (f.zonaColor && f.zonaTexto && !vistas.has(f.zonaTexto)) vistas.set(f.zonaTexto, f.zonaColor);
+  if (vistas.size === 0) return null;
+  return (
+    <ul className="mt-3 flex flex-col gap-1.5 text-xs text-mut">
+      {[...vistas.entries()].map(([texto, color]) => (
+        <li key={texto} className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
+          {texto}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function StandingsTable({ rows, compacta = false }: { rows: StandingView[]; compacta?: boolean }) {
   if (rows.length === 0) return <NoData />;
 
@@ -196,7 +213,19 @@ export function StandingsTable({ rows, compacta = false }: { rows: StandingView[
             <tbody>
               {filas.map((r) => (
                 <tr key={r.teamId} className="border-t border-line">
-                  <td className="py-2 text-mut tabular-nums">{r.position}</td>
+                  <td className="py-2 tabular-nums">
+                    {r.zonaColor ? (
+                      <span
+                        title={r.zonaTexto}
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs font-semibold text-white"
+                        style={{ backgroundColor: r.zonaColor }}
+                      >
+                        {r.position}
+                      </span>
+                    ) : (
+                      <span className="text-mut">{r.position}</span>
+                    )}
+                  </td>
                   <td className="py-2 pr-2">
                     <Link href={`/equipos/${r.teamId}`} className="flex min-w-0 items-center gap-2 hover:text-acc">
                       <Escudo src={r.teamLogo} alt={r.teamName} size={16} />
@@ -220,6 +249,7 @@ export function StandingsTable({ rows, compacta = false }: { rows: StandingView[
               ))}
             </tbody>
           </table>
+          <Referencias filas={filas} />
         </div>
       ))}
     </div>

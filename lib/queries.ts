@@ -203,6 +203,9 @@ export type StandingView = {
   teamId: number;
   teamLogo: string | null;
   fetchedAt: Date;
+  /** Zona de la tabla (copa, playoffs, descenso), si la liga la tiene cargada en lib/zonas.ts. */
+  zonaColor?: string;
+  zonaTexto?: string;
 };
 
 export function standingsOf(competitionId: number, season?: number | null): Promise<StandingView[]> {

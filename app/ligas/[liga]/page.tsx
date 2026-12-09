@@ -6,6 +6,7 @@ import { OpcionesLiga } from "@/components/OpcionesLiga";
 import { TablasPorFase } from "@/components/TablasPorFase";
 import { Card, Escudo, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
 import { armarCuadro } from "@/lib/cuadro";
+import { tieneZonas, zonaDe } from "@/lib/zonas";
 import {
   competitionBySlug,
   finishedOfCompetition,
@@ -40,6 +41,15 @@ export default async function Page({ params }: Props) {
     listCompetitions(),
   ]);
   const cargadas = new Set(todas.map((c) => c.slug));
+
+  // Colores de clasificación y descenso, calculados acá (en el servidor)
+  // con el nombre completo de cada tabla.
+  const porGrupo = new Map<string, number>();
+  for (const r of tabla) porGrupo.set(r.groupName, (porGrupo.get(r.groupName) ?? 0) + 1);
+  const tablaConZonas = tabla.map((r) => {
+    const z = zonaDe(comp.slug, r.groupName, r.position, porGrupo.get(r.groupName) ?? 0);
+    return z ? { ...r, zonaColor: z.color, zonaTexto: z.texto } : r;
+  });
   const cuadro = armarCuadro(conRonda);
 
   return (
@@ -57,7 +67,13 @@ export default async function Page({ params }: Props) {
       )}
       {(tabla.length > 0 || !cuadro) && (
         <Card title="Tabla de posiciones">
-          {tabla.length > 0 ? <TablasPorFase rows={tabla} /> : <NoData />}
+          {tabla.length > 0 ? <TablasPorFase rows={tablaConZonas} /> : <NoData />}
+          {tabla.length > 0 && tieneZonas(comp.slug) && (
+            <p className="mt-3 text-xs text-mut">
+              Según el reglamento de la temporada. Si un equipo ya clasificó por otra vía (copa nacional o campeón de otro
+              torneo), su cupo pasa al siguiente de la tabla.
+            </p>
+          )}
         </Card>
       )}
 
