@@ -122,6 +122,16 @@ async function desdeUltima(task: string): Promise<number> {
   return Date.now() - new Date(ultima).getTime();
 }
 
+async function nuncaIntentadas(): Promise<{ tablas: boolean; temporadas: boolean }> {
+  const filas = await db
+    .select({
+      tablas: sql<number>`SUM(standings_synced_at IS NULL)`,
+      temporadas: sql<number>`SUM(matches_synced_at IS NULL)`,
+    })
+    .from(competitions);
+  return { tablas: Number(filas[0]?.tablas ?? 0) > 0, temporadas: Number(filas[0]?.temporadas ?? 0) > 0 };
+}
+
 async function hayCompeticiones(): Promise<number> {
   const filas = await db.select({ n: sql<number>`COUNT(*)` }).from(competitions);
   return Number(filas[0]?.n ?? 0);
@@ -150,10 +160,14 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
     ? ["live", "formaciones", "matches", "standings", "temporada", "discover", "historico", "eventos", "planteles"]
     : ["matches", "formaciones", "standings", "temporada", "discover", "historico", "eventos", "planteles"];
 
+  // Mientras haya competiciones que nunca se intentaron (recién agregadas),
+  // tablas y temporadas corren a cada vuelta del cron hasta ponerse al día.
+  const pendientes = await nuncaIntentadas();
   for (const t of candidatas) {
     if (excluir.includes(t)) continue;
     if ((await gastadoHoy(t)) >= cuotas[t]) continue;
-    if ((await desdeUltima(t)) >= intervalos[t]) return t;
+    const intervalo = (t === "standings" && pendientes.tablas) || (t === "temporada" && pendientes.temporadas) ? 50 * 1000 : intervalos[t];
+    if ((await desdeUltima(t)) >= intervalo) return t;
   }
   return null;
 }

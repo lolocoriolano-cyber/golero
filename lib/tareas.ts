@@ -18,6 +18,7 @@ import {
   syncTemporada,
   syncPlanteles,
   syncFormaciones,
+  temporadaPorDefecto,
 } from "@/lib/sync";
 
 
@@ -56,11 +57,15 @@ export async function correr(tarea: Tarea, grande: boolean) {
     case "standings": {
       const comp = await competicionMasVieja();
       if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
-      const season = comp.season ?? new Date().getUTCFullYear();
       return runTask("standings", async (c) => {
         // De paso, los logos que falten (no gasta nada si ya están todos).
         const logos = await completarLogos(c);
-        return { tabla: await syncStandings(comp.id, season, c), logos };
+        if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c), logos };
+        // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
+        const season = temporadaPorDefecto(comp.slug);
+        let tabla = await syncStandings(comp.id, season, c);
+        if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
+        return { competicion: comp.name, tabla, logos };
       });
     }
   }

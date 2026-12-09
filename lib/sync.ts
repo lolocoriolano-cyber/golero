@@ -39,6 +39,19 @@ async function guardarEquipos(lista: Equipo[]) {
     });
 }
 
+/**
+ * Temporada a pedir cuando la competición todavía no tiene una guardada.
+ * Las ligas que arrancan a mitad de año (Europa, México) se nombran por el año
+ * en que empiezan: en enero todavía corre la del año anterior.
+ */
+const AREAS_MITAD_DE_ANIO = new Set(["Europa", "Inglaterra", "España", "Italia", "Alemania", "Francia", "Portugal", "Países Bajos", "México"]);
+export function temporadaPorDefecto(slug: string, fecha = new Date()): number {
+  const anio = fecha.getUTCFullYear();
+  const area = semilla.find((c) => c.slug === slug)?.area ?? "";
+  if (AREAS_MITAD_DE_ANIO.has(area)) return fecha.getUTCMonth() >= 6 ? anio : anio - 1;
+  return anio;
+}
+
 /** Ids de las competiciones que seguimos; lo demás se descarta. */
 async function idsSeguidos(): Promise<Set<number>> {
   const filas = await db.select({ id: competitions.id }).from(competitions);
@@ -124,13 +137,17 @@ export async function syncMatchesPorLiga(fecha: string, counter: RequestCounter)
 export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
   const hace = new Date(Date.now() - 12 * 60 * 60 * 1000);
   const filas = await db
-    .select({ id: competitions.id, season: competitions.season, name: competitions.name })
+    .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug })
     .from(competitions)
-    .where(and(sql`${competitions.season} IS NOT NULL`, or(isNull(competitions.matchesSyncedAt), lte(competitions.matchesSyncedAt, hace))))
+    .where(or(isNull(competitions.matchesSyncedAt), lte(competitions.matchesSyncedAt, hace)))
     .orderBy(sql`${competitions.matchesSyncedAt} IS NOT NULL`, asc(competitions.matchesSyncedAt), asc(competitions.priority))
     .limit(1);
   const comp = filas[0];
-  if (!comp || comp.season === null) return { completo: true };
+  if (!comp) return { completo: true };
+  // Sin temporada guardada (las de id fijo), se prueba la que corresponde por
+  // fecha y, si la API no trae nada, la anterior.
+  const probar = comp.season !== null ? [comp.season] : [temporadaPorDefecto(comp.slug), temporadaPorDefecto(comp.slug) - 1];
+  let temporada = probar[0];
 
   const ahora = new Date();
   let guardados = 0;
@@ -139,11 +156,16 @@ export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
     if ((await remaining()) <= 3) break;
     const payload = await apiGet(
       "matches",
-      { leagueId: comp.id, season: comp.season, limit: POR_PAGINA, offset: pagina * POR_PAGINA, timezone: "Etc/UTC" },
+      { leagueId: comp.id, season: temporada, limit: POR_PAGINA, offset: pagina * POR_PAGINA, timezone: "Etc/UTC" },
       counter,
     );
     paginas++;
     const crudos = unwrapList<ApiMatch>(payload);
+    if (pagina === 0 && crudos.length === 0 && probar.length > 1 && temporada === probar[0]) {
+      temporada = probar[1];
+      pagina = -1;
+      continue;
+    }
     const lote = crudos
       .map((m) => mapMatch(m, ahora))
       .filter((x): x is Fila => x !== null)
@@ -153,8 +175,11 @@ export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
     if (crudos.length < POR_PAGINA) break;
   }
 
-  await db.update(competitions).set({ matchesSyncedAt: ahora }).where(eq(competitions.id, comp.id));
-  return { competicion: comp.name, temporada: comp.season, paginas, guardados };
+  await db
+    .update(competitions)
+    .set(guardados > 0 && comp.season === null ? { matchesSyncedAt: ahora, season: temporada } : { matchesSyncedAt: ahora })
+    .where(eq(competitions.id, comp.id));
+  return { competicion: comp.name, temporada, paginas, guardados };
 }
 
 /**
@@ -306,11 +331,12 @@ export async function syncStandings(competitionId: number, season: number, count
       });
   }
 
-  // Si no vino ninguna fila, la competición queda sin marcar para que se
-  // reintente: puede ser una copa todavía sin grupos, o un fallo pasajero.
+  // Siempre se marca el intento: las que quedan sin tabla (copas sin grupos)
+  // siguen yendo primero, pero rotan entre ellas en vez de trabar la cola
+  // repitiendo siempre la misma. La temporada solo se guarda si trajo filas.
   await db
     .update(competitions)
-    .set(filas.length > 0 ? { standingsSyncedAt: ahora, season } : { season })
+    .set(filas.length > 0 ? { standingsSyncedAt: ahora, season } : { standingsSyncedAt: ahora })
     .where(eq(competitions.id, competitionId));
 
   return { filas: filas.length, grupos: grupos.length };
@@ -319,7 +345,7 @@ export async function syncStandings(competitionId: number, season: number, count
 /** La competición cuya tabla lleva más tiempo sin actualizarse. */
 export async function competicionMasVieja() {
   const filas = await db
-    .select({ id: competitions.id, season: competitions.season, name: competitions.name })
+    .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug })
     .from(competitions)
     .orderBy(
       sql`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = competitions.id) > 0,
