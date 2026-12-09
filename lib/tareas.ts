@@ -2,6 +2,10 @@
  * Una vuelta de una tarea de sincronización. La usan el cron (/api/cron) y el
  * panel de administración.
  */
+import { eq } from "drizzle-orm";
+import { BudgetExhausted } from "@/lib/api/budget";
+import { db } from "@/lib/db";
+import { competitions } from "@/lib/db/schema";
 import type { Tarea } from "@/lib/planificador";
 import {
   competicionMasVieja,
@@ -60,12 +64,21 @@ export async function correr(tarea: Tarea, grande: boolean) {
       return runTask("standings", async (c) => {
         // De paso, los logos que falten (no gasta nada si ya están todos).
         const logos = await completarLogos(c).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-        if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c), logos };
-        // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
-        const season = temporadaPorDefecto(comp.slug);
-        let tabla = await syncStandings(comp.id, season, c);
-        if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
-        return { competicion: comp.name, tabla, logos };
+        // Si la API responde con error (copas sin tabla, por ejemplo), igual se
+        // marca el intento: si no, esa competición queda primera para siempre
+        // y ninguna otra tabla se actualiza.
+        try {
+          if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c), logos };
+          // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
+          const season = temporadaPorDefecto(comp.slug);
+          let tabla = await syncStandings(comp.id, season, c);
+          if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
+          return { competicion: comp.name, tabla, logos };
+        } catch (e) {
+          if (e instanceof BudgetExhausted) throw e;
+          await db.update(competitions).set({ standingsSyncedAt: new Date() }).where(eq(competitions.id, comp.id));
+          return { competicion: comp.name, sinTabla: e instanceof Error ? e.message.slice(0, 200) : String(e), logos };
+        }
       });
     }
   }
