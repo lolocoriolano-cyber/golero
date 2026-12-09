@@ -259,6 +259,16 @@ export function armarCuadro(partidos: MatchRow[]): Cuadro | null {
     porEtapa.set(etapa, [...(porEtapa.get(etapa) ?? []), ...ls]);
   }
 
+  // Si una ronda trae más llaves de las que le tocan (la API etiqueta como
+  // «Final» también partidos de las rondas de clasificación), se quedan las
+  // más recientes: la final de verdad es siempre la última.
+  for (const e of ETAPAS) {
+    const ls = porEtapa.get(e.clave);
+    if (!ls || e.llaves === null || ls.length <= e.llaves) continue;
+    const ultimaFecha = (l: Llave) => l.partidos[l.partidos.length - 1].fecha.getTime();
+    porEtapa.set(e.clave, [...ls].sort((x, y) => ultimaFecha(y) - ultimaFecha(x)).slice(0, e.llaves).sort((x, y) => x.partidos[0].fecha.getTime() - y.partidos[0].fecha.getTime()));
+  }
+
   const rondas: Ronda[] = ETAPAS.map((e) => ({ clave: e.clave, nombre: e.nombre, llaves: porEtapa.get(e.clave) ?? [] }));
   const tercero = deFase.filter((x) => x.etapa === "tercer").map((x) => x.m);
   const tercerPuesto = tercero.length > 0 ? (llavesDe(tercero)[0] ?? null) : null;
