@@ -121,7 +121,8 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
       {error && <p role="alert" className="text-sm text-[color:var(--live,#FF8A7A)]">{error}</p>}
 
       {abierto && (
-        <section className="flex flex-col gap-3 rounded-[14px] border border-acc bg-card p-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={() => setAbierto(null)}>
+        <section role="dialog" aria-modal="true" onClick={(ev) => ev.stopPropagation()} className="flex max-h-[90vh] w-full max-w-[460px] flex-col gap-3 overflow-y-auto rounded-[14px] border border-acc bg-card p-3 shadow-xl">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-lg font-bold">Elegí {abierto.lugar === LUGAR_DT ? "tu DT" : `un ${NOMBRE_PUESTO[puestoDeLugar(abierto.lugar, e.plantel.formacion)]}`}</h3>
             <button type="button" onClick={() => setAbierto(null)} className="text-sm text-mut hover:text-acc">Cerrar</button>
@@ -143,6 +144,7 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
             ))}
           </ul>
         </section>
+        </div>
       )}
 
       {r.completo && (
