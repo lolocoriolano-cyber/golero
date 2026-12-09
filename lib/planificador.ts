@@ -55,12 +55,12 @@ export const INTERVALOS: Record<Tarea, number> = {
 const PARTES: Record<Tarea, number> = {
   discover: 0.02,
   matches: 0.1,
-  standings: 0.05,
+  standings: 0.08,
   live: 0.2,
   temporada: 0.1,
   historico: 0.01,
   eventos: 0.25,
-  planteles: 0.08,
+  planteles: 0.05,
   formaciones: 0.09,
 };
 
@@ -165,8 +165,11 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
   const pendientes = await nuncaIntentadas();
   for (const t of candidatas) {
     if (excluir.includes(t)) continue;
-    if ((await gastadoHoy(t)) >= cuotas[t]) continue;
-    const intervalo = (t === "standings" && pendientes.tablas) || (t === "temporada" && pendientes.temporadas) ? 50 * 1000 : intervalos[t];
+    // Las recién agregadas no esperan a que se renueve la cuota del día: son
+    // una o dos consultas cada una y el presupuesto total sigue mandando.
+    const atrasada = (t === "standings" && pendientes.tablas) || (t === "temporada" && pendientes.temporadas);
+    if (!atrasada && (await gastadoHoy(t)) >= cuotas[t]) continue;
+    const intervalo = atrasada ? 50 * 1000 : intervalos[t];
     if ((await desdeUltima(t)) >= intervalo) return t;
   }
   return null;
