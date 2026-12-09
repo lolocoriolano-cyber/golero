@@ -599,16 +599,29 @@ async function guardarFormaciones(
  * tengan. Los eventos de un partido en juego se refrescan cada 3 minutos.
  */
 /** Guarda las estadísticas de los dos equipos que trae el detalle del partido. */
+/** Número de la API: 0.55, 12 o «55%». */
+function numeroStat(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const n = Number(v.replace("%", "").replace(",", ".").trim());
+    if (Number.isFinite(n)) return v.includes("%") ? n / 100 : n;
+  }
+  return null;
+}
+
 async function guardarEstadisticas(matchId: number, crudo: unknown) {
+  // Diagnóstico temporal: cómo vienen las estadísticas.
+  console.log("[stats]", matchId, JSON.stringify(crudo ?? null).slice(0, 600));
   if (!Array.isArray(crudo)) return 0;
   const ahora = new Date();
   let guardadas = 0;
   for (const lado of crudo as Array<{ team?: { id?: unknown }; statistics?: unknown }>) {
     const teamId = Number(lado?.team?.id);
     if (!Number.isInteger(teamId) || !Array.isArray(lado.statistics)) continue;
-    const lista = (lado.statistics as Array<{ displayName?: unknown; value?: unknown }>)
-      .filter((x) => typeof x?.displayName === "string" && typeof x?.value === "number" && Number.isFinite(x.value))
-      .map((x) => ({ n: String(x.displayName).slice(0, 60), v: x.value as number }));
+    const lista = (lado.statistics as Array<{ displayName?: unknown; name?: unknown; type?: unknown; value?: unknown }>)
+      .map((x) => ({ n: x?.displayName ?? x?.name ?? x?.type, v: numeroStat(x?.value) }))
+      .filter((x): x is { n: string; v: number } => typeof x.n === "string" && x.v !== null)
+      .map((x) => ({ n: x.n.slice(0, 60), v: x.v }));
     if (lista.length === 0) continue;
     const stats = JSON.stringify(lista).slice(0, 60000);
     await db
