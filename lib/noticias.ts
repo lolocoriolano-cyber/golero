@@ -24,7 +24,7 @@ const DIAS_GUARDADAS = 7;
 
 /** Deportes que no son fútbol, para filtrar los feeds generales de deportes. */
 const OTRO_DEPORTE =
-  /\b(tenis|boxeo|boxeador|nba|básquet|basquet|rugby|pumas|f[oó]rmula 1|\bf1\b|colapinto|automovilismo|golf|v[oó]ley|hockey|leonas|nfl|mlb|ufc|ciclismo|atletismo|nataci[oó]n|polo|tc\b|turismo carretera|dakar|moto ?gp|ajedrez)\b/i;
+  /\b(tenis|boxeo|boxeador|nba|básquet|basquet|rugby|pumas|f[oó]rmula 1|\bf1\b|colapinto|automovilismo|golf|v[oó]ley|hockey|leonas|nfl|mlb|ufc|ciclismo|atletismo|nataci[oó]n|polo|tc\b|turismo carretera|dakar|moto ?gp|ajedrez|atleta|olímpic|olimpic|maratón|maraton|next gen|atp|wta|roland garros|wimbledon|us open|knicks|lakers|celtics|warriors|super bowl|patinaje|esquí|handball|balonmano|surf|remo|softbol|béisbol|beisbol|nadal|djokovic|alcaraz|sinner)/i;
 
 /** Títulos que hablan del mercado de pases. */
 const FICHAJE =
@@ -115,7 +115,9 @@ export async function ultimasNoticias(limite = 60, soloFichajes = false): Promis
     const q = db
       .select({ id: news.id, source: news.source, title: news.title, link: news.link, publishedAt: news.publishedAt, fichaje: news.fichaje })
       .from(news);
-    return await (soloFichajes ? q.where(eq(news.fichaje, true)) : q).orderBy(desc(news.publishedAt)).limit(limite);
+    const filas = await (soloFichajes ? q.where(eq(news.fichaje, true)) : q).orderBy(desc(news.publishedAt)).limit(limite + 40);
+    // El filtro también al leer, para las notas guardadas antes de ampliarlo.
+    return filas.filter((n) => n.source !== "Infobae" || !OTRO_DEPORTE.test(n.title)).slice(0, limite);
   } catch (e) {
     console.error("noticias", e);
     return [];
