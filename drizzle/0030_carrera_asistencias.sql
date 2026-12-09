@@ -1,0 +1,1 @@
+ALTER TABLE `career_results` ADD `assists` int DEFAULT 0 NOT NULL;

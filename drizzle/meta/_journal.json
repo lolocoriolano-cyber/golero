@@ -211,6 +211,13 @@
       "when": 1796846365250,
       "tag": "0029_sacar_primera_d",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1796850467669,
+      "tag": "0030_carrera_asistencias",
+      "breakpoints": true
     }
   ]
 }

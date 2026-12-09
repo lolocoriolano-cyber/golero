@@ -597,6 +597,7 @@ export const careerResults = mysqlTable(
     position: varchar("position", { length: 16 }).notNull().default(""),
     trophies: int("trophies").notNull().default(0),
     ballons: int("ballons").notNull().default(0),
+    assists: int("assists").notNull().default(0),
   },
   (t) => [index("career_results_score_idx").on(t.score), index("career_results_user_idx").on(t.userId)],
 );

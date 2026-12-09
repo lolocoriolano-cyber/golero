@@ -100,6 +100,7 @@ export async function firmarOferta(userId: number, indice: number): Promise<{ ok
       position: sig.perfil.posicion,
       trophies: totalTrofeos(sig),
       ballons: sig.premios.balon,
+      assists: sig.asist,
     });
     await guardar(userId, sig, true);
   } else {
@@ -130,4 +131,30 @@ export async function rankingCarreras(limite = 20): Promise<FilaRanking[]> {
 export async function mejorDe(userId: number): Promise<number | null> {
   const [f] = await db.select({ m: sql<number>`MAX(${careerResults.score})` }).from(careerResults).where(eq(careerResults.userId, userId));
   return f?.m === null || f?.m === undefined ? null : Number(f.m);
+}
+
+/** Los rankings por categoría: el récord de cada usuario en una sola carrera. */
+export const CATEGORIAS = {
+  goles: { titulo: "Máximo goleador", columna: "goals", unidad: ["gol", "goles"] },
+  asistencias: { titulo: "Máximo asistidor", columna: "assists", unidad: ["asistencia", "asistencias"] },
+  balones: { titulo: "Más Balones de Oro", columna: "ballons", unidad: ["Balón de Oro", "Balones de Oro"] },
+  titulos: { titulo: "Máximo campeón", columna: "trophies", unidad: ["título", "títulos"] },
+} as const;
+export type Categoria = keyof typeof CATEGORIAS;
+
+export type FilaRecord = { puesto: number; usuario: string; valor: number; pais: string; posicion: string };
+
+export async function rankingPorCategoria(cat: Categoria, limite = 30): Promise<FilaRecord[]> {
+  // La columna sale de una lista fija (CATEGORIAS), nunca de lo que manda el usuario.
+  const col = sql.raw(CATEGORIAS[cat].columna);
+  const filas = (await db.execute(sql`
+    SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, r.${col} AS valor, r.country AS pais, r.position AS posicion
+    FROM career_results r
+      JOIN users u ON u.id = r.user_id
+    WHERE r.id = (SELECT r2.id FROM career_results r2 WHERE r2.user_id = r.user_id ORDER BY r2.${col} DESC, r2.id ASC LIMIT 1)
+      AND r.${col} > 0
+    ORDER BY r.${col} DESC, r.id ASC
+    LIMIT ${limite}
+  `)) as unknown as Array<Array<{ usuario: string; valor: number; pais: string; posicion: string }>>;
+  return (filas[0] ?? []).map((f, i) => ({ puesto: i + 1, usuario: f.usuario, valor: Number(f.valor), pais: f.pais, posicion: f.posicion }));
 }

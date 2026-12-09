@@ -243,8 +243,11 @@ function Final({ c, onNueva, ocupado }: { c: TCarrera; onNueva: () => void; ocup
   );
 }
 
-/** Cuenta de `desde` a `hasta` en `ms` milisegundos, para el número de la media. */
-function useContador(desde: number, hasta: number, ms: number, activo: boolean) {
+/**
+ * Contador de la media: pasa por cada número, de a uno (70, 71, 72… 76),
+ * con una pausa corta entre cada uno para que se vea subir.
+ */
+function useContador(desde: number, hasta: number, activo: boolean) {
   const [valor, setValor] = useState(desde);
   useEffect(() => {
     if (!activo) return;
@@ -253,17 +256,19 @@ function useContador(desde: number, hasta: number, ms: number, activo: boolean) 
       setValor(hasta);
       return;
     }
-    let raf = 0;
-    const inicio = performance.now();
-    const paso = (ahora: number) => {
-      const t = Math.min(1, (ahora - inicio) / ms);
-      const suave = 1 - Math.pow(1 - t, 3);
-      setValor(Math.round(desde + (hasta - desde) * suave));
-      if (t < 1) raf = requestAnimationFrame(paso);
-    };
-    raf = requestAnimationFrame(paso);
-    return () => cancelAnimationFrame(raf);
-  }, [desde, hasta, ms, activo]);
+    const dir = hasta > desde ? 1 : -1;
+    const pasos = Math.abs(hasta - desde);
+    // Entre 120 y 350 ms por número: una subida chica se ve lenta y una grande no aburre.
+    const pausa = Math.max(120, Math.min(350, Math.round(2400 / pasos)));
+    let actual = desde;
+    setValor(desde);
+    const id = setInterval(() => {
+      actual += dir;
+      setValor(actual);
+      if (actual === hasta) clearInterval(id);
+    }, pausa);
+    return () => clearInterval(id);
+  }, [desde, hasta, activo]);
   return valor;
 }
 
@@ -277,19 +282,22 @@ function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; p
   const primera = temporadas[0];
   const ultima = temporadas[temporadas.length - 1];
   const [paso, setPaso] = useState(0);
-  const media = useContador(primera.antes, ultima.despues, 1600, true);
+  const media = useContador(primera.antes, ultima.despues, true);
+  const contado = media === ultima.despues;
   const titulos = temporadas.flatMap((t) => [...t.trofeos, ...t.premios]);
   const suma = (f: (t: Temporada) => number) => temporadas.reduce((a, t) => a + f(t), 0);
   const subio = ultima.despues - primera.antes;
 
+  // Los títulos aparecen cuando el contador terminó; goles y asistencias, después.
   useEffect(() => {
-    const t1 = setTimeout(() => setPaso(1), 1900);
-    const t2 = setTimeout(() => setPaso(2), 3300);
+    if (!contado) return;
+    const t1 = setTimeout(() => setPaso(1), 500);
+    const t2 = setTimeout(() => setPaso(2), 1900);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, []);
+  }, [contado]);
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
@@ -308,8 +316,8 @@ function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; p
         </p>
 
         <p className="mt-3 text-sm font-semibold text-mut">Tu media</p>
-        <p className="font-display text-7xl font-bold leading-none text-acc tabular-nums" aria-live="polite">{media}</p>
-        <p className={`mt-1 text-sm font-semibold ${subio > 0 ? "text-acc" : "text-mut"} ${aparecer(media === ultima.despues)}`}>
+        <p key={media} className="font-display text-7xl font-bold leading-none text-acc tabular-nums animate-[latido_180ms_ease-out] motion-reduce:animate-none" aria-live="off">{media}</p>
+        <p className={`mt-1 text-sm font-semibold ${subio > 0 ? "text-acc" : "text-mut"} ${aparecer(contado)}`}>
           {subio > 0 ? `▲ subiste ${subio}` : subio < 0 ? `▼ bajaste ${-subio}` : "Te mantuviste"}
         </p>
 

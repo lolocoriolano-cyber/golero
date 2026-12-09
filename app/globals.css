@@ -18,3 +18,9 @@ body { background: var(--bg); color: var(--ink); }
 .sin-flechas::-webkit-outer-spin-button,
 .sin-flechas::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* Contador de la media en Carrera: cada número entra con un pequeño salto. */
+@keyframes latido {
+  from { transform: scale(1.15); }
+  to { transform: scale(1); }
+}

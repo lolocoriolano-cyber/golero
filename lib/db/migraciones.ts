@@ -258,4 +258,10 @@ export const migraciones: Migracion[] = [
       "DELETE FROM `competitions` WHERE `slug` = 'primera-d';",
     ],
   },
+  {
+    nombre: "0030_carrera_asistencias.sql",
+    sentencias: [
+      "ALTER TABLE `career_results` ADD `assists` int DEFAULT 0 NOT NULL;",
+    ],
+  },
 ];
