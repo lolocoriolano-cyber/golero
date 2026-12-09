@@ -217,11 +217,4 @@ export const migraciones: Migracion[] = [
       "UPDATE `match_details` md JOIN `matches` m ON m.`id` = md.`match_id` SET md.`events_synced_at` = NULL WHERE m.`status` = 'finished' AND m.`kickoff_at` >= NOW() - INTERVAL 3 DAY;",
     ],
   },
-  {
-    nombre: "0024_ingreso_google.sql",
-    sentencias: [
-      "ALTER TABLE `users` ADD `google_sub` varchar(64);",
-      "ALTER TABLE `users` ADD CONSTRAINT `users_google_idx` UNIQUE(`google_sub`);",
-    ],
-  },
 ];

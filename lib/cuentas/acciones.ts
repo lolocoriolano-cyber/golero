@@ -7,7 +7,6 @@ import { duelAnswers, duelRounds, fantasyTeams, fantasySettled, fantasyTorneos, 
 import { revisarUsuario } from "@/lib/duelos/reglas";
 import { correoConfigurado } from "@/lib/correo";
 import { CAMPO_TRAMPA, reservarCuentaPorIp, reservarPorIp, revisarMarca } from "./antibot";
-import { sinContrasena } from "./google";
 import { cambiarConEnlace, pedirRecuperacion } from "./recuperar";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
 import { abrirSesion, cerrarSesion, limpiarSesionesVencidas, usuarioActual } from "./sesion";
@@ -203,11 +202,8 @@ export async function accionBorrarCuenta(_previo: EstadoForm, datos: FormData): 
   if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
   if (datos.get("confirmo") !== "si") return { error: "Marcá la casilla para confirmar." };
 
-  // Las cuentas creadas con Google que no tienen contraseña se confirman solo con la casilla.
-  if (!(await sinContrasena(usuario.id))) {
-    const res = await autenticar(usuario.email, texto(datos.get("clave")));
-    if (!res.ok) return { error: "La contraseña no es correcta." };
-  }
+  const res = await autenticar(usuario.email, texto(datos.get("clave")));
+  if (!res.ok) return { error: "La contraseña no es correcta." };
 
   try {
     await db.transaction(async (tx) => {

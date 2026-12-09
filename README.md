@@ -57,15 +57,7 @@ correos salen por SMTP (`lib/correo.ts`) con `SMTP_USER` y `SMTP_PASS`
 (opcionales: `SMTP_HOST`, por defecto smtp.hostinger.com; `SMTP_PORT`, 465;
 `MAIL_FROM`). Sin esas variables la página avisa que no está disponible.
 
-**Ingresar con Google** (`lib/cuentas/google.ts`, `/api/auth/google`): OAuth
-con código y PKCE, sin librerías. La cuenta se busca por el identificador de
-Google (`users.google_sub`), si no por el correo verificado (y se vinculan), y
-si no se crea sin contraseña (`SIN_CLAVE`; se puede poner una con «Olvidé mi
-contraseña»). Variables: `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`; URI de
-redirección autorizada: `https://golero.net/api/auth/google/callback`. Sin las
-variables el botón no aparece.
-
-Lo que falta: verificar el correo al registrarse con contraseña.
+Lo que falta: verificar el correo al registrarse.
 
 ## Minijuegos
 

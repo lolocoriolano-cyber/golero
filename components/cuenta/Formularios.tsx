@@ -310,7 +310,7 @@ export function FormNombre({ actual }: { actual: string | null }) {
   );
 }
 
-export function FormBorrarCuenta({ sinClave = false }: { sinClave?: boolean }) {
+export function FormBorrarCuenta() {
   const [estado, accion, pendiente] = useActionState(accionBorrarCuenta, inicial);
   return (
     <form action={accion} className="flex flex-col gap-3">
@@ -318,12 +318,10 @@ export function FormBorrarCuenta({ sinClave = false }: { sinClave?: boolean }) {
       <p className="text-sm text-mut">
         Se borran tu correo, tu contraseña, tus fichas, tus jugadas y tus puntajes en los rankings. No se puede deshacer.
       </p>
-      {!sinClave && (
-        <div>
-          <Etiqueta htmlFor="clave-borrar">Tu contraseña</Etiqueta>
-          <input id="clave-borrar" name="clave" type="password" required autoComplete="current-password" className={claseCampo} />
-        </div>
-      )}
+      <div>
+        <Etiqueta htmlFor="clave-borrar">Tu contraseña</Etiqueta>
+        <input id="clave-borrar" name="clave" type="password" required autoComplete="current-password" className={claseCampo} />
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="confirmo" value="si" required className="h-4 w-4" />
         Entiendo que mi cuenta se borra para siempre.
