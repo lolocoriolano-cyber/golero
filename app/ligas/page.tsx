@@ -11,7 +11,7 @@ const ZONAS: Array<{ titulo: string; areas: string[] }> = [
   { titulo: "Sudamérica", areas: ["Sudamérica", "Brasil", "Uruguay", "Chile", "Colombia", "Paraguay", "Perú", "Ecuador", "Bolivia", "Venezuela"] },
   { titulo: "Europa", areas: ["Europa", "Inglaterra", "España", "Italia", "Alemania", "Francia", "Portugal", "Países Bajos"] },
   { titulo: "Selecciones", areas: ["Selecciones"] },
-  { titulo: "Norteamérica", areas: ["Estados Unidos y Canadá"] },
+  { titulo: "Norteamérica", areas: ["México", "Estados Unidos y Canadá", "Norteamérica"] },
 ];
 
 export default async function Page() {

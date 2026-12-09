@@ -58,6 +58,13 @@ export const competitions: SeedCompetition[] = [
   { slug: "eredivisie", name: "Eredivisie", area: "Países Bajos", apiQuery: "Eredivisie", pais: "Netherlands", etiqueta: "Eredivisie" },
   { slug: "brasileirao", name: "Brasileirão", area: "Brasil", apiQuery: "Serie A", apiId: 61205, etiqueta: "Serie A" },
   { slug: "mls", name: "MLS", area: "Estados Unidos y Canadá", apiQuery: "Major League Soccer", apiId: 216087 },
+  // México: Liga MX y lo que cuelga de ella (ascenso y copas), más las copas de Concacaf.
+  { slug: "liga-mx", name: "Liga MX", area: "México", apiQuery: "Liga MX", pais: "Mexico", alias: ["Liga MX - Apertura", "Liga MX - Clausura", "Primera Division", "Liga BBVA MX"], etiqueta: "Liga MX" },
+  { slug: "liga-expansion-mx", name: "Liga de Expansión MX", area: "México", apiQuery: "Liga de Expansion MX", pais: "Mexico", alias: ["Liga de Expansión", "Ascenso MX", "Liga Expansion"], padre: "liga-mx", etiqueta: "Expansión MX" },
+  { slug: "copa-mx", name: "Copa MX", area: "México", apiQuery: "Copa MX", pais: "Mexico", alias: ["Copa Mexico"], padre: "liga-mx" },
+  { slug: "campeon-de-campeones-mx", name: "Campeón de Campeones", area: "México", apiQuery: "Campeon de Campeones", pais: "Mexico", alias: ["Supercopa MX", "Super Cup"], padre: "liga-mx", etiqueta: "Campeón de Campeones" },
+  { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF Champions Cup", alias: ["Concacaf Champions League", "CONCACAF Champions League"] },
+  { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
@@ -148,7 +155,7 @@ const PAIS_DE_ZONA: Record<string, string> = {
   Argentina: "Argentina", Brasil: "Brazil", Inglaterra: "England", España: "Spain", Italia: "Italy",
   Alemania: "Germany", Francia: "France", Portugal: "Portugal", "Países Bajos": "Netherlands",
   Uruguay: "Uruguay", Chile: "Chile", Colombia: "Colombia", Paraguay: "Paraguay", Perú: "Peru",
-  Ecuador: "Ecuador", Bolivia: "Bolivia", Venezuela: "Venezuela",
+  Ecuador: "Ecuador", Bolivia: "Bolivia", Venezuela: "Venezuela", México: "Mexico",
 };
 
 /**

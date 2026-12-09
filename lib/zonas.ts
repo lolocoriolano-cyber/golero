@@ -39,6 +39,7 @@ const Z = {
   desafiliacion: { color: "#ef4444", texto: "Partido por la desafiliación" },
   liguilla: { color: "#86efac", texto: "Liguilla por el segundo ascenso" },
   cuadrangularesAscenso: { color: "#86efac", texto: "Cuadrangulares por el ascenso" },
+  liguillaMx: { color: "#2563eb", texto: "Liguilla (cuartos de final)" },
 } satisfies Record<string, Zona>;
 
 /**
@@ -116,6 +117,9 @@ const REGLAS: Record<string, Regla[]> = {
   ],
   // Colombia: en el Apertura y el Clausura, los 8 primeros a la fase final.
   "liga-colombiana": [{ fase: /^(?!.*(group|grupo|cuadrangular|reclasif)).*$/i, desde: 1, hasta: 8, zona: Z.playoffs }],
+  // Liga MX (Apertura y Clausura): desde 2026 no hay Play-In; los 8 primeros
+  // van a la Liguilla (cuartos de final). No hay descenso.
+  "liga-mx": [{ fase: regular, desde: 1, hasta: 8, zona: Z.liguillaMx }],
   // MLS: en cada conferencia, del 1.° al 7.° a playoffs y 8.° y 9.° al wild card.
   mls: [
     { desde: 1, hasta: 7, zona: Z.playoffs },
