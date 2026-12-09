@@ -65,13 +65,15 @@ export async function correr(tarea: Tarea, grande: boolean) {
         // De paso, los logos que falten (no gasta nada si ya están todos).
         const logos = await completarLogos(c).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
         // Normalmente una tabla por vuelta. Mientras haya competiciones que
-        // nunca se intentaron (recién agregadas), hasta 8 por vuelta.
+        // nunca se intentaron o con tablas de más de 12 horas, hasta 8 por vuelta.
         const tablas = [];
         let comp: typeof primera | undefined = primera;
         for (let i = 0; comp && i < 8; i++) {
           tablas.push(await unaTabla(comp, c));
           comp = await competicionMasVieja();
-          if (!comp || comp.standingsSyncedAt !== null) break;
+          // Sigue con la próxima si nunca se intentó o si su tabla tiene más de 12 horas.
+          const vieja = comp?.standingsSyncedAt && Date.now() - new Date(comp.standingsSyncedAt).getTime() > 12 * 60 * 60 * 1000;
+          if (!comp || (comp.standingsSyncedAt !== null && !vieja)) break;
         }
         return { tablas, logos };
       });
