@@ -44,8 +44,8 @@ export const INTERVALOS: Record<Tarea, number> = {
 /**
  * Reparto con un plan grande, en partes del límite diario. Suman 0,9: el
  * resto queda de margen. Con 7.500: vivo 1.875, eventos (con estadios)
- * 1.500, planteles 900, partidos del día 750, formaciones y goles en vivo
- * 675, temporadas 450, tablas 375, búsqueda de ligas 150 e histórico 75. Las temporadas enteras reemplazan
+ * 1.200, planteles 900, partidos del día 750, temporadas 750, formaciones
+ * y goles en vivo 675, tablas 375, búsqueda de ligas 150 e histórico 75. Las temporadas enteras reemplazan
  * casi todo el histórico día por día: una liga completa son pocas consultas.
  *
  * Con un plan grande cada liga se pide por separado (una consulta por liga
@@ -57,9 +57,9 @@ const PARTES: Record<Tarea, number> = {
   matches: 0.1,
   standings: 0.05,
   live: 0.25,
-  temporada: 0.06,
+  temporada: 0.1,
   historico: 0.01,
-  eventos: 0.2,
+  eventos: 0.16,
   planteles: 0.12,
   formaciones: 0.09,
 };

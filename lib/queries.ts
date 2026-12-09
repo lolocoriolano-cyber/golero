@@ -124,6 +124,23 @@ export function upcomingMatches(limit = 60, competitionId?: number, dias = 45): 
 }
 
 /** Últimos resultados de una competición. */
+/**
+ * Partidos terminados, del más nuevo al más viejo. Sin `competitionId`, los
+ * de todas las ligas de los últimos `dias` días; con él, toda la temporada
+ * cargada de esa competición (`dias` se ignora).
+ */
+export function finishedRecent(dias = 3, competitionId?: number, limit = 1500): Promise<MatchRow[]> {
+  return safe("terminados", [], () => {
+    const condiciones = [eq(matches.status, "finished")];
+    if (competitionId) condiciones.push(eq(matches.competitionId, competitionId));
+    else condiciones.push(gte(matches.kickoffAt, new Date(Date.now() - dias * 24 * 60 * 60 * 1000)));
+    return selectMatches()
+      .where(and(...condiciones))
+      .orderBy(desc(matches.kickoffAt), asc(competitions.priority))
+      .limit(limit);
+  });
+}
+
 export function finishedOfCompetition(competitionId: number, limit = 20): Promise<MatchRow[]> {
   return safe("resultados-de-liga", [], () =>
     selectMatches()

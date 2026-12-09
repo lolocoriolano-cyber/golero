@@ -2,12 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarioPorDia } from "@/components/Calendario";
 import { CuadroView } from "@/components/Cuadro";
+import { OpcionesLiga } from "@/components/OpcionesLiga";
 import { TablasPorFase } from "@/components/TablasPorFase";
 import { Card, Escudo, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
 import { armarCuadro } from "@/lib/cuadro";
 import {
   competitionBySlug,
   finishedOfCompetition,
+  listCompetitions,
   upcomingMatches,
   matchesWithRound,
   standingsOf,
@@ -29,13 +31,15 @@ export default async function Page({ params }: Props) {
   const comp = await competitionBySlug(liga);
   if (!comp) notFound();
 
-  const [tabla, proximos, resultados, equipos, conRonda] = await Promise.all([
+  const [tabla, proximos, resultados, equipos, conRonda, todas] = await Promise.all([
     standingsOf(comp.id, comp.season),
     upcomingMatches(30, comp.id, 60),
     finishedOfCompetition(comp.id, 20),
     teamsOfCompetition(comp.id),
     matchesWithRound(comp.id, comp.season),
+    listCompetitions(),
   ]);
+  const cargadas = new Set(todas.map((c) => c.slug));
   const cuadro = armarCuadro(conRonda);
 
   return (
@@ -44,6 +48,7 @@ export default async function Page({ params }: Props) {
         <PageTitle>{comp.name}</PageTitle>
         {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}
       </div>
+      <OpcionesLiga actual={comp.slug} cargadas={cargadas} />
       <UpdatedAt at={comp.standingsSyncedAt} />
       {cuadro && (
         <Card title="Cuadro">
@@ -83,7 +88,12 @@ export default async function Page({ params }: Props) {
       </div>
       <CalendarioPorDia rows={proximos} mostrarCompeticion={false} />
 
-      <h2 className="mt-2 font-display text-lg font-bold">Últimos resultados</h2>
+      <div className="mt-2 flex items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">Últimos resultados</h2>
+        <Link href={`/resultados/${comp.slug}`} className="text-sm text-acc hover:underline">
+          Todos los resultados
+        </Link>
+      </div>
       <MatchGroups rows={resultados} conFecha />
     </div>
   );

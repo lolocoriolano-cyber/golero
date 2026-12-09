@@ -6,6 +6,7 @@ import { rankingPeriodo } from "@/lib/juegos/ranking";
 import { RankingJugadores } from "@/components/Estadisticas";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
 import { featuredStandings, lastSync, listCompetitions, matchesOfDay, topScorers } from "@/lib/queries";
+import { esPrincipal } from "@/lib/site";
 
 export const revalidate = 60;
 
@@ -25,7 +26,7 @@ export default async function Home() {
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_280px] lg:grid-cols-[220px_minmax(0,1fr)_280px]">
       <aside className="hidden lg:block">
         <Card title="Competiciones" href="/ligas">
-          <CompetitionList items={comps} />
+          <CompetitionList items={comps.filter((c) => esPrincipal(c.slug))} />
         </Card>
       </aside>
 

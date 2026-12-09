@@ -28,6 +28,14 @@ export type SeedCompetition = {
    */
   alias?: string[];
   /**
+   * Slug de la liga dentro de la cual se muestra: las copas nacionales y los
+   * torneos partidos (Clausura) no van en el menú de ligas, sino como opción
+   * dentro de la página de su liga.
+   */
+  padre?: string;
+  /** Nombre corto para el selector dentro de la liga («Apertura», «Copa»). */
+  etiqueta?: string;
+  /**
    * Id en la API. Se completa a mano después de revisar los candidatos que
    * deja `scripts/sync.ts --task=discover`; una vez puesto, no gasta consultas.
    */
@@ -46,6 +54,8 @@ export const competitions: SeedCompetition[] = [
   { slug: "serie-a", name: "Serie A", area: "Italia", apiQuery: "Serie A", apiId: 115669 },
   { slug: "bundesliga", name: "Bundesliga", area: "Alemania", apiQuery: "Bundesliga", apiId: 67162 },
   { slug: "ligue-1", name: "Ligue 1", area: "Francia", apiQuery: "Ligue 1", apiId: 52695 },
+  { slug: "primeira-liga", name: "Primeira Liga", area: "Portugal", apiQuery: "Primeira Liga", pais: "Portugal", apiId: 80778 },
+  { slug: "eredivisie", name: "Eredivisie", area: "Países Bajos", apiQuery: "Eredivisie", pais: "Netherlands" },
   { slug: "brasileirao", name: "Brasileirão", area: "Brasil", apiQuery: "Serie A", apiId: 61205 },
   { slug: "mls", name: "MLS", area: "Estados Unidos y Canadá", apiQuery: "Major League Soccer", apiId: 216087 },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
@@ -58,37 +68,37 @@ export const competitions: SeedCompetition[] = [
   { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818 },
   { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"] },
   { slug: "primera-d", name: "Primera D", area: "Argentina", apiQuery: "Primera D", pais: "Argentina", alias: ["Primera D Metropolitana"] },
-  { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina" },
+  { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },
 
   // Primeras divisiones de Sudamérica.
-  { slug: "liga-uruguaya", name: "Primera División de Uruguay – Apertura", area: "Uruguay", apiQuery: "Primera Division", pais: "Uruguay", alias: ["Primera División", "Liga AUF Uruguaya", "Liga AUF"], apiId: 228852 },
-  { slug: "liga-uruguaya-clausura", name: "Primera División de Uruguay – Clausura", area: "Uruguay", apiQuery: "Division", pais: "Uruguay", apiId: 230554 },
+  { slug: "liga-uruguaya", name: "Primera División de Uruguay – Apertura", area: "Uruguay", apiQuery: "Primera Division", pais: "Uruguay", alias: ["Primera División", "Liga AUF Uruguaya", "Liga AUF"], apiId: 228852, etiqueta: "Apertura" },
+  { slug: "liga-uruguaya-clausura", name: "Primera División de Uruguay – Clausura", area: "Uruguay", apiQuery: "Division", pais: "Uruguay", apiId: 230554, padre: "liga-uruguaya", etiqueta: "Clausura" },
   { slug: "liga-chilena", name: "Primera División de Chile", area: "Chile", apiQuery: "Primera Division", pais: "Chile", alias: ["Primera División", "Liga de Primera"], apiId: 226299 },
   { slug: "liga-colombiana", name: "Liga BetPlay de Colombia", area: "Colombia", apiQuery: "Primera A", pais: "Colombia", alias: ["Primera A", "Liga BetPlay", "Liga Dimayor"] },
-  { slug: "liga-paraguaya", name: "Primera División de Paraguay – Apertura", area: "Paraguay", apiQuery: "Primera Division", pais: "Paraguay", alias: ["Division Profesional", "Primera División"], apiId: 213534 },
-  { slug: "liga-paraguaya-clausura", name: "Primera División de Paraguay – Clausura", area: "Paraguay", apiQuery: "Division", pais: "Paraguay", apiId: 215236 },
+  { slug: "liga-paraguaya", name: "Primera División de Paraguay – Apertura", area: "Paraguay", apiQuery: "Primera Division", pais: "Paraguay", alias: ["Division Profesional", "Primera División"], apiId: 213534, etiqueta: "Apertura" },
+  { slug: "liga-paraguaya-clausura", name: "Primera División de Paraguay – Clausura", area: "Paraguay", apiQuery: "Division", pais: "Paraguay", apiId: 215236, padre: "liga-paraguaya", etiqueta: "Clausura" },
   { slug: "liga-peruana", name: "Liga 1 de Perú", area: "Perú", apiQuery: "Liga 1", pais: "Peru", alias: ["Liga 1", "Primera División"], apiId: 239915 },
   { slug: "liga-ecuatoriana", name: "Liga Pro de Ecuador", area: "Ecuador", apiQuery: "Liga Pro", pais: "Ecuador", alias: ["Liga Pro", "LigaPro Serie A", "Serie A"] },
   { slug: "liga-boliviana", name: "Primera División de Bolivia", area: "Bolivia", apiQuery: "Division Profesional", pais: "Bolivia", alias: ["Division Profesional", "Primera División", "Liga de Futbol Profesional Boliviano"], apiId: 293528 },
   { slug: "liga-venezolana", name: "Liga FUTVE de Venezuela", area: "Venezuela", apiQuery: "Liga FUTVE", pais: "Venezuela", alias: ["Liga FUTVE", "Primera División"], apiId: 255233 },
 
   // Copas nacionales.
-  { slug: "copa-do-brasil", name: "Copa do Brasil", area: "Brasil", apiQuery: "Copa do Brasil", pais: "Brazil" },
-  { slug: "fa-cup", name: "FA Cup", area: "Inglaterra", apiQuery: "FA Cup", pais: "England" },
-  { slug: "carabao-cup", name: "Carabao Cup", area: "Inglaterra", apiQuery: "EFL Cup", pais: "England", alias: ["League Cup", "Carabao Cup"], apiId: 41632 },
-  { slug: "copa-del-rey", name: "Copa del Rey", area: "España", apiQuery: "Copa del Rey", pais: "Spain" },
-  { slug: "coppa-italia", name: "Coppa Italia", area: "Italia", apiQuery: "Coppa Italia", pais: "Italy" },
-  { slug: "dfb-pokal", name: "DFB-Pokal", area: "Alemania", apiQuery: "DFB Pokal", pais: "Germany" },
-  { slug: "coupe-de-france", name: "Copa de Francia", area: "Francia", apiQuery: "Coupe de France", pais: "France" },
-  { slug: "taca-de-portugal", name: "Taça de Portugal", area: "Portugal", apiQuery: "Taca de Portugal", pais: "Portugal", alias: ["Taça de Portugal", "Cup"], apiId: 82480 },
-  { slug: "knvb-beker", name: "Copa de los Países Bajos", area: "Países Bajos", apiQuery: "KNVB Beker", pais: "Netherlands" },
-  { slug: "copa-uruguay", name: "Copa Uruguay", area: "Uruguay", apiQuery: "Copa Uruguay", pais: "Uruguay" },
-  { slug: "copa-chile", name: "Copa Chile", area: "Chile", apiQuery: "Copa Chile", pais: "Chile" },
-  { slug: "copa-colombia", name: "Copa Colombia", area: "Colombia", apiQuery: "Copa Colombia", pais: "Colombia" },
-  { slug: "copa-paraguay", name: "Copa Paraguay", area: "Paraguay", apiQuery: "Copa Paraguay", pais: "Paraguay", alias: ["Copa de Primera"] },
-  { slug: "copa-ecuador", name: "Copa Ecuador", area: "Ecuador", apiQuery: "Copa Ecuador", pais: "Ecuador", alias: ["Copa Ecuador"] },
-  { slug: "copa-venezuela", name: "Copa Venezuela", area: "Venezuela", apiQuery: "Copa Venezuela", pais: "Venezuela", alias: ["Copa Venezuela"] },
-  { slug: "copa-bolivia", name: "Copa de la División Profesional (Bolivia)", area: "Bolivia", apiQuery: "Copa Bolivia", pais: "Bolivia", alias: ["Copa de la División Profesional"], apiId: 821148 },
+  { slug: "copa-do-brasil", name: "Copa do Brasil", area: "Brasil", apiQuery: "Copa do Brasil", pais: "Brazil", padre: "brasileirao" },
+  { slug: "fa-cup", name: "FA Cup", area: "Inglaterra", apiQuery: "FA Cup", pais: "England", padre: "premier-league" },
+  { slug: "carabao-cup", name: "Carabao Cup", area: "Inglaterra", apiQuery: "EFL Cup", pais: "England", alias: ["League Cup", "Carabao Cup"], apiId: 41632, padre: "premier-league" },
+  { slug: "copa-del-rey", name: "Copa del Rey", area: "España", apiQuery: "Copa del Rey", pais: "Spain", padre: "laliga" },
+  { slug: "coppa-italia", name: "Coppa Italia", area: "Italia", apiQuery: "Coppa Italia", pais: "Italy", padre: "serie-a" },
+  { slug: "dfb-pokal", name: "DFB-Pokal", area: "Alemania", apiQuery: "DFB Pokal", pais: "Germany", padre: "bundesliga" },
+  { slug: "coupe-de-france", name: "Copa de Francia", area: "Francia", apiQuery: "Coupe de France", pais: "France", padre: "ligue-1" },
+  { slug: "taca-de-portugal", name: "Taça de Portugal", area: "Portugal", apiQuery: "Taca de Portugal", pais: "Portugal", alias: ["Taça de Portugal", "Cup"], apiId: 82480, padre: "primeira-liga" },
+  { slug: "knvb-beker", name: "Copa de los Países Bajos", area: "Países Bajos", apiQuery: "KNVB Beker", pais: "Netherlands", padre: "eredivisie" },
+  { slug: "copa-uruguay", name: "Copa Uruguay", area: "Uruguay", apiQuery: "Copa Uruguay", pais: "Uruguay", padre: "liga-uruguaya" },
+  { slug: "copa-chile", name: "Copa Chile", area: "Chile", apiQuery: "Copa Chile", pais: "Chile", padre: "liga-chilena" },
+  { slug: "copa-colombia", name: "Copa Colombia", area: "Colombia", apiQuery: "Copa Colombia", pais: "Colombia", padre: "liga-colombiana" },
+  { slug: "copa-paraguay", name: "Copa Paraguay", area: "Paraguay", apiQuery: "Copa Paraguay", pais: "Paraguay", alias: ["Copa de Primera"], padre: "liga-paraguaya" },
+  { slug: "copa-ecuador", name: "Copa Ecuador", area: "Ecuador", apiQuery: "Copa Ecuador", pais: "Ecuador", alias: ["Copa Ecuador"], padre: "liga-ecuatoriana" },
+  { slug: "copa-venezuela", name: "Copa Venezuela", area: "Venezuela", apiQuery: "Copa Venezuela", pais: "Venezuela", alias: ["Copa Venezuela"], padre: "liga-venezolana" },
+  { slug: "copa-bolivia", name: "Copa de la División Profesional (Bolivia)", area: "Bolivia", apiQuery: "Copa Bolivia", pais: "Bolivia", alias: ["Copa de la División Profesional"], apiId: 821148, padre: "liga-boliviana", etiqueta: "Copa" },
   // Segundas divisiones: sirven para que «Carrera de futbolista» arranque en la B del país elegido.
   { slug: "brasileirao-serie-b", name: "Brasileirão Serie B", area: "Brasil", apiQuery: "Serie B", pais: "Brazil", alias: ["Serie B"] },
   { slug: "championship", name: "Championship", area: "Inglaterra", apiQuery: "Championship", pais: "England", alias: ["EFL Championship"] },
@@ -105,3 +115,23 @@ export const competitions: SeedCompetition[] = [
 
 /** Dirección pública del sitio, para el sitemap y los enlaces al compartir. */
 export const SITE_URL = "https://golero.net";
+
+/** Las que van en el menú de ligas: todas menos las copas y torneos que viven dentro de otra. */
+export function esPrincipal(slug: string): boolean {
+  return !competitions.find((c) => c.slug === slug)?.padre;
+}
+
+/**
+ * Las opciones del selector de una liga: la liga y lo que cuelga de ella
+ * (Clausura, copa nacional), en el orden de esta lista.
+ */
+export function familiaDe(slug: string): Array<{ slug: string; etiqueta: string }> {
+  const raiz = competitions.find((c) => c.slug === slug)?.padre ?? slug;
+  const madre = competitions.find((c) => c.slug === raiz);
+  const hijas = competitions.filter((c) => c.padre === raiz);
+  if (!madre || hijas.length === 0) return [];
+  return [
+    { slug: madre.slug, etiqueta: madre.etiqueta ?? "Liga" },
+    ...hijas.map((h) => ({ slug: h.slug, etiqueta: h.etiqueta ?? h.name })),
+  ];
+}

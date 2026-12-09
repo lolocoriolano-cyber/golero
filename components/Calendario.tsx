@@ -21,11 +21,19 @@ function tituloDia(fecha: Date): string {
  * Partidos agrupados por día (hora argentina) y, dentro de cada día, por
  * competición con su fecha o ronda.
  */
-export function CalendarioPorDia({ rows, mostrarCompeticion = true }: { rows: MatchRow[]; mostrarCompeticion?: boolean }) {
+export function CalendarioPorDia({
+  rows,
+  mostrarCompeticion = true,
+  vacio = "No hay partidos programados en los próximos días.",
+}: {
+  rows: MatchRow[];
+  mostrarCompeticion?: boolean;
+  vacio?: string;
+}) {
   if (rows.length === 0) {
     return (
       <Card>
-        <NoData>No hay partidos programados en los próximos días.</NoData>
+        <NoData>{vacio}</NoData>
       </Card>
     );
   }

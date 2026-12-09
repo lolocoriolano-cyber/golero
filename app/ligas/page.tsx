@@ -1,6 +1,6 @@
 import { Card, CompetitionList, PageTitle } from "@/components/ui";
 import { listCompetitions } from "@/lib/queries";
-import { competitions as semilla } from "@/lib/site";
+import { competitions as semilla, esPrincipal } from "@/lib/site";
 
 export const metadata = { title: "Ligas y competiciones" };
 export const revalidate = 3600;
@@ -15,7 +15,8 @@ const ZONAS: Array<{ titulo: string; areas: string[] }> = [
 ];
 
 export default async function Page() {
-  const comps = await listCompetitions();
+  // Las copas nacionales y los Clausura se ven dentro de su liga, no acá.
+  const comps = (await listCompetitions()).filter((c) => esPrincipal(c.slug));
   const areaDe = new Map(semilla.map((c) => [c.slug, c.area]));
   const usadas = new Set<string>();
 
