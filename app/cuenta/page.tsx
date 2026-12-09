@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sinContrasena } from "@/lib/cuentas/google";
 import { FormBorrarCuenta, FormEquipo, FormNombre, FormUsuario } from "@/components/cuenta/Formularios";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
@@ -40,9 +41,9 @@ function Apariencia() {
   );
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ clave?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ clave?: string; nueva?: string }> }) {
   const usuario = await usuarioActual();
-  const { clave } = await searchParams;
+  const { clave, nueva } = await searchParams;
 
   // Sin sesión no se redirige: el botón «Cuenta» está en todas las páginas y
   // acá vive el cambio de tema, que tiene que seguir al alcance de quien
@@ -82,6 +83,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
       <PageTitle>Mi cuenta</PageTitle>
+      {nueva === "google" && (
+        <p role="status" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-acc">
+          ¡Bienvenido a Golero! Tu cuenta quedó creada con Google. Si querés, elegí abajo tu usuario y tu equipo.
+        </p>
+      )}
       {clave === "cambiada" && (
         <p role="status" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-acc">
           Listo: tu contraseña nueva quedó guardada y se cerraron las sesiones abiertas en otros dispositivos.
@@ -184,7 +190,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       <details className="rounded-[14px] border border-line bg-card px-4 py-3">
         <summary className="cursor-pointer text-sm text-mut">Borrar mi cuenta</summary>
         <div className="mt-3">
-          <FormBorrarCuenta />
+          <FormBorrarCuenta sinClave={await sinContrasena(usuario.id)} />
         </div>
       </details>
     </div>

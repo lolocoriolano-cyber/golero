@@ -247,9 +247,12 @@ export const users = mysqlTable(
     favoriteTeamId: int("favorite_team_id"),
     /** Nombre público para el perfil y los amigos: minúsculas, números y guion bajo. Único; null = todavía no eligió. */
     username: varchar("username", { length: 20 }),
+    /** Identificador de la cuenta de Google («sub»), si entra con Google. Único. */
+    googleSub: varchar("google_sub", { length: 64 }),
   },
   (t) => [
     uniqueIndex("users_email_idx").on(t.email),
+    uniqueIndex("users_google_idx").on(t.googleSub),
     index("users_equipo_idx").on(t.favoriteTeamId),
     uniqueIndex("users_username_idx").on(t.username),
   ],

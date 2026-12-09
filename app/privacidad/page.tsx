@@ -46,6 +46,10 @@ export default function Page() {
             recuperar.
           </li>
           <li>
+            <strong>Si entrás con Google</strong>: tu correo y un identificador de tu cuenta de Google, para reconocerte la
+            próxima vez. No recibimos tu contraseña de Google ni nada más de tu cuenta.
+          </li>
+          <li>
             <strong>El nombre para mostrar</strong>, si elegís uno. Es lo que se ve en los rankings de los minijuegos.
           </li>
           <li>

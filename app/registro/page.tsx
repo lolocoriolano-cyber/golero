@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BotonGoogle, Separador } from "@/components/cuenta/BotonGoogle";
 import { FormRegistro } from "@/components/cuenta/Formularios";
+import { googleConfigurado } from "@/lib/cuentas/google";
 import { Card, PageTitle } from "@/components/ui";
 import { FICHAS_INICIALES, FICHAS_POR_CICLO, HORAS_CICLO, TOPE_FICHAS } from "@/lib/cuentas/fichas";
 import { marcaDeFormulario } from "@/lib/cuentas/antibot";
@@ -18,7 +20,16 @@ export default async function Page() {
     <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
       <PageTitle>Crear cuenta</PageTitle>
       <Card>
-        <FormRegistro grupos={grupos} marca={marcaDeFormulario()} />
+        <div className="flex flex-col gap-4">
+          {googleConfigurado() && (
+            <>
+              <BotonGoogle />
+              <p className="-mt-2 text-center text-xs text-mut">Un clic y listo: sin contraseña nueva.</p>
+              <Separador />
+            </>
+          )}
+          <FormRegistro grupos={grupos} marca={marcaDeFormulario()} />
+        </div>
       </Card>
 
       <Card title="Qué viene con la cuenta">
