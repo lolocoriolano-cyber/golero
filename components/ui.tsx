@@ -27,6 +27,12 @@ const fechaHoraFmt = new Intl.DateTimeFormat("es-AR", {
  * Escudo del equipo. Las imágenes vienen de la API y las carga el navegador
  * del visitante; si falta o falla, queda el círculo de relleno.
  */
+/** Logo de una competición: sobre fondo blanco, porque muchos están pensados para fondo claro. */
+export function LogoCompeticion({ src, alt = "", size = 20, title }: { src: string | null | undefined; alt?: string; size?: number; title?: string }) {
+  if (!src) return <Escudo src={null} alt={alt} size={size} />;
+  return <ImagenSegura src={src} alt={alt} title={title} size={size} className="rounded-[5px] bg-white p-[2px]" />;
+}
+
 export function Escudo({ src, alt, size = 18 }: { src: string | null; alt: string; size?: number }) {
   if (!src) {
     return (
@@ -58,7 +64,7 @@ export function Card({
 }) {
   const contenido = (
     <span className="inline-flex items-center gap-2">
-      {logo !== undefined && <Escudo src={logo || null} alt="" size={20} />}
+      {logo !== undefined && <LogoCompeticion src={logo || null} size={20} />}
       {title}
     </span>
   );
@@ -121,7 +127,7 @@ export function MatchRowView({ m, conFecha = false }: { m: MatchRow; conFecha?: 
     <div className="grid grid-cols-[64px_minmax(0,1fr)_28px] items-center gap-3 border-b border-line py-3 last:border-0">
       <div className="flex flex-col items-start gap-1 text-xs font-medium">
         {m.competitionLogo && (
-          <ImagenSegura src={m.competitionLogo} alt={m.competitionName} title={m.competitionName} size={18} />
+          <LogoCompeticion src={m.competitionLogo} alt={m.competitionName} title={m.competitionName} size={18} />
         )}
         <div>
           {conFecha && <span className="mr-1 text-mut">{fechaFmt.format(m.kickoffAt)}</span>}
@@ -275,7 +281,7 @@ export function CompetitionList({ items }: { items: Array<{ slug: string; name: 
       {items.map((c) => (
         <li key={c.slug}>
           <Link href={`/ligas/${c.slug}`} className="flex items-center gap-2 py-2.5 text-sm hover:text-acc">
-            <Escudo src={c.logoUrl || null} alt="" size={20} />
+            <LogoCompeticion src={c.logoUrl || null} size={20} />
             <span className="min-w-0 truncate">{c.name}</span>
           </Link>
         </li>

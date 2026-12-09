@@ -4,7 +4,7 @@ import { CalendarioPorDia } from "@/components/Calendario";
 import { CuadroView } from "@/components/Cuadro";
 import { OpcionesLiga } from "@/components/OpcionesLiga";
 import { TablasPorFase } from "@/components/TablasPorFase";
-import { Card, Escudo, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
+import { Card, Escudo, LogoCompeticion, MatchGroups, NoData, PageTitle, UpdatedAt } from "@/components/ui";
 import { armarCuadro } from "@/lib/cuadro";
 import { tieneZonas, zonaDe } from "@/lib/zonas";
 import {
@@ -56,7 +56,7 @@ export default async function Page({ params }: Props) {
     <div className="flex flex-col gap-4">
       <div>
         <div className="flex items-center gap-3">
-          {comp.logoUrl && <Escudo src={comp.logoUrl} alt="" size={36} />}
+          {comp.logoUrl && <LogoCompeticion src={comp.logoUrl} size={36} />}
           <PageTitle>{comp.name}</PageTitle>
         </div>
         {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}
