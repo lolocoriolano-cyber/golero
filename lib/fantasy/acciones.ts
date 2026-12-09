@@ -1,7 +1,7 @@
 "use server";
 
 import { usuarioActual } from "@/lib/cuentas/sesion";
-import { cargarPlantel, elegir, ofertasDe, reiniciar, type EstadoFantasy } from "./fantasy";
+import { cargarPlantel, elegir, elegirFormacion, ofertasDe, reiniciar, type EstadoFantasy } from "./fantasy";
 import type { DTElegido, Jugador } from "./reglas";
 
 type Res<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -26,4 +26,11 @@ export async function accionReiniciar(): Promise<Res<{ estado: EstadoFantasy }>>
   if (!yo) return SESION;
   await reiniciar(yo.id);
   return { ok: true, estado: await cargarPlantel(yo.id) };
+}
+
+export async function accionFormacion(id: string): Promise<Res<{ estado: EstadoFantasy }>> {
+  const yo = await usuarioActual();
+  if (!yo) return SESION;
+  const r = await elegirFormacion(yo.id, String(id));
+  return r.ok ? { ok: true, estado: await cargarPlantel(yo.id) } : r;
 }

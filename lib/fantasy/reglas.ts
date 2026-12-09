@@ -13,15 +13,35 @@ export const PUESTOS: Array<{ id: Puesto; nombre: string; plural: string }> = [
   { id: "DEL", nombre: "Delantero", plural: "Delanteros" },
 ];
 
-/** 11 lugares: 0 portero, 1-4 defensores, 5-8 mediocampistas y 9-10 delanteros (4-4-2). El 11 es el DT. */
+/** 11 lugares: 0 portero y después defensores, mediocampistas y delanteros según la formación. El 11 es el DT. */
 export const LUGARES = 11;
 export const TITULARES = 11;
 export const LUGAR_DT = 11;
-export function puestoDeLugar(i: number): Puesto {
+
+export type FormacionId = "4-4-2" | "4-3-3" | "3-5-2" | "4-5-1" | "5-3-2";
+export const FORMACIONES: Array<{ id: FormacionId; def: number; med: number; del: number }> = [
+  { id: "4-4-2", def: 4, med: 4, del: 2 },
+  { id: "4-3-3", def: 4, med: 3, del: 3 },
+  { id: "3-5-2", def: 3, med: 5, del: 2 },
+  { id: "4-5-1", def: 4, med: 5, del: 1 },
+  { id: "5-3-2", def: 5, med: 3, del: 2 },
+];
+export const formacionDe = (id: string | null | undefined) => FORMACIONES.find((f) => f.id === id) ?? FORMACIONES[0];
+
+export function puestoDeLugar(i: number, formacion: string | null | undefined = "4-4-2"): Puesto {
+  const f = formacionDe(formacion);
   if (i === 0) return "POR";
-  if (i <= 4) return "DEF";
-  if (i <= 8) return "MED";
+  if (i <= f.def) return "DEF";
+  if (i <= f.def + f.med) return "MED";
   return "DEL";
+}
+
+/** Posición de cada lugar en la cancha, en % (x, y). El arco está abajo. */
+export function posiciones(formacion: string | null | undefined): Array<[number, number]> {
+  const f = formacionDe(formacion);
+  const fila = (n: number, y: number): Array<[number, number]> =>
+    Array.from({ length: n }, (_, k) => [n === 1 ? 50 : 14 + (72 * k) / (n - 1), y] as [number, number]);
+  return [[50, 86], ...fila(f.def, 66), ...fila(f.med, 44), ...fila(f.del, 18)];
 }
 
 /** El puesto que informa la fuente («Goalkeeper», «Defender»…), o null si no se reconoce. */
@@ -51,8 +71,8 @@ export type Jugador = {
 export type DTElegido = { id: string; nombre: string; pais: string; liga: string; media: number };
 /** Las 5 opciones abiertas de cada lugar (la clave es el lugar; el 11 es el DT). Quedan fijas hasta que se elige. */
 export type Ofertas = Record<string, Array<Jugador | DTElegido>>;
-export type Plantel = { lugares: Array<Jugador | null>; dt: DTElegido | null; ofertas: Ofertas };
-export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGARES }, () => null), dt: null, ofertas: {} });
+export type Plantel = { lugares: Array<Jugador | null>; dt: DTElegido | null; ofertas: Ofertas; formacion: FormacionId | null };
+export const plantelVacio = (): Plantel => ({ lugares: Array.from({ length: LUGARES }, () => null), dt: null, ofertas: {}, formacion: null });
 
 /** Cuántas opciones se ofrecen por lugar. */
 export const OPCIONES = 5;
@@ -166,7 +186,7 @@ export function evaluar(p: Plantel): Resultado {
   const conQuimica = medias.length ? (medias.reduce((a, b) => a + b, 0) + sumaQ) / medias.length : 0;
   const bonoDT = p.dt ? (p.dt.media - 70) / 20 : 0;
   return {
-    completo: hay === TITULARES && !!p.dt,
+    completo: hay === TITULARES && !!p.dt && !!p.formacion,
     titulares: hay,
     quimica: Math.round((sumaQ / (TITULARES * 3)) * 100),
     media: Math.round(media),

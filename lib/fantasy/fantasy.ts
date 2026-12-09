@@ -5,8 +5,8 @@ import { PAIS_DE_LIGA } from "@/lib/carrera/reglas";
 import { poolDeClubes } from "@/lib/carrera/carrera";
 import { DTS } from "./dts";
 import {
-  evaluar, mismoJugador, LUGAR_DT, LUGARES, mediaDe, OPCIONES, pesoMedia, plantelVacio, puestoDe, puestoDeLugar, sortear,
-  type DTElegido, type Jugador, type Plantel, type Puesto, type Resultado,
+  evaluar, FORMACIONES, mismoJugador, LUGAR_DT, LUGARES, mediaDe, OPCIONES, pesoMedia, plantelVacio, puestoDe, puestoDeLugar, sortear,
+  type DTElegido, type FormacionId, type Jugador, type Plantel, type Puesto, type Resultado,
 } from "./reglas";
 
 type Res = { ok: true } | { ok: false; error: string };
@@ -111,7 +111,7 @@ function leer(squad: string | null | undefined): Plantel {
   try {
     const a = JSON.parse(squad ?? "null") as Plantel | null;
     // Los equipos del primer diseño (lista de 17) no se pueden seguir usando.
-    return a && Array.isArray(a.lugares) && a.lugares.length === LUGARES ? { ...a, ofertas: a.ofertas ?? {} } : plantelVacio();
+    return a && Array.isArray(a.lugares) && a.lugares.length === LUGARES ? { ...a, ofertas: a.ofertas ?? {}, formacion: a.formacion ?? (a.lugares.some(Boolean) ? "4-4-2" : null) } : plantelVacio();
   } catch {
     return plantelVacio();
   }
@@ -158,7 +158,8 @@ export async function ofertasDe(userId: number, lugar: number): Promise<{ ok: tr
     opciones = sortear([...tomados, ...resto], () => 1, OPCIONES, Math.random).map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media }));
   } else {
     const usados = new Set(actual.lugares.filter(Boolean).map((j) => j!.playerId));
-    const pool = (await poolDe(puestoDeLugar(lugar))).filter((j) => !usados.has(j.playerId));
+    if (!actual.formacion) return { ok: false, error: "Primero elegí una formación." };
+    const pool = (await poolDe(puestoDeLugar(lugar, actual.formacion))).filter((j) => !usados.has(j.playerId));
     // Mezcladas y con química posible: 1 compañero de club de alguien que ya elegiste, 1 de su misma
     // liga, 1 de Europa, 1 de Sudamérica y el resto de cualquiera.
     const sacar = (xs: Jugador[], n: number) => sortear(xs, (j) => pesoMedia(j.media), n, Math.random);
@@ -207,22 +208,29 @@ export async function elegir(userId: number, lugar: number, indice: number): Pro
   });
 }
 
+/** Elige la formación. Solo se puede mientras el equipo está vacío. */
+export async function elegirFormacion(userId: number, id: string): Promise<Res> {
+  if (!FORMACIONES.some((f) => f.id === id)) return { ok: false, error: "Esa formación no existe." };
+  return conPlantel(userId, (p) => {
+    if (p.lugares.some(Boolean) || p.dt) return { resultado: { ok: false, error: "Ya empezaste a armar el equipo: borralo para cambiar de formación." } };
+    return { plantel: { ...p, formacion: id as FormacionId, ofertas: {} }, resultado: { ok: true } };
+  });
+}
+
 /** Borra el equipo para armarlo de nuevo. */
 export async function reiniciar(userId: number): Promise<void> {
   await db.execute(sql`UPDATE fantasy_teams SET squad = ${JSON.stringify(plantelVacio())}, points = 0, updated_at = ${new Date()} WHERE user_id = ${userId}`);
 }
 
-export type FilaFantasy = { puesto: number; usuario: string; valoracion: number; quimica: number };
-/** Los mejores equipos completos, por valoración final. */
+export type FilaFantasy = { puesto: number; usuario: string; valoracion: number; campeon: boolean };
+/** Las mejores valoraciones con las que se jugó un torneo (la mejor de cada usuario). */
 export async function rankingFantasy(limite = 20): Promise<FilaFantasy[]> {
-  const rows = filas<{ usuario: string; squad: string; points: number }>(
+  const rows = filas<{ usuario: string; valoracion: number; campeon: number }>(
     await db.execute(sql`
-      SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, f.squad, f.points
-      FROM fantasy_teams f JOIN users u ON u.id = f.user_id
-      WHERE f.points > 0 ORDER BY f.points DESC, f.updated_at ASC LIMIT ${limite}`),
+      SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, MAX(r.valoracion) AS valoracion, MAX(r.campeon) AS campeon
+      FROM fantasy_resultados r JOIN users u ON u.id = r.user_id
+      GROUP BY r.user_id, u.username, u.display_name
+      ORDER BY valoracion DESC LIMIT ${limite}`),
   );
-  return rows.map((f, i) => {
-    const ev = evaluar(leer(f.squad));
-    return { puesto: i + 1, usuario: f.usuario, valoracion: Number(f.points), quimica: ev.quimica };
-  });
+  return rows.map((f, i) => ({ puesto: i + 1, usuario: f.usuario, valoracion: Number(f.valoracion), campeon: !!Number(f.campeon) }));
 }

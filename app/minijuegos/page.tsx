@@ -33,7 +33,7 @@ export default async function Page() {
 
         <Card title="Fantasy Golero" href="/minijuegos/fantasy">
           <p className="text-sm text-mut">
-            Elegí tu equipo entre 5 jugadores al azar por puesto (los buenos salen poco), sumá química y jugá un torneo contra equipos históricos.
+            Elegí tu formación y tu equipo entre 5 jugadores al azar por puesto (los buenos salen poco), sumá química y jugá un torneo contra equipos históricos: cuesta 1 ficha y el campeón gana 3.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
           <Link href="/minijuegos/fantasy" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
