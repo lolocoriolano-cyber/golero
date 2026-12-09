@@ -728,7 +728,24 @@ export async function detalleEnVivo(counter: RequestCounter, maximo = 25) {
       if (e instanceof BudgetExhausted) throw e;
     }
   }
-  return { partidos: enJuego.length, eventos };
+  // Formaciones de los partidos en juego que todavía no la tienen.
+  const sinFormacion = await db.execute(sql`
+    SELECT m.id, m.home_team_id AS home, m.away_team_id AS away
+    FROM matches m
+      LEFT JOIN match_lineups l ON l.match_id = m.id AND l.team_id = m.home_team_id
+    WHERE m.status = 'live' AND m.kickoff_at >= ${recientes} AND l.match_id IS NULL
+    LIMIT 10`);
+  let formaciones = 0;
+  for (const f of (sinFormacion as unknown as Array<Array<{ id: number; home: number; away: number }>>)[0] ?? []) {
+    if ((await remaining()) <= 3) break;
+    try {
+      const payload = (await apiGet(`lineups/${f.id}`, {}, counter)) as Parameters<typeof guardarFormaciones>[2];
+      formaciones += (await guardarFormaciones(f.id, { home: f.home, away: f.away }, payload)) ?? 0;
+    } catch (e) {
+      if (e instanceof BudgetExhausted) throw e;
+    }
+  }
+  return { partidos: enJuego.length, eventos, formaciones };
 }
 
 /** Pide a la API el historial entre dos equipos y lo guarda resumido (solo partidos terminados). */
