@@ -352,7 +352,13 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
   const idsUsados = new Map(usados.map((u) => [u.id, u.slug]));
 
   for (const [i, c] of semilla.entries()) {
-    if (soloFaltantes && slugs.has(c.slug)) continue;
+    if (soloFaltantes && slugs.has(c.slug)) {
+      // Ya cargada: si en lib/site.ts se le cambió el nombre, se actualiza sin consultar la API.
+      if (typeof c.apiId === "number") {
+        await db.update(competitions).set({ name: c.name }).where(and(eq(competitions.id, c.apiId), eq(competitions.slug, c.slug)));
+      }
+      continue;
+    }
     if (typeof c.apiId === "number") idsUsados.set(c.apiId, c.slug);
 
     // Si ya sabemos el id (fijado a mano tras revisar los candidatos), no se gasta consulta.
