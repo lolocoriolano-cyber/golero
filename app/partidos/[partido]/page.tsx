@@ -1,3 +1,4 @@
+import { textoMinuto } from "@/lib/minuto";
 import Link from "next/link";
 import { estado as traducirEstado, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
@@ -137,7 +138,7 @@ export default async function Page({ params }: Props) {
           <ol className="flex flex-col">
             {eventos.map((e, i) => (
               <li key={i} className="flex gap-3 border-b border-line py-2 text-sm last:border-0">
-                <span className="w-10 shrink-0 text-mut tabular-nums">{e.minute !== null ? `${e.minute}'` : "–"}</span>
+                <span className="w-10 shrink-0 text-mut tabular-nums">{textoMinuto(e.minute)}</span>
                 <span className="min-w-0">
                   <span className="font-medium">{ETIQUETAS[e.kind.toLowerCase()] ?? e.kind}</span>
                   {e.playerName && (
@@ -204,7 +205,7 @@ function goleadores(eventos: Ev[], equipo: number, rival: number, ogAlRival: boo
       (e.kind === "own goal" && e.teamId === (ogAlRival ? rival : equipo));
     if (!aFavor) continue;
     const marca = e.kind === "penalty" ? " (p)" : e.kind === "own goal" ? " (e/c)" : "";
-    const minuto = e.minute !== null ? `${e.minute}'${marca}` : marca.trim() || "–";
+    const minuto = e.minute !== null ? `${textoMinuto(e.minute)}${marca}` : marca.trim() || "–";
     porJugador.set(e.playerName, [...(porJugador.get(e.playerName) ?? []), minuto]);
   }
   return [...porJugador.entries()].map(([jugador, minutos]) => ({ jugador, minutos }));

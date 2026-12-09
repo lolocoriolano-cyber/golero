@@ -1,3 +1,4 @@
+import { ordenMinuto } from "@/lib/minuto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
@@ -584,8 +585,8 @@ export function eventsOfMatch(id: number) {
     playerName: string | null;
     assistName: string | null;
     teamId: number | null;
-  }>, () =>
-    db
+  }>, async () =>
+    (await db
       .select({
         minute: matchEvents.minute,
         kind: matchEvents.kind,
@@ -596,7 +597,7 @@ export function eventsOfMatch(id: number) {
       })
       .from(matchEvents)
       .where(eq(matchEvents.matchId, id))
-      .orderBy(asc(matchEvents.minute)),
+      .orderBy(asc(matchEvents.minute))).sort((a, b) => ordenMinuto(a.minute) - ordenMinuto(b.minute)),
   );
 }
 

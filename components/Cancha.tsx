@@ -1,3 +1,4 @@
+import { textoMinuto } from "@/lib/minuto";
 import type { FormacionEquipo, JugadorFormacion } from "@/lib/queries";
 
 export type EventoPartido = {
@@ -82,7 +83,7 @@ function Jugador({ j, local, marcas }: { j: JugadorFormacion; local: boolean; ma
         )}
         {marcas?.sale !== null && marcas?.sale !== undefined && (
           <span className="absolute -bottom-1 -right-3 rounded bg-black/70 px-0.5 text-[9px] leading-3 text-white">
-            ↓{marcas.sale}&apos;
+            ↓{textoMinuto(marcas.sale)}
           </span>
         )}
       </div>
@@ -163,7 +164,7 @@ export function Suplentes({ f, eventos, titulo }: { f: FormacionEquipo; eventos:
               <li key={`${j.id ?? j.nombre}-${i}`} className="flex items-center gap-2 border-b border-line py-1.5 last:border-0">
                 <span className="w-6 text-right text-mut tabular-nums">{j.numero ?? ""}</span>
                 <span className="min-w-0 flex-1 truncate">{j.nombre}</span>
-                {m?.entra !== null && m?.entra !== undefined && <span className="text-xs text-acc">↑ {m.entra}&apos;</span>}
+                {m?.entra !== null && m?.entra !== undefined && <span className="text-xs text-acc">↑ {textoMinuto(m.entra)}</span>}
                 {m && m.goles > 0 && <span className="text-xs">⚽{m.goles > 1 ? ` ${m.goles}` : ""}</span>}
               </li>
             );
