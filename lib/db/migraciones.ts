@@ -250,4 +250,12 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `news_fecha_idx` ON `news` (`published_at`);",
     ],
   },
+  {
+    nombre: "0029_sacar_primera_d.sql",
+    sentencias: [
+      "DELETE FROM `standings` WHERE `competition_id` IN (SELECT `id` FROM (SELECT `id` FROM `competitions` WHERE `slug` = 'primera-d') AS c);",
+      "DELETE FROM `matches` WHERE `competition_id` IN (SELECT `id` FROM (SELECT `id` FROM `competitions` WHERE `slug` = 'primera-d') AS c);",
+      "DELETE FROM `competitions` WHERE `slug` = 'primera-d';",
+    ],
+  },
 ];

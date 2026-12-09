@@ -65,6 +65,7 @@ export const competitions: SeedCompetition[] = [
   { slug: "campeon-de-campeones-mx", name: "Campeón de Campeones", area: "México", apiQuery: "Campeon de Campeones", pais: "Mexico", alias: ["Supercopa MX", "Super Cup"], padre: "liga-mx", etiqueta: "Campeón de Campeones" },
   { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF", alias: ["CONCACAF Champions Cup", "CONCACAF Champions League", "Champions Cup", "Champions League"] },
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
+  { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "Intercontinental Cup", alias: ["FIFA Intercontinental Cup", "Intercontinental Cup", "Copa Intercontinental"] },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
@@ -74,7 +75,6 @@ export const competitions: SeedCompetition[] = [
   // La Primera B Metropolitana no está en Highlightly (revisado en diciembre de 2026).
   { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818, padre: "liga-profesional-argentina", etiqueta: "Federal A" },
   { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"], padre: "liga-profesional-argentina" },
-  { slug: "primera-d", name: "Primera D", area: "Argentina", apiQuery: "Primera D", pais: "Argentina", alias: ["Primera D Metropolitana"], padre: "liga-profesional-argentina" },
   { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },
 
   // Primeras divisiones de Sudamérica.

@@ -133,12 +133,6 @@ const REGLAS: Record<string, Regla[]> = {
     { desde: 2, hasta: 7, zona: Z.playoffAscenso },
     { desde: -1, hasta: -1, zona: Z.desafiliacion },
   ],
-  // Promocional Amateur (la ex Primera D): el 1.° de cada zona juega la final
-  // por el ascenso directo; del 2.° al 4.°, el Reducido.
-  "primera-d": [
-    { desde: 1, hasta: 1, zona: Z.finalAscenso },
-    { desde: 2, hasta: 4, zona: Z.playoffAscenso },
-  ],
   // Federal A 2026: cuatro zonas; pasan a la Zona Campeonato los 5 primeros
   // de la zona de 10 y los 4 primeros de las de 9 (más el mejor tercero, que
   // depende de las otras zonas). El resto va a la Reválida.

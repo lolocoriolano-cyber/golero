@@ -8,6 +8,7 @@ export const revalidate = 3600;
 /** A qué sección va cada zona de lib/site.ts. */
 const ZONAS: Array<{ titulo: string; areas: string[] }> = [
   { titulo: "Argentina", areas: ["Argentina"] },
+  { titulo: "Internacional", areas: ["Mundo"] },
   { titulo: "Sudamérica", areas: ["Sudamérica", "Brasil", "Uruguay", "Chile", "Colombia", "Paraguay", "Perú", "Ecuador", "Bolivia", "Venezuela"] },
   { titulo: "Europa", areas: ["Europa", "Inglaterra", "España", "Italia", "Alemania", "Francia", "Portugal", "Países Bajos"] },
   { titulo: "Selecciones", areas: ["Selecciones"] },

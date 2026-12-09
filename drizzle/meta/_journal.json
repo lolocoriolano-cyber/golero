@@ -204,6 +204,13 @@
       "when": 1796839024799,
       "tag": "0028_noticias",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796846365250,
+      "tag": "0029_sacar_primera_d",
+      "breakpoints": true
     }
   ]
 }
