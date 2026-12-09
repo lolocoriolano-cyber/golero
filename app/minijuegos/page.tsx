@@ -16,6 +16,16 @@ export default async function Page() {
       <div className="flex min-w-0 flex-col gap-4">
         <PageTitle>Minijuegos</PageTitle>
 
+        <Card title="Picadito ⚽ Nuevo" href="/minijuegos/picadito">
+          <p className="text-sm text-mut">
+            Fútbol en 2D al estilo HaxBall: elegí tu club y el color de la camiseta, y jugale a la computadora 1 contra 1 o 2 contra 2. Partidos de 3 minutos, con gol de oro si hay empate. Se juega con teclado o con el celular.
+          </p>
+          <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
+          <Link href="/minijuegos/picadito" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
+            Jugar
+          </Link>
+        </Card>
+
         <Card title="Adiviná el resultado" href="/minijuegos/resultado">
           <p className="text-sm text-mut">
             Te mostramos un partido de verdad: los dos equipos, la competencia y el año. Tenés{" "}

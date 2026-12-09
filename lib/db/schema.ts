@@ -703,3 +703,21 @@ export const news = mysqlTable(
   },
   (t) => [index("news_fecha_idx").on(t.publishedAt)],
 );
+
+/** Partidos de «Picadito» contra la computadora: se abren al empezar y se cierran al terminar. */
+export const picaditoPartidos = mysqlTable(
+  "picadito_partidos",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    porEquipo: int("por_equipo").notNull(),
+    dificultad: varchar("dificultad", { length: 10 }).notNull(),
+    clubId: int("club_id"),
+    startedAt: datetime("started_at", { mode: "date" }).notNull(),
+    finishedAt: datetime("finished_at", { mode: "date" }),
+    golesFavor: int("goles_favor"),
+    golesContra: int("goles_contra"),
+    puntos: int("puntos").notNull().default(0),
+  },
+  (t) => [index("picadito_user_idx").on(t.userId, t.startedAt)],
+);

@@ -264,4 +264,11 @@ export const migraciones: Migracion[] = [
       "ALTER TABLE `career_results` ADD `assists` int DEFAULT 0 NOT NULL;",
     ],
   },
+  {
+    nombre: "0031_picadito.sql",
+    sentencias: [
+      "CREATE TABLE `picadito_partidos` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`user_id` int NOT NULL,\n\t`por_equipo` int NOT NULL,\n\t`dificultad` varchar(10) NOT NULL,\n\t`club_id` int,\n\t`started_at` datetime NOT NULL,\n\t`finished_at` datetime,\n\t`goles_favor` int,\n\t`goles_contra` int,\n\t`puntos` int NOT NULL DEFAULT 0,\n\tCONSTRAINT `picadito_partidos_id` PRIMARY KEY(`id`)\n);",
+      "CREATE INDEX `picadito_user_idx` ON `picadito_partidos` (`user_id`,`started_at`);",
+    ],
+  },
 ];
