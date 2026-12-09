@@ -142,3 +142,21 @@ export function familiaDe(slug: string): Array<{ slug: string; etiqueta: string 
     ...hijas.map((h) => ({ slug: h.slug, etiqueta: h.etiqueta ?? h.name })),
   ];
 }
+
+/** País (con el nombre de la API, en inglés) de las zonas de las ligas nacionales. */
+const PAIS_DE_ZONA: Record<string, string> = {
+  Argentina: "Argentina", Brasil: "Brazil", Inglaterra: "England", España: "Spain", Italia: "Italy",
+  Alemania: "Germany", Francia: "France", Portugal: "Portugal", "Países Bajos": "Netherlands",
+  Uruguay: "Uruguay", Chile: "Chile", Colombia: "Colombia", Paraguay: "Paraguay", Perú: "Peru",
+  Ecuador: "Ecuador", Bolivia: "Bolivia", Venezuela: "Venezuela",
+};
+
+/**
+ * El país de una competición nacional, o null si es internacional (copas
+ * continentales, selecciones) o de varios países (MLS).
+ */
+export function paisDeCompeticion(slug: string): string | null {
+  const c = competitions.find((x) => x.slug === slug);
+  if (!c) return null;
+  return c.pais ?? PAIS_DE_ZONA[c.area] ?? null;
+}

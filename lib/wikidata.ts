@@ -17,6 +17,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { competitions, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
+import { paisDelClub } from "@/lib/pais-club";
 import { encontrarClub, mismoPais, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
 
 /**
@@ -56,8 +57,9 @@ export async function completarWikidata(cantidad = 3) {
   for (const t of pendientes) {
     // Manda el país del club. El del estadio solo si el club no tiene país, y
     // el estadio no se usa para comparar si queda en otro país.
-    const pais = t.country ?? t.paisEstadio;
-    const estadio = mismoPais(t.country, t.paisEstadio) ? t.estadio : null;
+    const paisClub = await paisDelClub(t.id);
+    const pais = paisClub ?? t.paisEstadio;
+    const estadio = mismoPais(paisClub, t.paisEstadio) ? t.estadio : null;
     let c: Elegido | null = null;
     try {
       c = await encontrarClub(t.name, pais, estadio);

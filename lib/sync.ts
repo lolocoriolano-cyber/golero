@@ -13,6 +13,7 @@ import {
 import { db } from "@/lib/db";
 import { competitions, dateSyncs, matchDetails, matchEvents, matches, matchLineups, standings, syncRuns, teams } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
+import { paisDelClub } from "@/lib/pais-club";
 import { mismoPais } from "@/lib/wikidata-clubes";
 
 const PAGINAS_MAX = 3;
@@ -701,7 +702,7 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
     // Solo se toma como estadio del club si queda en su país: en copas o
     // partidos en cancha neutral la API a veces trae la sede del rival, y así
     // Independiente de Avellaneda había quedado «en Sucre, Bolivia».
-    const paisClub = (await db.select({ c: teams.countryName }).from(teams).where(eq(teams.id, homeTeamId)).limit(1))[0]?.c;
+    const paisClub = await paisDelClub(homeTeamId);
     const paisSede = v && typeof v.country === "string" ? v.country : null;
     if (v && typeof v.name === "string" && v.name.trim() && mismoPais(paisClub, paisSede)) {
       const capacidad = Number(v.capacity);

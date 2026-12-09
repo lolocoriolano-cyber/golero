@@ -1,0 +1,2 @@
+-- La limpieza anterior también borró la sede de los clubes que la API marca con país «World». Para recuperarlas se vuelve a pedir el último partido de local de cada club sin sede (el detalle trae la sede).
+UPDATE `match_details` md JOIN `matches` m ON m.`id` = md.`match_id` JOIN (SELECT `home_team_id`, MAX(`kickoff_at`) AS k FROM `matches` WHERE `status` = 'finished' AND `home_team_id` NOT IN (SELECT `team_id` FROM `team_venues`) GROUP BY `home_team_id`) x ON x.`home_team_id` = m.`home_team_id` AND x.k = m.`kickoff_at` SET md.`events_synced_at` = NULL;

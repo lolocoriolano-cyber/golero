@@ -1,6 +1,12 @@
 /**
  * Búsqueda de clubes en Wikidata, sin nada de base de datos (ver lib/wikidata.ts).
  */
+/** Países que la API pone a los clubes que conoce por copas internacionales: no sirven. */
+export function paisUtil(p: string | null | undefined): string | null {
+  if (!p) return null;
+  return /^(world|international|internacional|europe|south america|north america|africa|asia)$/i.test(p.trim()) ? null : p;
+}
+
 /** ¿Es el mismo país? Si falta alguno de los dos, no se puede saber y se acepta. */
 export function mismoPais(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return true;
