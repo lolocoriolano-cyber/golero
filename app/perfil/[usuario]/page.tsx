@@ -93,7 +93,7 @@ export default async function Page({
         </div>
       </Card>
 
-      <Card title="Desafíos de escudos">
+      <Card title="Desafíos con amigos">
         {duelos.total === 0 ? (
           <p className="text-sm text-mut">Todavía no jugó ningún desafío.</p>
         ) : (

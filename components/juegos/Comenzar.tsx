@@ -6,13 +6,10 @@ import { DIFICULTADES } from "@/lib/juegos/reglas";
 
 const vacio: EstadoJuego = {};
 
-export type ListasEquipos = Record<number, Array<{ equipo: string; n: number }>>;
-
-export function Comenzar({ listas, fichas }: { listas: ListasEquipos; fichas: number }) {
+export function Comenzar({ fichas }: { fichas: number }) {
   const [estado, accion, pendiente] = useActionState(accionComenzar, vacio);
   const [dificultad, setDificultad] = useState(1);
   const sinFichas = fichas < 1;
-  const equipos = listas[dificultad] ?? [];
 
   return (
     <form action={accion} className="flex flex-col gap-5">
@@ -46,28 +43,6 @@ export function Comenzar({ listas, fichas }: { listas: ListasEquipos; fichas: nu
           ))}
         </div>
       </fieldset>
-
-      <div>
-        <label htmlFor="equipo" className="mb-1.5 block text-sm font-medium">
-          Equipo
-        </label>
-        <select
-          id="equipo"
-          name="equipo"
-          defaultValue=""
-          className="h-11 w-full rounded-[10px] border border-line bg-bg px-3 text-base md:text-sm"
-        >
-          <option value="">Cualquier equipo</option>
-          {equipos.map((e) => (
-            <option key={e.equipo} value={e.equipo}>
-              {e.equipo} ({e.n})
-            </option>
-          ))}
-        </select>
-        <p className="mt-1.5 text-xs text-mut">
-          Entre paréntesis, cuántos partidos tenemos de ese equipo en esta dificultad.
-        </p>
-      </div>
 
       {estado.error && (
         <p role="alert" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-[color:var(--live,#FF8A7A)]">

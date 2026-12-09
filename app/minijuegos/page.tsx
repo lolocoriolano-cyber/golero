@@ -40,15 +40,6 @@ export default async function Page() {
           </Link>
         </Card>
 
-        <Card title="Desafío de escudos" href="/amigos">
-          <p className="text-sm text-mut">
-            Jugá en vivo contra un amigo: 10 escudos, 15 segundos cada uno, y gana quien más acierta escribiendo el nombre del equipo. No gasta fichas.
-          </p>
-          <Link href="/amigos" className="mt-4 flex h-11 items-center justify-center rounded-[10px] border border-line px-4 text-sm font-semibold hover:text-acc">
-            Elegir un amigo
-          </Link>
-        </Card>
-
         {JUEGOS_OPCIONES.map((j) => (
           <Card key={j.id} title={j.nombre} href={`/minijuegos/${j.id}`}>
             <p className="text-sm text-mut">{j.resumen}</p>

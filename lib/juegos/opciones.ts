@@ -312,6 +312,16 @@ const GENERADORES: Record<string, (userId: number) => Promise<Generada | null>> 
   campana: generarCampana,
 };
 
+/**
+ * Una pregunta suelta para los desafíos entre amigos. No mira el historial de
+ * nadie (userId 0 no jugó nada) y no guarda nada: quien la use guarda lo suyo.
+ */
+export async function preguntaParaDesafio(juego: "ganador" | "tabla" | "campana") {
+  return GENERADORES[juego](0);
+}
+
+export type PreguntaDesafio = NonNullable<Awaited<ReturnType<typeof preguntaParaDesafio>>>;
+
 // ---------------------------------------------------------------------------
 // Jugadas
 // ---------------------------------------------------------------------------

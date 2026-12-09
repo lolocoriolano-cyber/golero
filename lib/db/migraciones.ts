@@ -130,4 +130,16 @@ export const migraciones: Migracion[] = [
       "CREATE TABLE `mission_claims` (\n\t`user_id` int NOT NULL,\n\t`mision_id` varchar(40) NOT NULL,\n\t`periodo` varchar(12) NOT NULL,\n\t`fichas` int NOT NULL,\n\t`claimed_at` datetime NOT NULL,\n\tCONSTRAINT `mission_claims_user_id_mision_id_periodo_pk` PRIMARY KEY(`user_id`,`mision_id`,`periodo`)\n);",
     ],
   },
+  {
+    nombre: "0013_perfect_liz_osborn.sql",
+    sentencias: [
+      "ALTER TABLE `duel_rounds` MODIFY COLUMN `team_id` int;",
+      "ALTER TABLE `duel_rounds` MODIFY COLUMN `team_name` varchar(120);",
+      "ALTER TABLE `duel_rounds` MODIFY COLUMN `logo_url` varchar(400);",
+      "ALTER TABLE `duel_rounds` ADD `question` text;",
+      "ALTER TABLE `duel_rounds` ADD `correct_id` varchar(40);",
+      "ALTER TABLE `duel_rounds` ADD `reveal` text;",
+      "ALTER TABLE `duels` ADD `kind` varchar(16) DEFAULT 'escudos' NOT NULL;",
+    ],
+  },
 ];

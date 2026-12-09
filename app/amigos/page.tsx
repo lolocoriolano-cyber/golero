@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { BotonesAmistad } from "@/components/amigos/Botones";
 import { FormAmigo } from "@/components/amigos/FormAmigo";
+import { FormDesafiar } from "@/components/amigos/FormDesafiar";
 import { Card, Escudo, PageTitle } from "@/components/ui";
-import { accionDesafiar, accionQuitarAmistad } from "@/lib/amigos/acciones";
+import { accionQuitarAmistad } from "@/lib/amigos/acciones";
 import { buscarUsuarios, misAmigos, relacionCon } from "@/lib/amigos/amigos";
 import { usuarioActual } from "@/lib/cuentas/sesion";
 
@@ -18,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
         <PageTitle>Mis amigos</PageTitle>
         <Card>
-          <p className="mb-4 text-sm text-mut">Con una cuenta podés agregar amigos y desafiarlos a adivinar escudos en vivo.</p>
+          <p className="mb-4 text-sm text-mut">Con una cuenta podés agregar amigos y desafiarlos en vivo.</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link href="/registro" className="flex h-11 flex-1 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">Crear una cuenta</Link>
             <Link href="/ingresar?volverA=/amigos" className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-line px-4 text-sm hover:text-acc">Ya tengo cuenta</Link>
@@ -106,11 +107,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                   <span className="truncate">@{p.usuario}</span>
                 </Link>
                 <div className="flex gap-2">
-                  <form action={accionDesafiar}>
-                    <input type="hidden" name="usuarioId" value={p.id} />
-                    <input type="hidden" name="volver" value="/amigos" />
-                    <button type="submit" className="h-10 rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">Desafiar</button>
-                  </form>
+                  <FormDesafiar usuarioId={p.id} volver="/amigos" id={`tipo-${p.id}`} />
                   <form action={accionQuitarAmistad}>
                     <input type="hidden" name="usuarioId" value={p.id} />
                     <input type="hidden" name="volver" value="/amigos" />

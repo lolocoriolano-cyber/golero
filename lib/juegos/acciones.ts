@@ -17,11 +17,9 @@ export async function accionComenzar(_previo: EstadoJuego, datos: FormData): Pro
   if (!usuario) return { error: "Tu sesión venció. Volvé a ingresar." };
 
   const dificultad = Number(datos.get("dificultad"));
-  const equipoCrudo = datos.get("equipo");
-  const equipo = typeof equipoCrudo === "string" && equipoCrudo.trim() ? equipoCrudo.trim() : null;
 
   try {
-    const r = await nuevaRonda(usuario.id, dificultad, equipo);
+    const r = await nuevaRonda(usuario.id, dificultad);
     if (!r.ok) return { error: r.error };
   } catch (e) {
     console.error("comenzar", e);

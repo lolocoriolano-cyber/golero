@@ -324,6 +324,8 @@ export const duels = mysqlTable(
     challengerId: int("challenger_id").notNull(),
     opponentId: int("opponent_id").notNull(),
     status: varchar("status", { length: 12 }).notNull().default("invitado"),
+    /** Tipo de desafío: escudos | ganador | tabla | campana | mixto. */
+    kind: varchar("kind", { length: 16 }).notNull().default("escudos"),
     totalRounds: int("total_rounds").notNull().default(10),
     currentRound: int("current_round").notNull().default(0),
     roundStartedAt: datetime("round_started_at", { mode: "date", fsp: 3 }),
@@ -346,9 +348,16 @@ export const duelRounds = mysqlTable(
   {
     duelId: int("duel_id").notNull(),
     n: int("n").notNull(),
-    teamId: int("team_id").notNull(),
-    teamName: varchar("team_name", { length: 120 }).notNull(),
-    logoUrl: varchar("logo_url", { length: 400 }).notNull(),
+    // Solo en «Escudos»; las preguntas de opciones usan `question`.
+    teamId: int("team_id"),
+    teamName: varchar("team_name", { length: 120 }),
+    logoUrl: varchar("logo_url", { length: 400 }),
+    /** Preguntas de opciones: enunciado, contexto, datos y opciones (sin la respuesta), en JSON. */
+    question: text("question"),
+    /** Id de la opción correcta. No sale del servidor hasta que cierra la ronda. */
+    correctId: varchar("correct_id", { length: 40 }),
+    /** Qué se muestra al revelar (título, líneas y fuente), en JSON. */
+    reveal: text("reveal"),
   },
   (t) => [primaryKey({ columns: [t.duelId, t.n] })],
 );

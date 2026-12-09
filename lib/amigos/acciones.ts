@@ -65,7 +65,7 @@ export async function accionQuitarAmistad(datos: FormData): Promise<void> {
 export async function accionDesafiar(datos: FormData): Promise<void> {
   const yo = await usuarioActual();
   if (!yo) redirect("/ingresar");
-  const r = await crearDuelo(yo.id, entero(datos.get("usuarioId")));
+  const r = await crearDuelo(yo.id, entero(datos.get("usuarioId")), texto(datos.get("tipo")) || "escudos");
   if (!r.ok) volverCon(texto(datos.get("volver")), r.error);
   redirect(`/duelo/${r.id}`);
 }

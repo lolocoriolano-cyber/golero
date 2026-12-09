@@ -115,20 +115,17 @@ export type InicioRonda = { ok: true; rondaId: number } | { ok: false; error: st
 export async function nuevaRonda(
   userId: number,
   dificultad: number,
-  equipo: string | null,
 ): Promise<InicioRonda> {
   if (![1, 2, 3].includes(dificultad)) return { ok: false, error: "Dificultad inválida." };
 
   const yaAbierta = await rondaAbierta(userId);
   if (yaAbierta) return { ok: true, rondaId: yaAbierta.rondaId };
 
-  const elegido = await elegirPartido(userId, dificultad, equipo);
+  const elegido = await elegirPartido(userId, dificultad);
   if (!elegido) {
     return {
       ok: false,
-      error: equipo
-        ? `No tenemos más partidos de ${equipo} en esa dificultad. Probá con otro equipo o con otra dificultad.`
-        : "No tenemos partidos cargados en esa dificultad todavía.",
+      error: "No tenemos partidos cargados en esa dificultad todavía.",
     };
   }
 
@@ -144,7 +141,6 @@ export async function nuevaRonda(
       juego: JUEGO,
       triviaMatchId: elegido,
       dificultad,
-      equipoFiltro: equipo,
       servidaEl: ahora,
       venceEl: vence,
     });
@@ -155,17 +151,14 @@ export async function nuevaRonda(
 }
 
 /** Un partido al azar que el usuario no haya jugado. Si ya los jugó todos, repite. */
-async function elegirPartido(userId: number, dificultad: number, equipo: string | null): Promise<number | null> {
-  const filtroEquipo = equipo
-    ? sql`AND (equipo_a = ${equipo} OR equipo_b = ${equipo})`
-    : sql``;
+async function elegirPartido(userId: number, dificultad: number): Promise<number | null> {
 
   for (const evitarRepetidos of [true, false]) {
     const sinRepetir = evitarRepetidos
       ? sql`AND id NOT IN (SELECT trivia_match_id FROM game_rounds WHERE user_id = ${userId})`
       : sql``;
     const filas = await db.execute(
-      sql`SELECT id FROM trivia_matches WHERE dificultad = ${dificultad} ${filtroEquipo} ${sinRepetir} ORDER BY RAND() LIMIT 1`,
+      sql`SELECT id FROM trivia_matches WHERE dificultad = ${dificultad} ${sinRepetir} ORDER BY RAND() LIMIT 1`,
     );
     const lista = (filas as unknown as Array<Array<{ id: number }>>)[0] ?? [];
     if (lista[0]?.id) return Number(lista[0].id);
@@ -245,19 +238,6 @@ export async function responder(
 export type { Puntaje };
 
 export const puntajeDe = (userId: number): Promise<Puntaje> => puntajeComun(userId, JUEGO);
-
-/** Equipos con suficientes partidos como para elegirlos en el filtro. */
-export async function equiposDisponibles(dificultad: number): Promise<Array<{ equipo: string; n: number }>> {
-  const filas = await db.execute(
-    sql`SELECT equipo, COUNT(*) AS n FROM (
-          SELECT equipo_a AS equipo FROM trivia_matches WHERE dificultad = ${dificultad}
-          UNION ALL
-          SELECT equipo_b AS equipo FROM trivia_matches WHERE dificultad = ${dificultad}
-        ) x GROUP BY equipo HAVING n >= 2 ORDER BY n DESC, equipo ASC`,
-  );
-  const lista = (filas as unknown as Array<Array<{ equipo: string; n: number }>>)[0] ?? [];
-  return lista.map((f) => ({ equipo: f.equipo, n: Number(f.n) }));
-}
 
 /** Cuántos partidos hay cargados, para avisar cuando todavía no hay nada. */
 export async function cuantosPartidos(): Promise<number> {

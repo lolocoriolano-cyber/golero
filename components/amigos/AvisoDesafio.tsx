@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { accionAceptarDuelo, accionCerrarDuelo } from "@/lib/duelos/acciones";
 
-type Pendientes = { autenticado: boolean; invitaciones: Array<{ id: number; de: string }>; enCurso: number | null };
+type Pendientes = { autenticado: boolean; invitaciones: Array<{ id: number; de: string; tipo: string }>; enCurso: number | null };
 
 /**
  * Avisa en cualquier página que un amigo te desafió. Pregunta cada 6 segundos,
@@ -71,7 +71,7 @@ export function AvisoDesafio() {
       {invitacion ? (
         <>
           <p className="text-sm">
-            <strong className="font-semibold text-acc">@{invitacion.de}</strong> te desafía a adivinar escudos en vivo.
+            <strong className="font-semibold text-acc">@{invitacion.de}</strong> te desafía en vivo: «{invitacion.tipo}».
           </p>
           {error && <p className="mt-1 text-xs text-mut">{error}</p>}
           <div className="mt-3 flex gap-2">

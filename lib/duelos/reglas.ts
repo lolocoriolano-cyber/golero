@@ -7,6 +7,33 @@
 export const RONDAS = 10;
 /** Tiempo para contestar cada escudo. */
 export const RONDA_MS = 15_000;
+/** Tiempo para contestar una pregunta de opciones (hay que leer el contexto). */
+export const RONDA_OPCIONES_MS = 20_000;
+
+/** Tipos de desafío entre amigos. «mixto» sortea cada pregunta entre los de opciones. */
+export type TipoDesafio = {
+  id: "escudos" | "ganador" | "tabla" | "campana" | "mixto";
+  nombre: string;
+  resumen: string;
+  /** Cómo se contesta: escribiendo el nombre o tocando una opción. */
+  modo: "texto" | "opciones";
+  /** «escudo» o «pregunta», para los textos de la pantalla. */
+  unidad: "escudo" | "pregunta";
+};
+
+export const TIPOS_DESAFIO: TipoDesafio[] = [
+  { id: "escudos", nombre: "Escudos", resumen: "Te mostramos un escudo y escribís de qué equipo es.", modo: "texto", unidad: "escudo" },
+  { id: "ganador", nombre: "¿Quién ganó?", resumen: "Un partido de verdad: ganó uno, ganó el otro o empataron.", modo: "opciones", unidad: "pregunta" },
+  { id: "tabla", nombre: "¿Quién tiene más puntos?", resumen: "Dos equipos de la misma tabla: elegí el que tiene más puntos.", modo: "opciones", unidad: "pregunta" },
+  { id: "campana", nombre: "¿De quién es esta campaña?", resumen: "Partidos, goles y puntos: adiviná a qué equipo pertenecen.", modo: "opciones", unidad: "pregunta" },
+  { id: "mixto", nombre: "Mixto", resumen: "Mezcla de preguntas de partidos y de tablas de posiciones.", modo: "opciones", unidad: "pregunta" },
+];
+
+export function tipoDesafio(id: string): TipoDesafio {
+  return TIPOS_DESAFIO.find((t) => t.id === id) ?? TIPOS_DESAFIO[0];
+}
+
+export const rondaMs = (tipo: string): number => (tipoDesafio(tipo).modo === "texto" ? RONDA_MS : RONDA_OPCIONES_MS);
 /** Cuánto se muestra la respuesta antes de pasar al escudo siguiente. */
 export const REVELA_MS = 4_000;
 /** Cuenta regresiva desde que el rival acepta hasta el primer escudo. */
@@ -21,8 +48,8 @@ export const PUNTOS_ACIERTO = 100;
 export const PUNTOS_RAPIDEZ_MAX = 50;
 
 /** 100 por acertar, más hasta 50 según cuánto tiempo sobraba. Errar o no contestar: 0. */
-export function puntosPorAcierto(restanteMs: number): number {
-  const fraccion = Math.max(0, Math.min(1, restanteMs / RONDA_MS));
+export function puntosPorAcierto(restanteMs: number, totalMs: number = RONDA_MS): number {
+  const fraccion = Math.max(0, Math.min(1, restanteMs / totalMs));
   return PUNTOS_ACIERTO + Math.round(PUNTOS_RAPIDEZ_MAX * fraccion);
 }
 

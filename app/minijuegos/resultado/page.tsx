@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Comenzar, type ListasEquipos } from "@/components/juegos/Comenzar";
+import { Comenzar } from "@/components/juegos/Comenzar";
 import { Jugar } from "@/components/juegos/Jugar";
 import { RankingLateral } from "@/components/juegos/RankingLateral";
 import { Card, NoData, PageTitle } from "@/components/ui";
@@ -8,7 +8,6 @@ import { FUENTES } from "@/lib/juegos/partidos-historicos";
 import {
   cerrarVencidas,
   cuantosPartidos,
-  equiposDisponibles,
   puntajeDe,
   rondaAbierta,
   SEGUNDOS,
@@ -51,15 +50,11 @@ export default async function Page() {
     );
   }
 
-  const [total, puntaje, ultima, e1, e2, e3] = await Promise.all([
+  const [total, puntaje, ultima] = await Promise.all([
     cuantosPartidos(),
     puntajeDe(usuario.id),
     ultimaJugada(usuario.id),
-    equiposDisponibles(1),
-    equiposDisponibles(2),
-    equiposDisponibles(3),
   ]);
-  const listas: ListasEquipos = { 1: e1, 2: e2, 3: e3 };
   const acierto = puntaje.jugadas > 0 ? Math.round((puntaje.aciertos / puntaje.jugadas) * 100) : null;
 
   return (
@@ -110,7 +105,7 @@ export default async function Page() {
         {total === 0 ? (
           <NoData>Todavía no hay partidos cargados para preguntar.</NoData>
         ) : (
-          <Comenzar listas={listas} fichas={usuario.estado.fichas} />
+          <Comenzar fichas={usuario.estado.fichas} />
         )}
       </Card>
 

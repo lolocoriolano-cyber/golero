@@ -1,10 +1,10 @@
 import {
   accionAceptarAmistad,
-  accionDesafiar,
   accionPedirAmistad,
   accionQuitarAmistad,
 } from "@/lib/amigos/acciones";
 import type { Relacion } from "@/lib/amigos/amigos";
+import { FormDesafiar } from "./FormDesafiar";
 
 const primario = "flex h-11 items-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg";
 const secundario = "flex h-11 items-center rounded-[10px] border border-line px-4 text-sm hover:text-acc";
@@ -52,10 +52,7 @@ export function BotonesAmistad({ relacion, usuarioId, volver }: { relacion: Rela
       )}
       {relacion === "amigos" && (
         <>
-          <form action={accionDesafiar}>
-            <Campos usuarioId={usuarioId} volver={volver} />
-            <button type="submit" className={primario}>Desafiar</button>
-          </form>
+          <FormDesafiar usuarioId={usuarioId} volver={volver} id={`tipo-${usuarioId}`} />
           <form action={accionQuitarAmistad}>
             <Campos usuarioId={usuarioId} volver={volver} />
             <button type="submit" className={secundario}>Quitar amigo</button>

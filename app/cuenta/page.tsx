@@ -139,7 +139,7 @@ export default async function Page() {
 
       <Card title="Amigos y desafíos">
         <p className="mb-4 text-sm text-mut">
-          Elegí un usuario para tener perfil público, agregar amigos y desafiarlos a adivinar escudos en vivo.
+          Elegí un usuario para tener perfil público, agregar amigos y desafiarlos en vivo con escudos, partidos y tablas de posiciones.
         </p>
         <FormUsuario actual={usuario.username} />
         {usuario.username && (

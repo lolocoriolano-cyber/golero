@@ -59,7 +59,7 @@ export default async function Home() {
 
         <Card title="Minijuegos" href="/minijuegos">
           <p className="text-sm text-mut">
-            Adiviná el resultado de un partido en {SEGUNDOS} segundos y subí en el ranking. También hay juegos de opciones y desafíos de escudos con amigos.
+            Adiviná el resultado de un partido en {SEGUNDOS} segundos y subí en el ranking. También hay juegos de opciones y desafíos en vivo con amigos.
           </p>
           {ranking.length > 0 && (
             <ol className="mt-3 flex flex-col">
