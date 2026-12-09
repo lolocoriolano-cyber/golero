@@ -65,6 +65,11 @@ export const FUERZA_LIGA: Record<string, number> = {
   bundesliga: 4,
   "premier-league": 4.5,
   laliga: 4.5,
+  // Torneos con clubes de varios países: sirven para sumar equipos de otras ligas.
+  "champions-league": 4.2,
+  "europa-league": 3.6,
+  "copa-libertadores": 3.2,
+  "copa-sudamericana": 2.6,
 };
 
 /** Fuerza de un club: base de la liga más hasta 1 punto según el puesto (0 = primero, 1 = último). */
@@ -94,10 +99,10 @@ const normal = (azar: Azar) => (azar() + azar() + azar() - 1.5) * 2; // ~N(0,1) 
 
 /** Cuánto crece (o baja) un jugador por edad, antes de ajustar. */
 function cambioBase(edad: number): number {
-  if (edad <= 19) return 2.7;
-  if (edad <= 23) return 2.2;
-  if (edad <= 27) return 1.0;
-  if (edad <= 30) return 0.2;
+  if (edad <= 19) return 3.3;
+  if (edad <= 23) return 2.7;
+  if (edad <= 27) return 1.4;
+  if (edad <= 30) return 0.4;
   if (edad <= 33) return -1.0;
   return -2.0;
 }
@@ -144,7 +149,7 @@ export function simularTemporada(
   if (lesion) cambio -= 1.5;
   cambio += normal(azar) * 0.7;
   // Arriba cuesta cada vez más: la 99 no se regala.
-  if (cambio > 0) cambio *= limitar((VALORACION_MAX + 1 - valoracion) / 24, 0.1, 1);
+  if (cambio > 0) cambio *= limitar((VALORACION_MAX + 1 - valoracion) / 22, 0.13, 1);
 
   const despues = limitar(Math.round(valoracion + cambio), 45, VALORACION_MAX);
   return { goles, despues, nota: nota.length ? nota.join(" · ") : null };
