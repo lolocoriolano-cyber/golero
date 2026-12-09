@@ -13,7 +13,7 @@ export default function Page() {
           <p><strong>La media (60 a 99)</strong> de cada jugador la calcula Golero con el nivel de su club y su liga, cuántos partidos fue titular y, en los de campo, sus goles por partido. No es un dato oficial. Los jugadores que juegan en Europa llegan hasta 94 y los de Sudamérica y el resto hasta 82. Las 5 opciones mezclan jugadores de las dos zonas, de ligas distintas (si una opción te da química con alguien de tu equipo, se marca con 🔗) y los muy buenos salen con poca probabilidad. La de los DT también es una estimación de Golero.</p>
           <p><strong>La química</strong> de cada titular va de 0 a 3 y suma a su media; la del equipo es la suma de los 11 (hasta 33):</p>
           <ul className="list-disc pl-5">
-            <li>Si hay 3 o más titulares de su misma liga (él incluido), ya tiene los 3. Con 2 tiene 1.</li>
+            <li>Liga: 1 si es el único de su liga, 2 si hay dos titulares de su liga (él incluido) y 3 si hay tres o más.</li>
             <li>+1 por cada compañero de su mismo club (hasta +2).</li>
             <li>+1 si tu DT es de su misma liga o del país de su club.</li>
           </ul>

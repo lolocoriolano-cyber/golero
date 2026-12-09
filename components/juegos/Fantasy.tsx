@@ -99,7 +99,7 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
 
           <section className="rounded-[14px] border border-line bg-card p-3">
             <Cancha plantel={e.plantel} activo={abierto?.lugar ?? null} onTocar={abrir} />
-            <p className="mt-2 text-[11px] text-mut">Línea llena: mismo club. Punteada: misma liga. Cada jugador da hasta 3 de química: con 3 titulares de la misma liga ya tiene los 3.</p>
+            <p className="mt-2 text-[11px] text-mut">Línea llena: mismo club. Punteada: misma liga. Cada jugador da hasta 3 de química: uno de su liga da 1, dos dan 2 y tres o más dan 3.</p>
             <h3 className="mb-2 mt-4 text-sm font-semibold">DT</h3>
             <button type="button" onClick={() => abrir(LUGAR_DT)} disabled={!!dt} className={`flex min-h-[56px] w-full items-center gap-3 rounded-[10px] border px-3 text-left ${dt ? "border-line bg-bg" : abierto?.lugar === LUGAR_DT ? "border-acc" : "border-dashed border-line text-mut hover:border-acc"}`}>
               {dt ? (
