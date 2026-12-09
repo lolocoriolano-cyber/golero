@@ -139,8 +139,9 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
   const { cuotas, intervalos } = await repartoActual();
 
   // Si se agregaron competiciones a lib/site.ts, se buscan sin esperar la semana
-  // entera; las que la API no encuentre se reintentan cada 6 horas.
-  if (cargadas < semilla.length && !excluir.includes("discover") && (await desdeUltima("discover")) >= 6 * 60 * 60 * 1000) {
+  // entera; las que la API no encuentre se reintentan cada 30 minutos (cuesta
+  // una o dos consultas por país, y las que tienen id fijo no gastan nada).
+  if (cargadas < semilla.length && !excluir.includes("discover") && (await desdeUltima("discover")) >= 30 * 60 * 1000) {
     return "discover";
   }
 
