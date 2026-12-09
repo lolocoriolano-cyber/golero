@@ -17,7 +17,7 @@ const ligas = semilla.map((c, i) => ({
   name: c.apiQuery ?? c.name,
   logo: `https://ejemplo.invalid/liga-${i}.png`,
   season: 2026,
-  country: { name: c.area, code: "XX", logo: null },
+  country: { name: c.pais ?? c.area, code: "XX", logo: null },
 }));
 
 const equipo = (n: number) => ({
@@ -65,8 +65,12 @@ const servidor = createServer((req, res) => {
 
   if (url.pathname.endsWith("/leagues")) {
     const nombre = (q.get("leagueName") ?? "").toLowerCase();
-    const encontradas = nombre ? ligas.filter((l) => l.name.toLowerCase().includes(nombre)) : ligas;
-    return responder({ data: encontradas.slice(0, Number(q.get("limit") ?? 10)) });
+    const pais = (q.get("countryName") ?? "").toLowerCase();
+    const offset = Number(q.get("offset") ?? 0);
+    const encontradas = ligas
+      .filter((l) => !nombre || l.name.toLowerCase().includes(nombre))
+      .filter((l) => !pais || l.country.name.toLowerCase() === pais);
+    return responder({ data: encontradas.slice(offset, offset + Number(q.get("limit") ?? 10)) });
   }
 
   if (url.pathname.endsWith("/matches")) {

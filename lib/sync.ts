@@ -323,7 +323,9 @@ export async function competicionMasVieja() {
 
 /**
  * Busca en la API los ids de las competiciones de lib/site.ts.
- * Una consulta por nombre. Se corre una vez y después casi nunca.
+ * Las que tienen país se eligen de la lista de ligas de ese país (una o dos
+ * consultas por país); las demás, por nombre. Lo que no aparece queda anotado
+ * en `sinResultado` con las ligas que sí tiene ese país, para fijar el id a mano.
  */
 export async function discoverCompetitions(counter: RequestCounter, soloFaltantes = true) {
   const yaEstan = await idsSeguidos();
@@ -339,12 +341,19 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
 
   // Tope de búsquedas por corrida: lo que falte se busca en la siguiente.
   let busquedas = 0;
-  const MAX_BUSQUEDAS = 25;
+  const MAX_BUSQUEDAS = 40;
   // Equipos femeninos, juveniles y reservas no son lo que buscamos.
   const noSirve = /women|femenin|youth|\bu-?\d{2}\b|reserve|sub-?\d{2}/i;
 
+  type LigaApi = { id?: number; name?: string; country?: { name?: string; code?: string }; logo?: string; season?: number };
+  // Una sola lista por país en cada corrida, aunque se busquen varias ligas de ahí.
+  const porPais = new Map<string, LigaApi[]>();
+  const usados = await db.select({ id: competitions.id, slug: competitions.slug }).from(competitions);
+  const idsUsados = new Map(usados.map((u) => [u.id, u.slug]));
+
   for (const [i, c] of semilla.entries()) {
     if (soloFaltantes && slugs.has(c.slug)) continue;
+    if (typeof c.apiId === "number") idsUsados.set(c.apiId, c.slug);
 
     // Si ya sabemos el id (fijado a mano tras revisar los candidatos), no se gasta consulta.
     if (typeof c.apiId === "number") {
@@ -372,27 +381,65 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
 
     if ((await remaining()) <= 2) break;
     if (busquedas >= MAX_BUSQUEDAS) break;
-    busquedas++;
 
     const buscado = c.apiQuery ?? c.name;
-    const payload = await apiGet("leagues", { leagueName: buscado, limit: c.pais ? 40 : 10 }, counter);
-    let lista = unwrapList<{ id?: number; name?: string; country?: { name?: string; code?: string }; logo?: string; season?: number }>(payload);
-    // Con país conocido, solo valen los candidatos de ese país (y no los femeninos o juveniles).
-    if (c.pais) lista = lista.filter((l) => normal(l.country?.name) === normal(c.pais) && !noSirve.test(l.name ?? ""));
+    const nombres = [buscado, ...(c.alias ?? [])].map(normal);
+    let lista: LigaApi[];
 
-    if (lista.length === 0) {
-      sinResultado.push(c.name);
-      continue;
+    if (c.pais) {
+      // Con país conocido se pide la lista entera de ese país y se elige acá.
+      // Antes se buscaba por nombre con tope de 40 y recién después se filtraba
+      // por país: hay decenas de «Primera Division» en el mundo y la de Uruguay
+      // o Chile quedaba fuera de esos 40, así que nunca aparecía.
+      let delPais = porPais.get(normal(c.pais));
+      if (!delPais) {
+        delPais = [];
+        for (let pagina = 0; pagina < 4; pagina++) {
+          if ((await remaining()) <= 2 || busquedas >= MAX_BUSQUEDAS) break;
+          busquedas++;
+          const payload = await apiGet("leagues", { countryName: c.pais, limit: 100, offset: pagina * 100 }, counter);
+          const parte = unwrapList<LigaApi>(payload);
+          delPais.push(...parte);
+          if (parte.length < 100) break;
+        }
+        porPais.set(normal(c.pais), delPais);
+      }
+      lista = delPais.filter((l) => normal(l.country?.name) === normal(c.pais) && !noSirve.test(l.name ?? ""));
+
+      // Si el país no trajo nada (puede llamarse distinto en la API), se vuelve
+      // a la búsqueda por nombre, ahora con el nombre y el país juntos.
+      if (lista.length === 0 && busquedas < MAX_BUSQUEDAS) {
+        busquedas++;
+        const payload = await apiGet("leagues", { leagueName: buscado, limit: 100 }, counter);
+        lista = unwrapList<LigaApi>(payload).filter(
+          (l) => normal(l.country?.name) === normal(c.pais) && !noSirve.test(l.name ?? ""),
+        );
+      }
+    } else {
+      busquedas++;
+      const payload = await apiGet("leagues", { leagueName: buscado, limit: 10 }, counter);
+      lista = unwrapList<LigaApi>(payload);
     }
 
-    // Preferimos el nombre exacto; si hay varias (hay muchas "Serie A"),
-    // la primera queda elegida y los candidatos se registran para revisarlos.
-    const conId = lista.filter((l) => typeof l.id === "number");
-    const elegida = conId.find((l) => normal(l.name) === normal(buscado)) ?? conId[0];
+    // No reusar un id que ya ocupa otra competición nuestra (la «Primera B» de
+    // Chile no puede quedar también como la de Colombia, por ejemplo).
+    const conId = lista.filter((l) => typeof l.id === "number" && (!idsUsados.has(l.id) || idsUsados.get(l.id) === c.slug));
+
+    // Del más seguro al menos seguro: nombre exacto, empieza igual, lo contiene.
+    // Con país, nunca se elige «la primera que vino»: si no hay parecido, se
+    // deja anotado qué ligas tiene ese país para fijar el id a mano.
+    const elegida =
+      conId.find((l) => nombres.includes(normal(l.name))) ??
+      conId.find((l) => nombres.some((n) => normal(l.name).startsWith(n))) ??
+      conId.find((l) => nombres.some((n) => normal(l.name).includes(n))) ??
+      (c.pais ? undefined : conId[0]);
+
     if (!elegida || typeof elegida.id !== "number") {
-      sinResultado.push(c.name);
+      const vistas = lista.slice(0, 30).map((l) => `${l.name ?? "?"} (${l.id ?? "?"})`);
+      sinResultado.push(vistas.length ? `${c.name} — en ${c.pais ?? "la API"} hay: ${vistas.join(", ")}` : `${c.name} — la API no devolvió ligas`);
       continue;
     }
+    idsUsados.set(elegida.id, c.slug);
 
     await db
       .insert(competitions)
