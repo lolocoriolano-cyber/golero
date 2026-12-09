@@ -3,10 +3,16 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { careerResults, careerRuns } from "@/lib/db/schema";
 import { nombreSirve } from "@/lib/duelos/reglas";
-import { carreraNueva, firmar, FUERZA_LIGA, fuerzaClub, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
+import { carreraNueva, firmar, FUERZA_LIGA, fuerzaClub, PAIS_DE_LIGA, paisDe, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
 
 const ZONA_EU = new Set(["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "champions-league", "europa-league"]);
-const zonaDe = (slug: string): Zona => (ZONA_EU.has(slug) ? "EU" : slug === "mls" ? "OT" : "SA");
+const zonaDe = (slug: string): Zona => {
+  if (ZONA_EU.has(slug)) return "EU";
+  if (slug === "mls") return "OT";
+  const pais = PAIS_DE_LIGA[slug];
+  if (pais && paisDe(pais).conf === "UEFA") return "EU";
+  return "SA";
+};
 
 export const MIN_CLUBES = 24;
 
@@ -27,11 +33,15 @@ export async function poolDeClubes(): Promise<ClubBase[]> {
   const tam = new Map<string, number>();
   for (const f of lista) tam.set(`${f.slug}|${f.grupo}`, (tam.get(`${f.slug}|${f.grupo}`) ?? 0) + 1);
 
+  // País de cada club: el de su liga local (los torneos de varios países no cuentan).
+  const paisDeClub = new Map<number, string>();
+  for (const f of lista) if (PAIS_DE_LIGA[f.slug]) paisDeClub.set(f.id, PAIS_DE_LIGA[f.slug]);
+
   const vistos = new Map<number, ClubBase>();
   for (const f of lista) {
     const n = tam.get(`${f.slug}|${f.grupo}`) ?? 1;
     const rel = n > 1 ? (f.puesto - 1) / (n - 1) : 0.5;
-    const club: ClubBase = { id: f.id, nombre: f.nombre, escudo: f.escudo, liga: f.liga, slug: f.slug, zona: zonaDe(f.slug), q: Math.round((1 - rel) * 100) / 100, fuerza: fuerzaClub(f.slug, rel) };
+    const club: ClubBase = { id: f.id, pais: paisDeClub.get(f.id) ?? "", nombre: f.nombre, escudo: f.escudo, liga: f.liga, slug: f.slug, zona: zonaDe(f.slug), q: Math.round((1 - rel) * 100) / 100, fuerza: fuerzaClub(f.slug, rel) };
     const previo = vistos.get(f.id);
     if (!previo || club.fuerza > previo.fuerza) vistos.set(f.id, club);
   }

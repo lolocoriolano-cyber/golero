@@ -81,6 +81,18 @@ export const competitions: SeedCompetition[] = [
   { slug: "copa-ecuador", name: "Copa Ecuador", area: "Ecuador", apiQuery: "Copa Ecuador", pais: "Ecuador" },
   { slug: "copa-venezuela", name: "Copa Venezuela", area: "Venezuela", apiQuery: "Copa Venezuela", pais: "Venezuela" },
   { slug: "copa-bolivia", name: "Copa Bolivia", area: "Bolivia", apiQuery: "Copa Bolivia", pais: "Bolivia" },
+  // Segundas divisiones: sirven para que «Carrera de futbolista» arranque en la B del país elegido.
+  { slug: "brasileirao-serie-b", name: "Brasileirão Serie B", area: "Brasil", apiQuery: "Serie B", pais: "Brazil" },
+  { slug: "championship", name: "Championship", area: "Inglaterra", apiQuery: "Championship", pais: "England" },
+  { slug: "laliga-2", name: "LaLiga 2", area: "España", apiQuery: "La Liga 2", pais: "Spain" },
+  { slug: "serie-b", name: "Serie B", area: "Italia", apiQuery: "Serie B", pais: "Italy" },
+  { slug: "2-bundesliga", name: "2. Bundesliga", area: "Alemania", apiQuery: "2. Bundesliga", pais: "Germany" },
+  { slug: "ligue-2", name: "Ligue 2", area: "Francia", apiQuery: "Ligue 2", pais: "France" },
+  { slug: "liga-portugal-2", name: "Liga Portugal 2", area: "Portugal", apiQuery: "Liga Portugal 2", pais: "Portugal" },
+  { slug: "eerste-divisie", name: "Eerste Divisie", area: "Países Bajos", apiQuery: "Eerste Divisie", pais: "Netherlands" },
+  { slug: "segunda-uruguay", name: "Segunda División de Uruguay", area: "Uruguay", apiQuery: "Segunda Division", pais: "Uruguay" },
+  { slug: "primera-b-chile", name: "Primera B de Chile", area: "Chile", apiQuery: "Primera B", pais: "Chile" },
+  { slug: "primera-b-colombia", name: "Primera B de Colombia", area: "Colombia", apiQuery: "Primera B", pais: "Colombia" },
 ];
 
 /** Dirección pública del sitio, para el sitemap y los enlaces al compartir. */

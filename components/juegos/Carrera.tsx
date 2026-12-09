@@ -36,6 +36,7 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
           <h2 className="font-display text-lg font-bold">
             {c.historia.length === 0 ? `A los ${c.edad}, ¿dónde empezás?` : `Tenés ${c.edad} años: elegí tu próximo club`}
           </h2>
+          {c.historia.length === 0 && c.aviso && <p className="text-xs text-mut">{c.aviso}</p>}
           {c.ofertas?.map((o, i) => (
             <OfertaCard key={o.id} o={o} disabled={ocupado} onElegir={() => correr(() => accionFirmarOferta(i))} />
           ))}

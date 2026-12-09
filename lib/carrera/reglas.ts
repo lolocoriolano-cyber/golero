@@ -82,6 +82,8 @@ export type Zona = "SA" | "EU" | "OT";
 
 export type ClubBase = {
   id: number;
+  /** País del club (el de su liga local), en español; vacío si no se sabe. */
+  pais: string;
   nombre: string;
   escudo: string | null;
   liga: string;
@@ -141,6 +143,8 @@ export type Carrera = {
   historia: Temporada[];
   ofertas: Oferta[] | null;
   terminada: boolean;
+  /** Si no hay clubes del país elegido, se avisa de dónde salen las ofertas. */
+  aviso?: string | null;
 };
 
 /** El año del calendario de cada edad: la carrera arranca en 2026. */
@@ -152,6 +156,18 @@ export const VALORACION_SELECCION = 83;
 /** Fuerza base por liga (slug de lib/site.ts). Lo que no figura vale 2. */
 export const FUERZA_LIGA: Record<string, number> = {
   "primera-nacional": 1,
+  "primera-b-metropolitana": 0.8,
+  "brasileirao-serie-b": 1.2,
+  championship: 1.5,
+  "laliga-2": 1.3,
+  "serie-b": 1.3,
+  "2-bundesliga": 1.3,
+  "ligue-2": 1.2,
+  "liga-portugal-2": 1.1,
+  "eerste-divisie": 1.1,
+  "segunda-uruguay": 1,
+  "primera-b-chile": 1,
+  "primera-b-colombia": 1,
   "liga-uruguaya": 2,
   "liga-chilena": 2,
   "liga-colombiana": 2,
@@ -173,6 +189,21 @@ export const FUERZA_LIGA: Record<string, number> = {
   "europa-league": 3.6,
   "copa-libertadores": 3.2,
   "copa-sudamericana": 2.6,
+};
+
+/** Segundas divisiones: no juegan copas continentales. */
+export const LIGAS_B = new Set(["primera-nacional", "primera-b-metropolitana", "brasileirao-serie-b", "championship", "laliga-2", "serie-b", "2-bundesliga", "ligue-2", "liga-portugal-2", "eerste-divisie", "segunda-uruguay", "primera-b-chile", "primera-b-colombia"]);
+
+/** País (en español) de cada liga local. Los torneos de varios países no figuran. */
+export const PAIS_DE_LIGA: Record<string, string> = {
+  "primera-nacional": "Argentina", "primera-b-metropolitana": "Argentina", "liga-profesional-argentina": "Argentina",
+  brasileirao: "Brasil", "brasileirao-serie-b": "Brasil",
+  "liga-uruguaya": "Uruguay", "segunda-uruguay": "Uruguay", "liga-chilena": "Chile", "primera-b-chile": "Chile",
+  "liga-colombiana": "Colombia", "primera-b-colombia": "Colombia", "liga-paraguaya": "Paraguay", "liga-peruana": "Perú",
+  "liga-ecuatoriana": "Ecuador", "liga-boliviana": "Bolivia", "liga-venezolana": "Venezuela",
+  "premier-league": "Inglaterra", championship: "Inglaterra", laliga: "España", "laliga-2": "España",
+  "serie-a": "Italia", "serie-b": "Italia", bundesliga: "Alemania", "2-bundesliga": "Alemania",
+  "ligue-1": "Francia", "ligue-2": "Francia", "liga-portugal-2": "Portugal", "eerste-divisie": "Países Bajos", mls: "Estados Unidos",
 };
 
 /** Fuerza de un club: base de la liga más hasta 1 punto según el puesto (0 = primero, 1 = último). */
@@ -216,13 +247,14 @@ const MULT_ASIST: Record<Posicion, number> = { delantero: 0.5, mediocampista: 1,
 
 /** Con qué copa continental compite un club (y desde qué puesto de su tabla). */
 export function copaDe(club: Pick<ClubBase, "slug" | "zona" | "q">): { copa: TrofeoClave; qmin: number } | null {
+  if (LIGAS_B.has(club.slug)) return null;
   const grandes = ["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1"];
   if (club.slug === "champions-league") return { copa: "champions", qmin: 0 };
   if (club.slug === "europa-league") return { copa: "europa", qmin: 0 };
   if (club.slug === "copa-libertadores") return { copa: "libertadores", qmin: 0 };
   if (club.slug === "copa-sudamericana") return { copa: "sudamericana", qmin: 0 };
   if (grandes.includes(club.slug)) return club.q >= 0.6 ? { copa: "champions", qmin: 0.6 } : club.q >= 0.35 ? { copa: "europa", qmin: 0.35 } : null;
-  if (club.zona === "SA" && club.slug !== "primera-nacional") {
+  if (club.zona === "SA") {
     const grande = club.slug === "brasileirao" || club.slug === "liga-profesional-argentina";
     const corte = grande ? 0.55 : 0.7;
     const corteSud = grande ? 0.2 : 0.3;
@@ -399,7 +431,7 @@ export function simularTemporada(
  * (cinco desde los 18) alrededor de lo que te corresponde: algunos por debajo,
  * uno justo y uno o dos más grandes. Cada una trae su contrato de 1 a 3 años.
  */
-export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[], azar: Azar, evitarId: number | null = null): Oferta[] {
+export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[], azar: Azar, evitarId: number | null = null, pais: string | null = null): Oferta[] {
   const disponibles = pool.filter((c) => c.id !== evitarId);
   const aniosAzar = (): 1 | 2 | 3 => (Math.floor(azar() * 3) + 1) as 1 | 2 | 3;
   const barajar = <T>(xs: T[]) => {
@@ -412,7 +444,11 @@ export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[],
   };
 
   if (edad <= EDAD_INICIAL) {
-    const flojos = [...disponibles].sort((a, b) => a.fuerza - b.fuerza).slice(0, 12);
+    const masFlojos = (xs: ClubBase[]) => [...xs].sort((a, b) => a.fuerza - b.fuerza).slice(0, 12);
+    const propios = pais ? disponibles.filter((c) => c.pais === pais) : [];
+    const propiosB = propios.filter((c) => LIGAS_B.has(c.slug));
+    // 1) clubes de la B del país; 2) los más flojos del país; 3) los más flojos de todos.
+    const flojos = propiosB.length >= 3 ? masFlojos(propiosB) : propios.length >= 3 ? masFlojos(propios) : masFlojos(disponibles);
     const elegidos = barajar(flojos).slice(0, 3);
     // Los tres primeros contratos tienen años distintos para que se pueda elegir.
     return elegidos.map((c, i) => ({ ...c, anios: ((i % 3) + 1) as 1 | 2 | 3 }));
@@ -440,6 +476,8 @@ export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[],
 const trofeosVacios = (): Record<TrofeoClave, number> => ({ liga: 0, champions: 0, europa: 0, libertadores: 0, sudamericana: 0, mundial: 0, continental: 0 });
 
 export function carreraNueva(perfil: Perfil, pool: ClubBase[], azar: Azar): Carrera {
+  const ofertas = armarOfertas(VALORACION_INICIAL, EDAD_INICIAL, pool, azar, null, perfil.pais);
+  const propias = ofertas.filter((o) => o.pais === perfil.pais).length;
   return {
     perfil,
     edad: EDAD_INICIAL,
@@ -454,7 +492,8 @@ export function carreraNueva(perfil: Perfil, pool: ClubBase[], azar: Azar): Carr
     trofeos: trofeosVacios(),
     premios: { balon: 0, bota: 0, guante: 0 },
     historia: [],
-    ofertas: armarOfertas(VALORACION_INICIAL, EDAD_INICIAL, pool, azar),
+    ofertas,
+    aviso: propias < 3 ? `Todavía no tenemos la segunda división de ${perfil.pais}: tus primeras ofertas son de clubes de otros países.` : null,
     terminada: false,
   };
 }
