@@ -244,31 +244,35 @@ function Final({ c, onNueva, ocupado }: { c: TCarrera; onNueva: () => void; ocup
 }
 
 /**
- * Contador de la media: pasa por cada número, de a uno (70, 71, 72… 76),
- * con una pausa corta entre cada uno para que se vea subir.
+ * Contador: pasa por cada número, de a uno (70, 71, 72… 76), con una pausa
+ * entre cada uno para que se vea subir. Cuenta siempre, aunque el teléfono
+ * tenga «reducir animaciones»: es un número que cambia, no un movimiento.
  */
-function useContador(desde: number, hasta: number, activo: boolean) {
+function useContador(desde: number, hasta: number, activo: boolean, total = 2400, minimo = 120, maximo = 350) {
   const [valor, setValor] = useState(desde);
   useEffect(() => {
-    if (!activo) return;
-    const reducir = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reducir || desde === hasta) {
+    if (!activo) {
+      setValor(desde);
+      return;
+    }
+    if (desde === hasta) {
       setValor(hasta);
       return;
     }
     const dir = hasta > desde ? 1 : -1;
     const pasos = Math.abs(hasta - desde);
-    // Entre 120 y 350 ms por número: una subida chica se ve lenta y una grande no aburre.
-    const pausa = Math.max(120, Math.min(350, Math.round(2400 / pasos)));
+    const pausa = Math.max(minimo, Math.min(maximo, Math.round(total / pasos)));
+    // Con muchos números (200 goles), saltea de a varios para no tardar de más.
+    const salto = Math.max(1, Math.ceil((pasos * pausa) / (total * 1.5)));
     let actual = desde;
     setValor(desde);
     const id = setInterval(() => {
-      actual += dir;
+      actual = dir > 0 ? Math.min(hasta, actual + salto) : Math.max(hasta, actual - salto);
       setValor(actual);
       if (actual === hasta) clearInterval(id);
     }, pausa);
     return () => clearInterval(id);
-  }, [desde, hasta, activo]);
+  }, [desde, hasta, activo, total, minimo, maximo]);
   return valor;
 }
 
@@ -278,7 +282,7 @@ function useContador(desde: number, hasta: number, activo: boolean) {
  * los títulos (o telarañas si no hubo) y al final goles y asistencias.
  * Si el contrato fue de varios años, suma todas esas temporadas.
  */
-function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; portero: boolean; onCerrar: () => void }) {
+export function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; portero: boolean; onCerrar: () => void }) {
   const primera = temporadas[0];
   const ultima = temporadas[temporadas.length - 1];
   const [paso, setPaso] = useState(0);
@@ -287,6 +291,10 @@ function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; p
   const titulos = temporadas.flatMap((t) => [...t.trofeos, ...t.premios]);
   const suma = (f: (t: Temporada) => number) => temporadas.reduce((a, t) => a + f(t), 0);
   const subio = ultima.despues - primera.antes;
+  const numA = portero ? suma((t) => t.salvadas) : suma((t) => t.goles);
+  const numB = portero ? suma((t) => t.vallas) : suma((t) => t.asist);
+  const contA = useContador(0, numA, paso >= 2, 1500, 40, 250);
+  const contB = useContador(0, numB, paso >= 2, 1500, 40, 250);
 
   // Los títulos aparecen cuando el contador terminó; goles y asistencias, después.
   useEffect(() => {
@@ -340,15 +348,15 @@ function Balance({ temporadas, portero, onCerrar }: { temporadas: Temporada[]; p
         <div className={`mt-4 grid grid-cols-2 gap-2 ${aparecer(paso >= 2)}`}>
           <div className="rounded-[10px] border border-line bg-bg px-2 py-2">
             <p className="text-[11px] text-mut">{portero ? "Salvadas" : "Goles"}</p>
-            <p className="font-display text-3xl font-bold tabular-nums">{portero ? suma((t) => t.salvadas) : suma((t) => t.goles)}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{contA}</p>
           </div>
           <div className="rounded-[10px] border border-line bg-bg px-2 py-2">
             <p className="text-[11px] text-mut">{portero ? "Vallas invictas" : "Asistencias"}</p>
-            <p className="font-display text-3xl font-bold tabular-nums">{portero ? suma((t) => t.vallas) : suma((t) => t.asist)}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{contB}</p>
           </div>
         </div>
 
-        <button type="button" onClick={onCerrar} className={`mt-5 h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg ${aparecer(paso >= 2)}`}>
+        <button type="button" onClick={onCerrar} className={`mt-5 h-11 w-full rounded-[10px] bg-acc px-4 font-semibold text-bg ${aparecer(paso >= 2 && contA === numA && contB === numB)}`}>
           Seguir
         </button>
       </div>
