@@ -348,8 +348,9 @@ export async function competicionMasVieja() {
     .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug, standingsSyncedAt: competitions.standingsSyncedAt })
     .from(competitions)
     .orderBy(
-      sql`(SELECT COUNT(*) FROM standings s WHERE s.competition_id = competitions.id) > 0,
-          standings_synced_at IS NOT NULL,
+      // Primero las nunca intentadas; después, la que lleva más tiempo sin
+      // actualizarse, tenga tabla o no (así todas rotan parejo).
+      sql`standings_synced_at IS NOT NULL,
           standings_synced_at ASC,
           priority ASC`,
     )
