@@ -1,8 +1,9 @@
 /**
  * Zonas de la tabla: qué puestos clasifican a cada copa, a playoffs, o
  * descienden. Highlightly no trae este dato, así que se carga acá a mano a
- * partir de los reglamentos de cada liga (temporada 2026 y 2026/27). Solo
- * están las ligas cuyo reglamento se revisó; las demás se ven sin colores.
+ * partir de los reglamentos de cada liga (temporada 2026 y 2026/27). Cuando
+ * un cupo no sale de la posición en la tabla que muestra la API (promedios,
+ * campeones de período), no se pinta.
  *
  * Los cupos son los de la tabla tal como está: si un equipo ya clasificó por
  * otra vía (copa nacional, campeón de otro torneo), el cupo se corre al
@@ -30,6 +31,14 @@ const Z = {
   playoffAscenso: { color: "#86efac", texto: "Reducido / playoff por el ascenso" },
   playoffDescenso: { color: "#eab308", texto: "Playoff por la permanencia" },
   descenso: { color: "#ef4444", texto: "Descenso" },
+  campeonApCl: { color: "#2563eb", texto: "Campeón del torneo: Copa Libertadores (fase de grupos)" },
+  campeonUruguay: { color: "#2563eb", texto: "Campeón del torneo: juega la definición del Campeonato Uruguayo" },
+  segundaFase: { color: "#2563eb", texto: "Clasifica a la segunda fase (por el título)" },
+  zonaCampeonato: { color: "#2563eb", texto: "Zona Campeonato (primer ascenso)" },
+  revalida: { color: "#eab308", texto: "Reválida (segundo ascenso y permanencia)" },
+  desafiliacion: { color: "#ef4444", texto: "Partido por la desafiliación" },
+  liguilla: { color: "#86efac", texto: "Liguilla por el segundo ascenso" },
+  cuadrangularesAscenso: { color: "#86efac", texto: "Cuadrangulares por el ascenso" },
 } satisfies Record<string, Zona>;
 
 /**
@@ -37,7 +46,12 @@ const Z = {
  * negativos cuentan desde abajo: -1 es el último) de las tablas cuyo nombre
  * cumple `fase`. Sin `fase`, vale para todas las tablas de la liga.
  */
-type Regla = { fase?: RegExp; desde: number; hasta: number; zona: Zona };
+type Regla = { fase?: RegExp; desde: number; hasta: number; zona: Zona; /** Solo si la tabla tiene esta cantidad de equipos. */ total?: number };
+
+/** Tablas de la fase regular (no grupos ni rondas finales). */
+/** Federal A: las zonas de la primera etapa sí se llaman «Group», las etapas siguientes no. */
+const primeraEtapa = /^(?!.*(campeonato|championship|r[eé]v[aá]lida|second|segunda|final|play)).*$/i;
+const regular = /^(?!.*(group|grupo|second|segunda fase|semi|quadrang|cuadrang|hexagon|final|play)).*$/i;
 
 const anual = /anual|annual/i;
 const apCl = /apertura|clausura/i;
@@ -107,6 +121,79 @@ const REGLAS: Record<string, Regla[]> = {
     { desde: 1, hasta: 7, zona: Z.playoffs },
     { desde: 8, hasta: 9, zona: Z.wildcard },
   ],
+
+  // Primera C 2026: dos zonas de 14. El 1.° juega la final por el primer
+  // ascenso, del 2.° al 7.° el Reducido y el último el partido por la desafiliación.
+  "primera-c": [
+    { desde: 1, hasta: 1, zona: Z.finalAscenso },
+    { desde: 2, hasta: 7, zona: Z.playoffAscenso },
+    { desde: -1, hasta: -1, zona: Z.desafiliacion },
+  ],
+  // Promocional Amateur (la ex Primera D): el 1.° de cada zona juega la final
+  // por el ascenso directo; del 2.° al 4.°, el Reducido.
+  "primera-d": [
+    { desde: 1, hasta: 1, zona: Z.finalAscenso },
+    { desde: 2, hasta: 4, zona: Z.playoffAscenso },
+  ],
+  // Federal A 2026: cuatro zonas; pasan a la Zona Campeonato los 5 primeros
+  // de la zona de 10 y los 4 primeros de las de 9 (más el mejor tercero, que
+  // depende de las otras zonas). El resto va a la Reválida.
+  "torneo-federal-a": [
+    { fase: primeraEtapa, desde: 1, hasta: 5, zona: Z.zonaCampeonato, total: 10 },
+    { fase: primeraEtapa, desde: 1, hasta: 4, zona: Z.zonaCampeonato },
+    { fase: primeraEtapa, desde: 5, hasta: -1, zona: Z.revalida },
+  ],
+  // Serie B de Brasil 2026: 1.° y 2.° suben, del 3.° al 6.° playoffs, bajan cuatro.
+  "brasileirao-serie-b": [
+    { desde: 1, hasta: 2, zona: Z.ascenso },
+    { desde: 3, hasta: 6, zona: Z.playoffAscenso },
+    { desde: -4, hasta: -1, zona: Z.descenso },
+  ],
+  // Uruguay: Apertura y Clausura son torneos aparte; el campeón de cada uno
+  // juega la definición del Uruguayo. Las copas salen de la Tabla Anual y el
+  // descenso de los promedios, que la API no trae.
+  "liga-uruguaya": [{ fase: regular, desde: 1, hasta: 1, zona: Z.campeonUruguay }],
+  "liga-uruguaya-clausura": [{ fase: regular, desde: 1, hasta: 1, zona: Z.campeonUruguay }],
+  // Segunda de Uruguay 2026, Tabla Anual: 1.° y 2.° suben, del 3.° al 6.° playoffs por el tercer ascenso.
+  "segunda-uruguay": [
+    { fase: regular, desde: 1, hasta: 2, zona: Z.ascenso },
+    { fase: regular, desde: 3, hasta: 6, zona: Z.playoffAscenso },
+  ],
+  // Paraguay: el campeón del Apertura y el del Clausura van a la Libertadores.
+  // El resto de los cupos sale de la tabla acumulada y el descenso de los promedios.
+  "liga-paraguaya": [{ fase: regular, desde: 1, hasta: 1, zona: Z.campeonApCl }],
+  "liga-paraguaya-clausura": [{ fase: regular, desde: 1, hasta: 1, zona: Z.campeonApCl }],
+  // Bolivia 2026 (16 equipos, todos contra todos): 1.° y 2.° a grupos, 3.° a
+  // la fase previa, del 4.° al 6.° a la Sudamericana, el 15.° a la promoción y baja el último.
+  "liga-boliviana": [
+    { desde: 1, hasta: 2, zona: Z.libertadores },
+    { desde: 3, hasta: 3, zona: Z.libertadoresPrevia },
+    { desde: 4, hasta: 6, zona: Z.sudamericana },
+    { desde: -2, hasta: -2, zona: Z.playoffDescenso },
+    { desde: -1, hasta: -1, zona: Z.descenso },
+  ],
+  // Venezuela: en la primera fase del Apertura y del Clausura, los 8 primeros
+  // pasan a la segunda fase (dos grupos de 4).
+  "liga-venezolana": [{ fase: regular, desde: 1, hasta: 8, zona: Z.segundaFase }],
+  // Primera B de Chile 2026 (16): el 1.° sube, del 2.° al 8.° la Liguilla, baja el último.
+  "primera-b-chile": [
+    { desde: 1, hasta: 1, zona: Z.ascenso },
+    { desde: 2, hasta: 8, zona: Z.liguilla },
+    { desde: -1, hasta: -1, zona: Z.descenso },
+  ],
+  // Primera B de Colombia: en cada semestre, los 8 primeros a los cuadrangulares.
+  "primera-b-colombia": [{ fase: regular, desde: 1, hasta: 8, zona: Z.cuadrangularesAscenso }],
+  // Liga Portugal 2 2026/27: 1.° y 2.° suben, el 3.° juega el playoff con el
+  // 16.° de la Primeira, el 16.° el playoff con la Liga 3 y bajan dos.
+  "liga-portugal-2": [
+    { desde: 1, hasta: 2, zona: Z.ascenso },
+    { desde: 3, hasta: 3, zona: Z.playoffAscenso },
+    { desde: -3, hasta: -3, zona: Z.playoffDescenso },
+    { desde: -2, hasta: -1, zona: Z.descenso },
+  ],
+  // Eerste Divisie 2026/27: 1.° y 2.° suben. Los playoffs dependen de los
+  // campeones de período, que la tabla no muestra; no hay descenso.
+  "eerste-divisie": [{ desde: 1, hasta: 2, zona: Z.ascenso }],
 
   // Europa, con los cupos por país de la temporada 2026/27.
   "premier-league": europa20,
@@ -188,6 +275,7 @@ export function zonaDe(slug: string, grupo: string, posicion: number, total: num
   if (!reglas) return null;
   for (const r of reglas) {
     if (r.fase && !r.fase.test(grupo)) continue;
+    if (r.total && r.total !== total) continue;
     const desde = r.desde > 0 ? r.desde : total + r.desde + 1;
     const hasta = r.hasta > 0 ? r.hasta : total + r.hasta + 1;
     if (posicion >= desde && posicion <= hasta) return r.zona;
