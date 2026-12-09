@@ -158,4 +158,13 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `career_results_user_idx` ON `career_results` (`user_id`);",
     ],
   },
+  {
+    nombre: "0016_busy_shriek.sql",
+    sentencias: [
+      "ALTER TABLE `career_results` ADD `country` varchar(40) DEFAULT '' NOT NULL;",
+      "ALTER TABLE `career_results` ADD `position` varchar(16) DEFAULT '' NOT NULL;",
+      "ALTER TABLE `career_results` ADD `trophies` int DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `career_results` ADD `ballons` int DEFAULT 0 NOT NULL;",
+    ],
+  },
 ];

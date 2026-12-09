@@ -576,6 +576,10 @@ export const careerResults = mysqlTable(
     clubs: int("clubs").notNull(),
     score: int("score").notNull(),
     endedAt: datetime("ended_at", { mode: "date" }).notNull(),
+    country: varchar("country", { length: 40 }).notNull().default(""),
+    position: varchar("position", { length: 16 }).notNull().default(""),
+    trophies: int("trophies").notNull().default(0),
+    ballons: int("ballons").notNull().default(0),
   },
   (t) => [index("career_results_score_idx").on(t.score), index("career_results_user_idx").on(t.userId)],
 );

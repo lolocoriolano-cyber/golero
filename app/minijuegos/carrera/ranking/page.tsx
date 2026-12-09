@@ -20,7 +20,7 @@ export default async function Page() {
                 <span className="w-7 shrink-0 text-mut tabular-nums">{f.puesto}.</span>
                 <span className="min-w-0 flex-1">
                   <Link href={`/perfil/${f.usuario}`} className="block truncate font-medium hover:text-acc">@{f.usuario}</Link>
-                  <span className="block truncate text-xs text-mut">{f.goles} goles · máxima {f.maxima} · {f.clubes} clubes</span>
+                  <span className="block truncate text-xs text-mut">{f.pais ? `${f.pais} · ` : ""}{f.posicion ? `${f.posicion} · ` : ""}máxima {f.maxima} · {f.trofeos} {f.trofeos === 1 ? "título" : "títulos"}{f.balones > 0 ? ` · ${f.balones}× Balón de Oro` : ""}</span>
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-acc">{f.puntos}</span>
               </li>
@@ -28,7 +28,7 @@ export default async function Page() {
           </ol>
         )}
       </Card>
-      <p className="text-xs text-mut">Puntos: goles + 5 por cada punto de valoración máxima sobre 60. Cuenta la mejor carrera de cada jugador.</p>
+      <p className="text-xs text-mut">Puntos: goles y asistencias (o vallas y salvadas), 5 por cada punto de valoración máxima sobre 60, 10 por título, 20 por título con la selección, 40 por Balón de Oro y 10 por Bota o Guante de Oro. Cuenta la mejor carrera de cada jugador.</p>
       <Link href="/minijuegos/carrera" className="text-sm text-acc">Jugar mi carrera</Link>
     </div>
   );

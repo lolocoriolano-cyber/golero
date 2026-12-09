@@ -3,7 +3,10 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { careerResults, careerRuns } from "@/lib/db/schema";
 import { nombreSirve } from "@/lib/duelos/reglas";
-import { carreraNueva, firmar, FUERZA_LIGA, fuerzaClub, puntosCarrera, type Carrera, type ClubBase } from "./reglas";
+import { carreraNueva, firmar, FUERZA_LIGA, fuerzaClub, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
+
+const ZONA_EU = new Set(["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "champions-league", "europa-league"]);
+const zonaDe = (slug: string): Zona => (ZONA_EU.has(slug) ? "EU" : slug === "mls" ? "OT" : "SA");
 
 export const MIN_CLUBES = 24;
 
@@ -28,7 +31,7 @@ export async function poolDeClubes(): Promise<ClubBase[]> {
   for (const f of lista) {
     const n = tam.get(`${f.slug}|${f.grupo}`) ?? 1;
     const rel = n > 1 ? (f.puesto - 1) / (n - 1) : 0.5;
-    const club: ClubBase = { id: f.id, nombre: f.nombre, escudo: f.escudo, liga: f.liga, fuerza: fuerzaClub(f.slug, rel) };
+    const club: ClubBase = { id: f.id, nombre: f.nombre, escudo: f.escudo, liga: f.liga, slug: f.slug, zona: zonaDe(f.slug), q: Math.round((1 - rel) * 100) / 100, fuerza: fuerzaClub(f.slug, rel) };
     const previo = vistos.get(f.id);
     if (!previo || club.fuerza > previo.fuerza) vistos.set(f.id, club);
   }
@@ -39,7 +42,9 @@ export async function carreraActual(userId: number): Promise<Carrera | null> {
   const [r] = await db.select().from(careerRuns).where(eq(careerRuns.userId, userId));
   if (!r) return null;
   try {
-    return JSON.parse(r.state) as Carrera;
+    const c = JSON.parse(r.state) as Carrera;
+    // Las carreras de antes de que existieran el país y la posición no se pueden seguir.
+    return c.perfil ? c : null;
   } catch {
     return null;
   }
@@ -54,10 +59,10 @@ async function guardar(userId: number, c: Carrera, registrada: boolean) {
     .onDuplicateKeyUpdate({ set: { state, recorded: registrada, updatedAt: ahora } });
 }
 
-export async function empezarCarrera(userId: number): Promise<{ ok: true; carrera: Carrera } | { ok: false; error: string }> {
+export async function empezarCarrera(userId: number, perfil: Perfil): Promise<{ ok: true; carrera: Carrera } | { ok: false; error: string }> {
   const pool = await poolDeClubes();
   if (pool.length < MIN_CLUBES) return { ok: false, error: "Todavía no hay suficientes clubes cargados para armar la carrera. Probá más tarde." };
-  const c = carreraNueva(pool, Math.random);
+  const c = carreraNueva(perfil, pool, Math.random);
   if (!c.ofertas || c.ofertas.length < 3) return { ok: false, error: "No se pudieron armar ofertas de clubes." };
   await guardar(userId, c, false);
   return { ok: true, carrera: c };
@@ -81,6 +86,10 @@ export async function firmarOferta(userId: number, indice: number): Promise<{ ok
       clubs: sig.clubes,
       score: puntosCarrera(sig),
       endedAt: new Date(),
+      country: sig.perfil.pais,
+      position: sig.perfil.posicion,
+      trophies: totalTrofeos(sig),
+      ballons: sig.premios.balon,
     });
     await guardar(userId, sig, true);
   } else {
@@ -93,19 +102,19 @@ export async function abandonarCarrera(userId: number): Promise<void> {
   await db.delete(careerRuns).where(eq(careerRuns.userId, userId));
 }
 
-export type FilaRanking = { puesto: number; usuario: string; puntos: number; goles: number; maxima: number; clubes: number };
+export type FilaRanking = { puesto: number; usuario: string; puntos: number; goles: number; maxima: number; clubes: number; pais: string; posicion: string; trofeos: number; balones: number };
 
 /** Las mejores carreras: la mejor de cada usuario. */
 export async function rankingCarreras(limite = 20): Promise<FilaRanking[]> {
   const filas = (await db.execute(sql`
-    SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, r.score AS puntos, r.goals AS goles, r.peak AS maxima, r.clubs AS clubes
+    SELECT COALESCE(u.username, u.display_name, 'jugador') AS usuario, r.score AS puntos, r.goals AS goles, r.peak AS maxima, r.clubs AS clubes, r.country AS pais, r.position AS posicion, r.trophies AS trofeos, r.ballons AS balones
     FROM career_results r
       JOIN users u ON u.id = r.user_id
     WHERE r.id = (SELECT r2.id FROM career_results r2 WHERE r2.user_id = r.user_id ORDER BY r2.score DESC, r2.id ASC LIMIT 1)
     ORDER BY r.score DESC, r.id ASC
     LIMIT ${limite}
-  `)) as unknown as Array<Array<{ usuario: string; puntos: number; goles: number; maxima: number; clubes: number }>>;
-  return (filas[0] ?? []).map((f, i) => ({ puesto: i + 1, usuario: f.usuario, puntos: Number(f.puntos), goles: Number(f.goles), maxima: Number(f.maxima), clubes: Number(f.clubes) }));
+  `)) as unknown as Array<Array<{ usuario: string; puntos: number; goles: number; maxima: number; clubes: number; pais: string; posicion: string; trofeos: number; balones: number }>>;
+  return (filas[0] ?? []).map((f, i) => ({ puesto: i + 1, usuario: f.usuario, puntos: Number(f.puntos), goles: Number(f.goles), maxima: Number(f.maxima), clubes: Number(f.clubes), pais: f.pais, posicion: f.posicion, trofeos: Number(f.trofeos), balones: Number(f.balones) }));
 }
 
 export async function mejorDe(userId: number): Promise<number | null> {

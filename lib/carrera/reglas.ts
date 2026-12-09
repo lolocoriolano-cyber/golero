@@ -22,29 +22,132 @@ export const EDAD_MAS_CLUBES = 18;
 
 export type Azar = () => number;
 
-export type ClubBase = { id: number; nombre: string; escudo: string | null; liga: string; fuerza: number };
+export type Posicion = "delantero" | "mediocampista" | "defensor" | "portero";
+export const POSICIONES: Array<{ id: Posicion; nombre: string; dorsal: number }> = [
+  { id: "delantero", nombre: "Delantero", dorsal: 9 },
+  { id: "mediocampista", nombre: "Mediocampista", dorsal: 8 },
+  { id: "defensor", nombre: "Defensor", dorsal: 4 },
+  { id: "portero", nombre: "Portero", dorsal: 1 },
+];
+
+export type Confederacion = "CONMEBOL" | "UEFA" | "OTRA";
+export type Pais = { nombre: string; conf: Confederacion; fuerza: number };
+
+/** Países para elegir. La fuerza (2 a 5) pesa en las chances de la selección. */
+export const PAISES: Pais[] = [
+  { nombre: "Argentina", conf: "CONMEBOL", fuerza: 5 },
+  { nombre: "Brasil", conf: "CONMEBOL", fuerza: 5 },
+  { nombre: "Uruguay", conf: "CONMEBOL", fuerza: 4 },
+  { nombre: "Colombia", conf: "CONMEBOL", fuerza: 4 },
+  { nombre: "Ecuador", conf: "CONMEBOL", fuerza: 3 },
+  { nombre: "Chile", conf: "CONMEBOL", fuerza: 3 },
+  { nombre: "Paraguay", conf: "CONMEBOL", fuerza: 3 },
+  { nombre: "Perú", conf: "CONMEBOL", fuerza: 2.5 },
+  { nombre: "Venezuela", conf: "CONMEBOL", fuerza: 2.5 },
+  { nombre: "Bolivia", conf: "CONMEBOL", fuerza: 2 },
+  { nombre: "Francia", conf: "UEFA", fuerza: 5 },
+  { nombre: "España", conf: "UEFA", fuerza: 5 },
+  { nombre: "Inglaterra", conf: "UEFA", fuerza: 5 },
+  { nombre: "Alemania", conf: "UEFA", fuerza: 5 },
+  { nombre: "Portugal", conf: "UEFA", fuerza: 5 },
+  { nombre: "Italia", conf: "UEFA", fuerza: 4.5 },
+  { nombre: "Países Bajos", conf: "UEFA", fuerza: 4.5 },
+  { nombre: "Bélgica", conf: "UEFA", fuerza: 4 },
+  { nombre: "Croacia", conf: "UEFA", fuerza: 4 },
+  { nombre: "Dinamarca", conf: "UEFA", fuerza: 3 },
+  { nombre: "Suiza", conf: "UEFA", fuerza: 3 },
+  { nombre: "Polonia", conf: "UEFA", fuerza: 3 },
+  { nombre: "México", conf: "OTRA", fuerza: 3.5 },
+  { nombre: "Estados Unidos", conf: "OTRA", fuerza: 3 },
+  { nombre: "Marruecos", conf: "OTRA", fuerza: 4 },
+  { nombre: "Senegal", conf: "OTRA", fuerza: 3.5 },
+  { nombre: "Japón", conf: "OTRA", fuerza: 3.5 },
+  { nombre: "Corea del Sur", conf: "OTRA", fuerza: 3 },
+];
+export const paisDe = (nombre: string): Pais => PAISES.find((p) => p.nombre === nombre) ?? PAISES[0];
+
+export type Perfil = { pais: string; posicion: Posicion; dorsal: number };
+
+/** Valida lo que llega del formulario de inicio. */
+export function perfilValido(p: { pais?: unknown; posicion?: unknown; dorsal?: unknown }): Perfil | null {
+  const pais = PAISES.find((x) => x.nombre === p.pais);
+  const posicion = POSICIONES.find((x) => x.id === p.posicion);
+  const dorsal = Number(p.dorsal);
+  if (!pais || !posicion || !Number.isInteger(dorsal) || dorsal < 1 || dorsal > 99) return null;
+  return { pais: pais.nombre, posicion: posicion.id, dorsal };
+}
+
+/** Zona del club: de dónde salen las copas que puede jugar. */
+export type Zona = "SA" | "EU" | "OT";
+
+export type ClubBase = {
+  id: number;
+  nombre: string;
+  escudo: string | null;
+  liga: string;
+  slug: string;
+  zona: Zona;
+  /** 0 = último de su tabla, 1 = primero. */
+  q: number;
+  fuerza: number;
+};
 export type Oferta = ClubBase & { anios: 1 | 2 | 3 };
+
+export type TrofeoClave = "liga" | "champions" | "europa" | "libertadores" | "sudamericana" | "mundial" | "continental";
+export const TROFEOS: Array<{ id: TrofeoClave; nombre: string }> = [
+  { id: "liga", nombre: "Ligas" },
+  { id: "champions", nombre: "Champions League" },
+  { id: "europa", nombre: "Europa League" },
+  { id: "libertadores", nombre: "Copa Libertadores" },
+  { id: "sudamericana", nombre: "Copa Sudamericana" },
+  { id: "mundial", nombre: "Copa del Mundo" },
+  { id: "continental", nombre: "Copa América / Eurocopa" },
+];
+export type PremioClave = "balon" | "bota" | "guante";
+
 export type Temporada = {
   edad: number;
+  anio: number;
   club: string;
   escudo: string | null;
   liga: string;
   goles: number;
+  asist: number;
+  salvadas: number;
+  vallas: number;
   antes: number;
   despues: number;
   nota: string | null;
+  trofeos: string[];
+  premios: string[];
+  /** «Mundial: Campeón», «Copa América: Semifinales»… */
+  seleccion: string | null;
+  golesSel: number;
 };
 
 export type Carrera = {
+  perfil: Perfil;
   edad: number;
   valoracion: number;
   goles: number;
+  asist: number;
+  salvadas: number;
+  vallas: number;
+  golesSel: number;
   maxima: number;
   clubes: number;
+  trofeos: Record<TrofeoClave, number>;
+  premios: Record<PremioClave, number>;
   historia: Temporada[];
   ofertas: Oferta[] | null;
   terminada: boolean;
 };
+
+/** El año del calendario de cada edad: la carrera arranca en 2026. */
+export const ANIO_INICIAL = 2026;
+export const anioDe = (edad: number) => ANIO_INICIAL + (edad - EDAD_INICIAL);
+/** Valoración mínima para que te convoquen a la selección. */
+export const VALORACION_SELECCION = 83;
 
 /** Fuerza base por liga (slug de lib/site.ts). Lo que no figura vale 2. */
 export const FUERZA_LIGA: Record<string, number> = {
@@ -97,26 +200,82 @@ export function poisson(media: number, azar: Azar): number {
 
 const normal = (azar: Azar) => (azar() + azar() + azar() - 1.5) * 2; // ~N(0,1) aproximada
 
-/** Cuánto crece (o baja) un jugador por edad, antes de ajustar. */
-function cambioBase(edad: number): number {
+/** Cuánto crece (o baja) un jugador por edad, antes de ajustar. Los porteros duran más. */
+function cambioBase(edad: number, posicion: Posicion): number {
   if (edad <= 19) return 3.3;
   if (edad <= 23) return 2.7;
   if (edad <= 27) return 1.4;
   if (edad <= 30) return 0.4;
+  if (posicion === "portero") return edad <= 34 ? -0.4 : -1.2;
   if (edad <= 33) return -1.0;
   return -2.0;
 }
 
-export type ResultadoTemporada = { goles: number; despues: number; nota: string | null };
+const MULT_GOLES: Record<Posicion, number> = { delantero: 1, mediocampista: 0.45, defensor: 0.15, portero: 0 };
+const MULT_ASIST: Record<Posicion, number> = { delantero: 0.5, mediocampista: 1, defensor: 0.3, portero: 0 };
 
-/** Simula un año en un club. `anios` es lo que dura el contrato que firmaste. */
+/** Con qué copa continental compite un club (y desde qué puesto de su tabla). */
+export function copaDe(club: Pick<ClubBase, "slug" | "zona" | "q">): { copa: TrofeoClave; qmin: number } | null {
+  const grandes = ["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1"];
+  if (club.slug === "champions-league") return { copa: "champions", qmin: 0 };
+  if (club.slug === "europa-league") return { copa: "europa", qmin: 0 };
+  if (club.slug === "copa-libertadores") return { copa: "libertadores", qmin: 0 };
+  if (club.slug === "copa-sudamericana") return { copa: "sudamericana", qmin: 0 };
+  if (grandes.includes(club.slug)) return club.q >= 0.6 ? { copa: "champions", qmin: 0.6 } : club.q >= 0.35 ? { copa: "europa", qmin: 0.35 } : null;
+  if (club.zona === "SA" && club.slug !== "primera-nacional") {
+    const grande = club.slug === "brasileirao" || club.slug === "liga-profesional-argentina";
+    const corte = grande ? 0.55 : 0.7;
+    const corteSud = grande ? 0.2 : 0.3;
+    return club.q >= corte ? { copa: "libertadores", qmin: corte } : club.q >= corteSud ? { copa: "sudamericana", qmin: corteSud } : null;
+  }
+  return null;
+}
+
+const NOMBRE_COPA: Record<string, string> = {
+  liga: "Campeón de liga",
+  champions: "Champions League",
+  europa: "Europa League",
+  libertadores: "Copa Libertadores",
+  sudamericana: "Copa Sudamericana",
+};
+const MAX_COPA: Record<string, number> = { champions: 0.3, europa: 0.25, libertadores: 0.28, sudamericana: 0.25 };
+
+export type ResultadoTemporada = {
+  goles: number;
+  asist: number;
+  salvadas: number;
+  vallas: number;
+  despues: number;
+  nota: string | null;
+  trofeos: TrofeoClave[];
+  premios: PremioClave[];
+  seleccion: string | null;
+  golesSel: number;
+};
+
+const ETAPAS_TORNEO = ["Campeón", "Subcampeón", "Semifinales", "Cuartos de final", "Octavos de final", "Fase de grupos"];
+
+/** Cómo le fue a la selección en un torneo, según su probabilidad de ser campeón. */
+function resultadoTorneo(p: number, azar: Azar): number {
+  const r = azar();
+  if (r < p) return 0;
+  if (r < p * 2) return 1;
+  if (r < p * 3.6) return 2;
+  if (r < p * 6) return 3;
+  if (r < p * 9) return 4;
+  return 5;
+}
+
+/** Simula un año en un club (y, si te convocan, el torneo de selecciones de ese año). */
 export function simularTemporada(
   edad: number,
   valoracion: number,
   club: ClubBase,
   anios: number,
+  perfil: Perfil,
   azar: Azar,
 ): ResultadoTemporada {
+  const pos = perfil.posicion;
   const ideal = fuerzaIdeal(valoracion);
   const brecha = club.fuerza - ideal; // >0: el club es más fuerte que vos
 
@@ -125,23 +284,44 @@ export function simularTemporada(
   if (brecha > 1.6) minutos = 0.3;
   else if (brecha > 0.8) minutos = 0.55;
   else if (brecha > 0.4) minutos = 0.85;
-  const nota: string[] = [];
-  if (minutos <= 0.55) nota.push("Jugó poco: el club le quedó grande");
+  const notas: string[] = [];
+  if (minutos <= 0.55) notas.push("Jugó poco: el club le quedó grande");
 
   const lesion = azar() < 0.08;
   if (lesion) {
     minutos *= 0.5;
-    nota.push("Se lesionó");
+    notas.push("Se lesionó");
   }
 
-  // Goles esperados: crecen con la valoración y con ser titular.
-  const base = Math.max(0, (valoracion - 48) / 51) * 24; // 60 → 5,6 · 99 → 24
-  const esperados = base * minutos * (1 + 0.04 * (club.fuerza - 3));
-  const goles = poisson(esperados, azar);
+  let goles = 0;
+  let asist = 0;
+  let salvadas = 0;
+  let vallas = 0;
+  let aporteReal = 0;
+  let aporteEsp = 0;
+
+  if (pos === "portero") {
+    const partidos = 38 * minutos;
+    const pVallas = limitar(0.1 + 0.055 * club.fuerza + (valoracion - 60) / 320, 0.08, 0.6);
+    vallas = poisson(partidos * pVallas, azar);
+    const porPartido = (5.4 - 0.5 * club.fuerza) * (0.8 + (valoracion - 60) / 200);
+    salvadas = poisson(Math.max(0, partidos * porPartido), azar);
+    aporteReal = vallas;
+    aporteEsp = Math.max(1, partidos * pVallas);
+  } else {
+    const base = Math.max(0, (valoracion - 48) / 51) * 24;
+    const factor = minutos * (1 + 0.04 * (club.fuerza - 3));
+    const espG = base * MULT_GOLES[pos] * factor;
+    const espA = base * 0.8 * MULT_ASIST[pos] * factor;
+    goles = poisson(espG, azar);
+    asist = poisson(espA, azar);
+    aporteReal = goles + 0.6 * asist;
+    aporteEsp = espG + 0.6 * espA;
+  }
 
   // Cambio de valoración.
-  let cambio = cambioBase(edad);
-  if (esperados > 0) cambio += limitar(((goles - esperados) / Math.max(3, esperados)) * 2.2, -1.8, 1.8);
+  let cambio = cambioBase(edad, pos);
+  if (aporteEsp > 0) cambio += limitar(((aporteReal - aporteEsp) / Math.max(3, aporteEsp)) * 2.2, -1.8, 1.8);
   if (brecha >= -0.2 && brecha <= 0.8) cambio += 0.7; // el club ideal para crecer
   else if (brecha > 0.8) cambio -= 1.2; // banco
   else if (brecha < -0.8) cambio -= 1.0; // te quedaste corto de nivel
@@ -150,9 +330,68 @@ export function simularTemporada(
   cambio += normal(azar) * 0.7;
   // Arriba cuesta cada vez más: la 99 no se regala.
   if (cambio > 0) cambio *= limitar((VALORACION_MAX + 1 - valoracion) / 22, 0.13, 1);
-
   const despues = limitar(Math.round(valoracion + cambio), 45, VALORACION_MAX);
-  return { goles, despues, nota: nota.length ? nota.join(" · ") : null };
+
+  // Títulos del club: liga y, si le toca, copa continental. Los grandes ganan más; vos ayudás.
+  const trofeos: TrofeoClave[] = [];
+  const ayuda = limitar((valoracion - 75) / 60, -0.1, 0.4) * (minutos >= 0.6 ? 1 : 0.3);
+  if (azar() < limitar(0.45 * Math.pow(club.q, 2.2) * (1 + ayuda), 0, 0.75)) trofeos.push("liga");
+  const copa = copaDe(club);
+  if (copa) {
+    const rel = limitar((club.q - copa.qmin) / Math.max(0.01, 1 - copa.qmin), 0, 1);
+    const pc = MAX_COPA[copa.copa] * Math.pow(0.25 + 0.75 * rel, 2) * (1 + ayuda);
+    if (azar() < pc) trofeos.push(copa.copa);
+  }
+
+  // Selección.
+  const anio = anioDe(edad);
+  const pais = paisDe(perfil.pais);
+  let seleccion: string | null = null;
+  let golesSel = 0;
+  let titSel: TrofeoClave | null = null;
+  if (valoracion >= VALORACION_SELECCION) {
+    const boost = 1 + limitar((valoracion - 83) / 60, 0, 0.3);
+    let torneo: { nombre: string; clave: TrofeoClave; p: number } | null = null;
+    if (anio % 4 === 2) {
+      torneo = { nombre: "Mundial", clave: "mundial", p: (0.16 * Math.pow(Math.max(0, pais.fuerza - 2) / 3, 2.2) + 0.003) * boost };
+    } else if (anio % 4 === 0 && pais.conf === "CONMEBOL") {
+      torneo = { nombre: "Copa América", clave: "continental", p: 0.32 * Math.pow((pais.fuerza - 1.5) / 3.5, 2) * boost };
+    } else if (anio % 4 === 0 && pais.conf === "UEFA") {
+      torneo = { nombre: "Eurocopa", clave: "continental", p: 0.24 * Math.pow(Math.max(0, pais.fuerza - 2) / 3, 1.8) * boost };
+    }
+    if (torneo) {
+      const r = resultadoTorneo(torneo.p, azar);
+      seleccion = `${torneo.nombre}: ${ETAPAS_TORNEO[r]}`;
+      if (r === 0) titSel = torneo.clave;
+      if (pos !== "portero") golesSel = poisson(Math.max(0.2, (valoracion - 55) / 40) * MULT_GOLES[pos] * (r === 5 ? 0.9 : 2.4 - r * 0.2), azar);
+    } else seleccion = "Convocado (sin torneo este año)";
+  }
+  if (titSel) trofeos.push(titSel);
+
+  // Premios individuales.
+  const premios: PremioClave[] = [];
+  const enEuropa = club.zona === "EU";
+  if (pos === "portero") {
+    if (minutos >= 0.8 && vallas > Math.round(19.5 + normal(azar) * 2.5)) premios.push("guante");
+  } else if (enEuropa && goles > Math.round(28 + normal(azar) * 3.5)) premios.push("bota");
+  if (despues >= 88) {
+    const puntos =
+      despues +
+      (trofeos.includes("champions") ? 3 : 0) +
+      (trofeos.some((t) => t === "libertadores" || t === "europa" || t === "sudamericana") ? 2 : 0) +
+      (titSel ? 2 : 0) +
+      (premios.includes("bota") ? 1.5 : 0) +
+      (trofeos.includes("liga") ? 1 : 0) +
+      (premios.includes("guante") ? 1 : 0) -
+      (pos === "portero" ? 3 : 0) -
+      (enEuropa ? 0 : 1.5) -
+      (minutos < 0.8 ? 3 : 0) +
+      normal(azar) * 1.2;
+    if (puntos > 96.5 + normal(azar) * 1.5) premios.push("balon");
+  }
+
+  const nota = notas.length ? notas.join(" · ") : null;
+  return { goles, asist, salvadas, vallas, despues, nota, trofeos, premios, seleccion, golesSel };
 }
 
 /**
@@ -198,36 +437,71 @@ export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[],
   return ofertas.sort((a, b) => a.fuerza - b.fuerza);
 }
 
-export function carreraNueva(pool: ClubBase[], azar: Azar): Carrera {
+const trofeosVacios = (): Record<TrofeoClave, number> => ({ liga: 0, champions: 0, europa: 0, libertadores: 0, sudamericana: 0, mundial: 0, continental: 0 });
+
+export function carreraNueva(perfil: Perfil, pool: ClubBase[], azar: Azar): Carrera {
   return {
+    perfil,
     edad: EDAD_INICIAL,
     valoracion: VALORACION_INICIAL,
     goles: 0,
+    asist: 0,
+    salvadas: 0,
+    vallas: 0,
+    golesSel: 0,
     maxima: VALORACION_INICIAL,
     clubes: 0,
+    trofeos: trofeosVacios(),
+    premios: { balon: 0, bota: 0, guante: 0 },
     historia: [],
     ofertas: armarOfertas(VALORACION_INICIAL, EDAD_INICIAL, pool, azar),
     terminada: false,
   };
 }
 
+const nombreTrofeo = (t: TrofeoClave, conf: Confederacion): string =>
+  t === "mundial" ? "Copa del Mundo" : t === "continental" ? (conf === "CONMEBOL" ? "Copa América" : "Eurocopa") : (NOMBRE_COPA[t] ?? t);
+const nombrePremio: Record<PremioClave, string> = { balon: "Balón de Oro", bota: "Bota de Oro", guante: "Guante de Oro" };
+
 /** Firma una oferta: se juegan los años del contrato (sin pasar del retiro) y salen las nuevas ofertas. */
 export function firmar(c: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar): Carrera {
   if (c.terminada || !c.ofertas) return c;
-  const sig: Carrera = { ...c, historia: [...c.historia], ofertas: null, clubes: c.clubes + 1 };
+  const sig: Carrera = {
+    ...c,
+    historia: [...c.historia],
+    ofertas: null,
+    clubes: c.clubes + 1,
+    trofeos: { ...c.trofeos },
+    premios: { ...c.premios },
+  };
+  const conf = paisDe(c.perfil.pais).conf;
   for (let i = 0; i < oferta.anios && sig.edad < EDAD_RETIRO; i++) {
-    const r = simularTemporada(sig.edad, sig.valoracion, oferta, oferta.anios, azar);
+    const r = simularTemporada(sig.edad, sig.valoracion, oferta, oferta.anios, c.perfil, azar);
     sig.historia.push({
       edad: sig.edad,
+      anio: anioDe(sig.edad),
       club: oferta.nombre,
       escudo: oferta.escudo,
       liga: oferta.liga,
       goles: r.goles,
+      asist: r.asist,
+      salvadas: r.salvadas,
+      vallas: r.vallas,
       antes: sig.valoracion,
       despues: r.despues,
       nota: r.nota,
+      trofeos: r.trofeos.map((t) => nombreTrofeo(t, conf)),
+      premios: r.premios.map((p) => nombrePremio[p]),
+      seleccion: r.seleccion,
+      golesSel: r.golesSel,
     });
     sig.goles += r.goles;
+    sig.asist += r.asist;
+    sig.salvadas += r.salvadas;
+    sig.vallas += r.vallas;
+    sig.golesSel += r.golesSel;
+    for (const t of r.trofeos) sig.trofeos[t] += 1;
+    for (const p of r.premios) sig.premios[p] += 1;
     sig.valoracion = r.despues;
     sig.maxima = Math.max(sig.maxima, r.despues);
     sig.edad += 1;
@@ -237,11 +511,23 @@ export function firmar(c: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar)
   return sig;
 }
 
-/** Puntos del ranking: goles + 5 por cada punto de valoración máxima sobre 60. */
-export const puntosCarrera = (c: Pick<Carrera, "goles" | "maxima">): number => c.goles + 5 * (c.maxima - VALORACION_INICIAL);
+export const totalTrofeos = (c: Pick<Carrera, "trofeos">): number => Object.values(c.trofeos).reduce((a, b) => a + b, 0);
+
+/**
+ * Puntos del ranking: lo que aportaste (goles y asistencias, o vallas
+ * invictas y salvadas si sos portero) + 5 por cada punto de valoración máxima
+ * sobre 60 + 10 por trofeo (20 los de selección) + premios individuales.
+ */
+export function puntosCarrera(c: Pick<Carrera, "goles" | "asist" | "salvadas" | "vallas" | "golesSel" | "maxima" | "trofeos" | "premios" | "perfil">): number {
+  const aporte = c.perfil.posicion === "portero" ? c.vallas * 2 + c.salvadas / 10 : c.goles + c.asist / 2 + c.golesSel;
+  const trofeosClub = totalTrofeos(c) - c.trofeos.mundial - c.trofeos.continental;
+  return Math.round(aporte + 5 * (c.maxima - VALORACION_INICIAL) + 10 * trofeosClub + 20 * (c.trofeos.mundial + c.trofeos.continental) + 40 * c.premios.balon + 10 * (c.premios.bota + c.premios.guante));
+}
 
 /** Un apodo según cómo terminó, para el resumen. */
-export function titulo(c: Pick<Carrera, "goles" | "maxima">): string {
+export function titulo(c: Pick<Carrera, "maxima" | "premios">): string {
+  if (c.premios.balon >= 3) return "El mejor de la historia";
+  if (c.premios.balon >= 1) return "Balón de Oro";
   if (c.maxima >= 95) return "Leyenda del fútbol";
   if (c.maxima >= 90) return "Crack mundial";
   if (c.maxima >= 85) return "Estrella";

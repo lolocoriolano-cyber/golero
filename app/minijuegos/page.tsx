@@ -33,7 +33,7 @@ export default async function Page() {
 
         <Card title="Carrera de futbolista" href="/minijuegos/carrera">
           <p className="text-sm text-mut">
-            Empezás a los 16 con valoración 60 en un club de la B. Elegís club y años de contrato, metés goles y subís hasta 99. Te retirás a los 36: ¿hasta dónde llegás?
+            Elegí país, posición y dorsal. Empezás a los 16 en un club de la B, ganás ligas, copas, Balón de Oro y Bota o Guante de Oro, y desde 83 de valoración te convoca tu selección al Mundial. Te retirás a los 36.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
           <Link href="/minijuegos/carrera" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
