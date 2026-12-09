@@ -459,9 +459,17 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
         );
       }
     } else {
-      busquedas++;
-      const payload = await apiGet("leagues", { leagueName: buscado, limit: 50 }, counter);
-      lista = unwrapList<LigaApi>(payload);
+      // Sin país: por el nombre y, si no aparece parecido, por cada nombre
+      // alternativo (la API puede pedir el nombre completo, como «FIFA …»).
+      lista = [];
+      for (const nombre of [buscado, ...(c.alias ?? [])].slice(0, 4)) {
+        if ((await remaining()) <= 2 || busquedas >= MAX_BUSQUEDAS) break;
+        busquedas++;
+        const payload = await apiGet("leagues", { leagueName: nombre, limit: 50 }, counter);
+        const parte = unwrapList<LigaApi>(payload).filter((l) => !noSirve.test(l.name ?? ""));
+        lista.push(...parte);
+        if (parte.some((l) => nombres.some((n) => normal(l.name).includes(n)))) break;
+      }
     }
 
     // No reusar un id que ya ocupa otra competición nuestra (la «Primera B» de
