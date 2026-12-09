@@ -1,0 +1,67 @@
+/**
+ * Una vuelta de una tarea de sincronización. La usan el cron (/api/cron) y el
+ * panel de administración.
+ */
+import type { Tarea } from "@/lib/planificador";
+import {
+  competicionMasVieja,
+  completarLogos,
+  diaUtc,
+  discoverCompetitions,
+  runTask,
+  syncLive,
+  syncEventos,
+  syncHistorico,
+  syncMatchesForDate,
+  syncMatchesPorLiga,
+  syncStandings,
+  syncTemporada,
+  syncPlanteles,
+  syncFormaciones,
+} from "@/lib/sync";
+
+
+export async function correr(tarea: Tarea, grande: boolean) {
+  const hoy = diaUtc(0);
+
+  switch (tarea) {
+    case "discover":
+      return runTask("discover", (c) => discoverCompetitions(c));
+    case "matches":
+      if (!grande) return runTask("matches", (c) => syncMatchesForDate(hoy, c));
+      // Hoy y mañana (en UTC, los partidos de la noche argentina caen al día
+      // siguiente). En las primeras horas del día, también ayer, para cerrar
+      // los resultados de los partidos que terminaron pasada la medianoche.
+      return runTask("matches", async (c) => {
+        const dias = [diaUtc(0), diaUtc(1)];
+        if (new Date().getUTCHours() < 6) dias.push(diaUtc(-1));
+        const res = [];
+        for (const d of dias) res.push(await syncMatchesPorLiga(d, c));
+        return res;
+      });
+    case "live":
+      return runTask("live", (c) => syncLive(c, grande ? 15 : 6));
+    case "historico":
+      return runTask("historico", (c) =>
+        syncHistorico(c, grande ? { atras: 120, adelante: 45, porCorrida: 2, porLiga: true } : {}),
+      );
+    case "eventos":
+      return runTask("eventos", (c) => syncEventos(c, grande ? 15 : 4));
+    case "formaciones":
+      return runTask("formaciones", (c) => syncFormaciones(c));
+    case "planteles":
+      return runTask("planteles", (c) => syncPlanteles(c));
+    case "temporada":
+      return runTask("temporada", (c) => syncTemporada(c));
+    case "standings": {
+      const comp = await competicionMasVieja();
+      if (!comp) return { ok: true as const, resultado: "no hay competiciones cargadas", requests: 0 };
+      const season = comp.season ?? new Date().getUTCFullYear();
+      return runTask("standings", async (c) => {
+        // De paso, los logos que falten (no gasta nada si ya están todos).
+        const logos = await completarLogos(c);
+        return { tabla: await syncStandings(comp.id, season, c), logos };
+      });
+    }
+  }
+}

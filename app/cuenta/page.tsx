@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { esAdmin } from "@/lib/admin";
 import { FormBorrarCuenta, FormEquipo, FormNombre, FormUsuario } from "@/components/cuenta/Formularios";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, PageTitle, TZ } from "@/components/ui";
@@ -169,6 +170,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           Ver el censo
         </Link>
       </Card>
+
+      {esAdmin(usuario.email) && (
+        <Link
+          href="/admin"
+          className="flex h-11 items-center justify-center rounded-[10px] border border-acc px-4 text-sm font-semibold text-acc"
+        >
+          Panel de administración
+        </Link>
+      )}
 
       <Apariencia />
 
