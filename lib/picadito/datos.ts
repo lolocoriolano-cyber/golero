@@ -4,7 +4,9 @@ import { db } from "@/lib/db";
 import { picaditoPartidos } from "@/lib/db/schema";
 import { DURACION, GOLES_MAX, type Dificultad } from "./motor";
 
-export type ClubElegible = { id: number; nombre: string; escudo: string; liga: string };
+export type ClubElegible = { id: number; nombre: string; escudo: string; liga: string; slug?: string };
+
+export { LIGAS_COPA } from "./ligas";
 
 /** Ligas cuyos clubes se pueden elegir (las de primera con tabla). */
 const LIGAS = [
@@ -15,16 +17,16 @@ const LIGAS = [
 
 export async function clubesParaElegir(): Promise<ClubElegible[]> {
   const filas = (await db.execute(sql`
-    SELECT t.id AS id, t.name AS nombre, t.logo_url AS escudo, MIN(c.name) AS liga, MIN(c.priority) AS prioridad
+    SELECT t.id AS id, t.name AS nombre, t.logo_url AS escudo, MIN(c.name) AS liga, MIN(c.slug) AS slug, MIN(c.priority) AS prioridad
     FROM standings s
       JOIN teams t ON t.id = s.team_id
       JOIN competitions c ON c.id = s.competition_id
     WHERE c.slug IN (${sql.join(LIGAS.map((l) => sql`${l}`), sql`, `)}) AND t.logo_url IS NOT NULL AND t.logo_url <> ''
     GROUP BY t.id, t.name, t.logo_url
     ORDER BY prioridad ASC, t.name ASC
-    LIMIT 600
-  `)) as unknown as Array<Array<{ id: number; nombre: string; escudo: string; liga: string }>>;
-  return (filas[0] ?? []).map((f) => ({ id: Number(f.id), nombre: f.nombre, escudo: f.escudo, liga: f.liga }));
+    LIMIT 800
+  `)) as unknown as Array<Array<{ id: number; nombre: string; escudo: string; liga: string; slug: string }>>;
+  return (filas[0] ?? []).map((f) => ({ id: Number(f.id), nombre: f.nombre, escudo: f.escudo, liga: f.liga, slug: f.slug }));
 }
 
 /** Puntos para el ranking según el resultado y la dificultad. */

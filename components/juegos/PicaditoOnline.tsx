@@ -6,6 +6,7 @@ import {
   COLORES,
   Controles,
   Equipo,
+  OpcionesPartido,
   avanzarEfectos,
   dibujarCancha,
   efectosVacios,
@@ -16,7 +17,7 @@ import {
   type Efectos,
 } from "@/components/juegos/Picadito";
 import type { ClubElegible } from "@/lib/picadito/datos";
-import { BORDE, CAMPOS, PODERES, nuevoPartido, paso, quedan, type Entrada, type Estado, type Evento, type PoderTipo } from "@/lib/picadito/motor";
+import { BORDE, PODERES, TAMANOS, nuevoPartido, opcionesValidas, paso, quedan, type Entrada, type Estado, type Evento, type Opciones, type PoderTipo } from "@/lib/picadito/motor";
 import {
   accionCrearSala,
   accionEmpezarOnline,
@@ -53,7 +54,8 @@ function juntarDirecciones(pc: RTCPeerConnection): Promise<void> {
 type Perfil = { club: ClubElegible | null; color: string };
 type Mensaje =
   | { t: "perfil"; club: ClubElegible | null; color: string }
-  | { t: "empezar" }
+  | { t: "empezar"; op: Opciones }
+  | { t: "opciones"; op: Opciones }
   | { t: "ev"; ev: Evento }
   | { t: "i"; x: number; y: number; p: 0 | 1; u: 0 | 1 }
   | { t: "s"; d: Foto };
@@ -359,12 +361,17 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
   const [mio, setMio] = useState<Perfil>({ club: null, color: soyHost ? COLORES[1].id : COLORES[0].id });
   const [suyo, setSuyo] = useState<Perfil | null>(null);
   const [jugando, setJugando] = useState(0);
+  const [opciones, setOpciones] = useState<Opciones>({ tamano: "chica", poderes: true });
   const [copiado, setCopiado] = useState(false);
   const mensajes = useRef<(m: Mensaje) => void>(() => undefined);
 
   const { estado, rival, enviar, reintentar } = useConexion(codigo, soyHost, (m) => {
     if (m.t === "perfil") setSuyo({ club: m.club, color: m.color });
-    else if (m.t === "empezar") setJugando((n) => n + 1);
+    else if (m.t === "opciones" && !soyHost) setOpciones(opcionesValidas(m.op, 1));
+    else if (m.t === "empezar") {
+      if (!soyHost) setOpciones(opcionesValidas(m.op, 1));
+      setJugando((n) => n + 1);
+    }
     mensajes.current(m);
   });
 
@@ -372,6 +379,10 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
   useEffect(() => {
     if (estado === "conectado") enviar({ t: "perfil", club: mio.club, color: mio.color });
   }, [estado, mio, enviar]);
+  // Las opciones de la cancha las define el anfitrión.
+  useEffect(() => {
+    if (estado === "conectado" && soyHost) enviar({ t: "opciones", op: opciones });
+  }, [estado, opciones, soyHost, enviar]);
 
   // Si los dos eligieron el mismo color, el invitado cambia el suyo.
   const colorInvitado = !soyHost ? mio.color : suyo?.color ?? COLORES[0].id;
@@ -389,6 +400,7 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
         codigo={codigo}
         soyHost={soyHost}
         colores={colores}
+        opciones={opciones}
         host={perfilHost}
         invitado={perfilInvitado}
         enviar={enviar}
@@ -396,7 +408,7 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
         onRevancha={() => {
           if (soyHost) {
             accionEmpezarOnline(codigo);
-            enviar({ t: "empezar" });
+            enviar({ t: "empezar", op: opciones });
             setJugando((n) => n + 1);
           }
         }}
@@ -441,13 +453,24 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
 
       <ElegirPerfil clubes={clubes} perfil={mio} onCambiar={setMio} />
 
+      <section className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
+        <h2 className="font-semibold">Cancha y poderes {soyHost ? "" : "(los elige el anfitrión)"}</h2>
+        <OpcionesPartido
+          tamano={opciones.tamano}
+          poderes={opciones.poderes}
+          onTamano={(t) => setOpciones((o) => ({ ...o, tamano: t }))}
+          onPoderes={(p) => setOpciones((o) => ({ ...o, poderes: p }))}
+          deshabilitado={!soyHost}
+        />
+      </section>
+
       {soyHost && (
         <button
           type="button"
           disabled={estado !== "conectado"}
           onClick={() => {
             accionEmpezarOnline(codigo);
-            enviar({ t: "empezar" });
+            enviar({ t: "empezar", op: opciones });
             setJugando((n) => n + 1);
           }}
           className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-50"
@@ -506,6 +529,7 @@ function PartidoOnline({
   codigo,
   soyHost,
   colores,
+  opciones,
   host,
   invitado,
   enviar,
@@ -516,6 +540,7 @@ function PartidoOnline({
   codigo: string;
   soyHost: boolean;
   colores: { local: string; visita: string };
+  opciones: Opciones;
   host: Perfil | null;
   invitado: Perfil | null;
   enviar: (m: Mensaje, rapido?: boolean) => void;
@@ -524,7 +549,7 @@ function PartidoOnline({
   onVolver: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const estado = useRef<Estado>(nuevoPartido(1, "normal", true));
+  const estado = useRef<Estado>(nuevoPartido(1, "normal", true, opciones));
   const tactil = useRef<Entrada>({ x: 0, y: 0, patear: false });
   const teclas = useTeclado();
   const remota = useRef<Entrada>({ x: 0, y: 0, patear: false });
@@ -669,7 +694,7 @@ function PartidoOnline({
 
   const mm = Math.floor(marcador.quedan / 60);
   const ss = String(marcador.quedan % 60).padStart(2, "0");
-  const campo = CAMPOS[1];
+  const campo = TAMANOS[opciones.tamano];
   const gane = fin && fin.favor > fin.contra;
 
   return (

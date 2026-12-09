@@ -6,12 +6,29 @@
  * Corre a paso fijo de 60 por segundo.
  */
 
-/** Medidas de la cancha: más chica en 1 contra 1. */
+/** Medidas de la cancha. */
 export type Campo = { ancho: number; alto: number; arco: number };
-export const CAMPOS: Record<1 | 2, Campo> = {
-  1: { ancho: 600, alto: 300, arco: 104 },
-  2: { ancho: 840, alto: 400, arco: 130 },
+export type Tamano = "chica" | "mediana" | "grande";
+export const TAMANOS: Record<Tamano, Campo> = {
+  chica: { ancho: 600, alto: 300, arco: 104 },
+  mediana: { ancho: 720, alto: 350, arco: 118 },
+  grande: { ancho: 840, alto: 400, arco: 130 },
 };
+/** Tamaño por defecto: chica en 1 contra 1, grande en 2 contra 2. */
+export const tamanoPorDefecto = (porEquipo: 1 | 2): Tamano => (porEquipo === 1 ? "chica" : "grande");
+export const CAMPOS: Record<1 | 2, Campo> = { 1: TAMANOS.chica, 2: TAMANOS.grande };
+
+export type Opciones = {
+  tamano: Tamano;
+  poderes: boolean;
+  /** Eliminación directa: el gol de oro no tiene límite (no hay empate). */
+  eliminacion?: boolean;
+};
+export const opcionesValidas = (o: Partial<Opciones> | null | undefined, porEquipo: 1 | 2): Opciones => ({
+  tamano: o?.tamano && o.tamano in TAMANOS ? o.tamano : tamanoPorDefecto(porEquipo),
+  poderes: o?.poderes !== false,
+  eliminacion: o?.eliminacion === true,
+});
 /** Margen fuera de la cancha (donde está el arco y se puede correr un poco). */
 export const BORDE = 36;
 export const FONDO_ARCO = 30;
@@ -93,6 +110,7 @@ export type Estado = {
   poder: { x: number; y: number; tipo: PoderTipo } | null;
   /** Cuadro en que aparece el próximo poder. */
   proximoPoder: number;
+  opciones: Opciones;
 };
 
 export function postes(c: Campo): Array<{ x: number; y: number }> {
@@ -114,14 +132,15 @@ function posicionesIniciales(c: Campo, n: number, e: Equipo, saca: boolean): Arr
   const cy = c.alto / 2;
   if (n === 1) return [{ x: cx + lado * (saca ? 32 : c.ancho * 0.17), y: cy, rol: "ataque" }];
   return [
-    { x: cx + lado * (saca ? 32 : 110), y: cy + (saca ? 0 : -60), rol: "ataque" },
-    { x: cx + lado * 290, y: cy + (saca ? 50 : 60), rol: "defensa" },
+    { x: cx + lado * (saca ? 32 : c.ancho * 0.13), y: cy + (saca ? 0 : -c.alto * 0.15), rol: "ataque" },
+    { x: cx + lado * c.ancho * 0.345, y: cy + c.alto * 0.14, rol: "defensa" },
   ];
 }
 
 /** `online`: el primer jugador de la visita lo maneja otra persona. */
-export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = false): Estado {
-  const campo = CAMPOS[porEquipo];
+export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = false, opciones?: Partial<Opciones>): Estado {
+  const op = opcionesValidas(opciones, porEquipo);
+  const campo = TAMANOS[op.tamano];
   const jugadores: Jugador[] = [];
   for (const equipo of ["local", "visita"] as Equipo[]) {
     posicionesIniciales(campo, porEquipo, equipo, equipo === "local").forEach((p, i) => {
@@ -158,7 +177,8 @@ export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = 
     terminado: false,
     dificultad,
     poder: null,
-    proximoPoder: 60 * 12,
+    proximoPoder: op.poderes ? 60 * 12 : Infinity,
+    opciones: op,
   };
 }
 
@@ -390,7 +410,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
   s.cuadros++;
 
   // Poderes: aparecen cada tanto en la zona del medio.
-  if (!s.poder && s.cuadros >= s.proximoPoder) {
+  if (s.opciones.poderes && !s.poder && s.cuadros >= s.proximoPoder) {
     const tipos = Object.keys(PODERES) as PoderTipo[];
     s.poder = {
       tipo: tipos[Math.floor(azar() * tipos.length)],
@@ -500,8 +520,8 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
     return eventos;
   }
 
-  // El gol de oro dura como mucho 2 minutos: después, empate.
-  if (s.oro && s.cuadros >= (DURACION + ORO_MAX) * 60) {
+  // El gol de oro dura como mucho 2 minutos: después, empate (salvo en eliminación directa).
+  if (s.oro && !s.opciones.eliminacion && s.cuadros >= (DURACION + ORO_MAX) * 60) {
     s.terminado = true;
     eventos.push({ tipo: "fin" });
     return eventos;

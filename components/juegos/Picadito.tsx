@@ -3,18 +3,22 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { accionEmpezarPicadito, accionTerminarPicadito } from "@/lib/picadito/acciones";
+import { Copa } from "@/components/juegos/PicaditoCopa";
 import type { ClubElegible } from "@/lib/picadito/datos";
 import {
   BORDE,
-  CAMPOS,
   CARGA_MAX,
   ENERGIA_MAX,
   FONDO_ARCO,
   PODERES,
   R_POSTE,
+  TAMANOS,
   nuevoPartido,
   paso,
   postes,
+  tamanoPorDefecto,
+  type Opciones,
+  type Tamano,
   quedan,
   type Dificultad,
   type Entrada,
@@ -38,13 +42,14 @@ const DIFICULTADES: Array<{ id: Dificultad; nombre: string; detalle: string }> =
   { id: "dificil", nombre: "Difícil", detalle: "Victoria: 5 · empate: 2" },
 ];
 
-type Config = { club: ClubElegible | null; color: string; rival: ClubElegible | null; colorRival: string; porEquipo: 1 | 2; dificultad: Dificultad };
+export type Config = { club: ClubElegible | null; color: string; rival: ClubElegible | null; colorRival: string; porEquipo: 1 | 2; dificultad: Dificultad; opciones: Opciones };
 
 export function Picadito({ clubes, conCuenta }: { clubes: ClubElegible[]; conCuenta: boolean }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [partidoId, setPartidoId] = useState<number | null>(null);
   const [fin, setFin] = useState<{ favor: number; contra: number; guardado: string | null } | null>(null);
   const [clave, setClave] = useState(0);
+  const [modo, setModo] = useState<"amistoso" | "copa">("amistoso");
 
   async function empezar(c: Config) {
     setFin(null);
@@ -65,7 +70,20 @@ export function Picadito({ clubes, conCuenta }: { clubes: ClubElegible[]; conCue
     setFin({ favor, contra, guardado });
   }
 
-  if (!config) return <Menu clubes={clubes} onEmpezar={empezar} conCuenta={conCuenta} />;
+  if (!config) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Modo de juego">
+          {(["amistoso", "copa"] as const).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={modo === m} onClick={() => setModo(m)} className={`h-12 rounded-[10px] border font-semibold ${modo === m ? "border-acc bg-acc text-bg" : "border-line bg-card hover:border-acc"}`}>
+              {m === "amistoso" ? "⚽ Amistoso" : "🏆 Copa"}
+            </button>
+          ))}
+        </div>
+        {modo === "amistoso" ? <Menu clubes={clubes} onEmpezar={empezar} conCuenta={conCuenta} /> : <Copa clubes={clubes} conCuenta={conCuenta} />}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -99,6 +117,8 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
   const [color, setColor] = useState(COLORES[1].id);
   const [porEquipo, setPorEquipo] = useState<1 | 2>(1);
   const [dificultad, setDificultad] = useState<Dificultad>("normal");
+  const [tamano, setTamano] = useState<Tamano | null>(null);
+  const [poderes, setPoderes] = useState(true);
   const [ocupado, setOcupado] = useState(false);
 
   const filtrados = useMemo(() => {
@@ -114,7 +134,7 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
     const rival = otros.length ? otros[Math.floor(Math.random() * Math.min(otros.length, 120))] : null;
     const posibles = COLORES.filter((c) => c.id !== color && c.id !== "#0f172a" && !(color === "#f8fafc" && c.id === "#facc15"));
     const colorRival = posibles[Math.floor(Math.random() * posibles.length)]?.id ?? "#e11d48";
-    onEmpezar({ club, color, rival, colorRival, porEquipo, dificultad });
+    onEmpezar({ club, color, rival, colorRival, porEquipo, dificultad, opciones: { tamano: tamano ?? tamanoPorDefecto(porEquipo), poderes } });
   }
 
   return (
@@ -189,13 +209,42 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
         </div>
       </section>
 
+      <section className="flex flex-col gap-2">
+        <h2 className="font-display text-lg font-bold">5. Cancha y poderes</h2>
+        <OpcionesPartido tamano={tamano ?? tamanoPorDefecto(porEquipo)} poderes={poderes} onTamano={setTamano} onPoderes={setPoderes} />
+      </section>
+
       <button type="button" disabled={ocupado} onClick={empezar} className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-60">
         {ocupado ? "Entrando a la cancha…" : "¡A jugar!"}
       </button>
       <p className="text-xs text-mut">
-        Teclado: flechas o WASD para moverte, Espacio para patear (mantenelo apretado para cargar un cañonazo) y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. En la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Gana el primero que llega a 5 goles o el que va ganando a los 3 minutos; si hay empate, gol de oro.
+        Teclado: flechas o WASD para moverte, Espacio para patear (mantenelo apretado para cargar un cañonazo) y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. Si están activados, en la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Gana el primero que llega a 5 goles o el que va ganando a los 3 minutos; si hay empate, gol de oro.
         {!conCuenta && " Sin cuenta podés jugar, pero no sumás al ranking."}
       </p>
+    </div>
+  );
+}
+
+/** Tamaño de cancha y poderes: se usa en el amistoso, la copa y la sala online. */
+export function OpcionesPartido({ tamano, poderes, onTamano, onPoderes, deshabilitado = false }: { tamano: Tamano; poderes: boolean; onTamano: (t: Tamano) => void; onPoderes: (p: boolean) => void; deshabilitado?: boolean }) {
+  const NOMBRES: Record<Tamano, string> = { chica: "Chica", mediana: "Mediana", grande: "Grande" };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tamaño de la cancha">
+        {(Object.keys(TAMANOS) as Tamano[]).map((t) => (
+          <button key={t} type="button" disabled={deshabilitado} onClick={() => onTamano(t)} aria-pressed={tamano === t} className={`rounded-[10px] border px-2 py-2 disabled:opacity-60 ${tamano === t ? "border-acc bg-acc text-bg" : "border-line bg-card hover:border-acc"}`}>
+            <span className="block font-semibold">Cancha {NOMBRES[t].toLowerCase()}</span>
+            <span className={`block text-[10px] ${tamano === t ? "text-bg/80" : "text-mut"}`}>{TAMANOS[t].ancho} × {TAMANOS[t].alto}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Poderes">
+        {[true, false].map((v) => (
+          <button key={String(v)} type="button" disabled={deshabilitado} onClick={() => onPoderes(v)} aria-pressed={poderes === v} className={`h-11 rounded-[10px] border font-semibold disabled:opacity-60 ${poderes === v ? "border-acc bg-acc text-bg" : "border-line bg-card hover:border-acc"}`}>
+            {v ? "Con poderes ⚡💥🧊🧱" : "Sin poderes"}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -220,9 +269,9 @@ const claro = (hex: string) => {
   return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 160;
 };
 
-function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: (favor: number, contra: number) => void; onSalir: () => void }) {
+export function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: (favor: number, contra: number) => void; onSalir: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const estado = useRef<Estado>(nuevoPartido(config.porEquipo, config.dificultad));
+  const estado = useRef<Estado>(nuevoPartido(config.porEquipo, config.dificultad, false, config.opciones));
   const tactil = useRef<Entrada>({ x: 0, y: 0, patear: false });
   const [marcador, setMarcador] = useState({ local: 0, visita: 0, quedan: 180, oro: false });
   const [cartel, setCartel] = useState<string | null>("¡Arranca el partido!");
@@ -317,7 +366,7 @@ function Partido({ config, onTerminar, onSalir }: { config: Config; onTerminar: 
         <Equipo nombre={config.rival?.nombre ?? "Rival"} escudo={config.rival?.escudo} color={config.colorRival} derecha />
       </div>
 
-      <div className="relative w-full overflow-hidden rounded-[12px] border border-line bg-[#14532d]" style={{ aspectRatio: `${CAMPOS[config.porEquipo].ancho + 2 * BORDE} / ${CAMPOS[config.porEquipo].alto + 2 * BORDE}` }}>
+      <div className="relative w-full overflow-hidden rounded-[12px] border border-line bg-[#14532d]" style={{ aspectRatio: `${TAMANOS[config.opciones.tamano].ancho + 2 * BORDE} / ${TAMANOS[config.opciones.tamano].alto + 2 * BORDE}` }}>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" aria-label="Cancha del partido" role="img" />
         {cartel && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
