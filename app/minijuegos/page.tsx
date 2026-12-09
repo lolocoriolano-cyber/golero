@@ -31,15 +31,6 @@ export default async function Page() {
           </Link>
         </Card>
 
-        <Card title="Misiones" href="/misiones">
-          <p className="text-sm text-mut">
-            Acertá preguntas y ganá desafíos para juntar fichas extra. Se renuevan todos los días y todas las semanas.
-          </p>
-          <Link href="/misiones" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
-            Ver mis misiones
-          </Link>
-        </Card>
-
         {JUEGOS_OPCIONES.map((j) => (
           <Card key={j.id} title={j.nombre} href={`/minijuegos/${j.id}`}>
             <p className="text-sm text-mut">{j.resumen}</p>
