@@ -167,4 +167,12 @@ export const migraciones: Migracion[] = [
       "ALTER TABLE `career_results` ADD `ballons` int DEFAULT 0 NOT NULL;",
     ],
   },
+  {
+    nombre: "0017_curious_crystal.sql",
+    sentencias: [
+      "CREATE TABLE `fantasy_settled` (\n\t`user_id` int NOT NULL,\n\t`match_id` int NOT NULL,\n\t`player_id` int NOT NULL,\n\t`points` int NOT NULL,\n\tCONSTRAINT `fantasy_settled_user_id_match_id_player_id_pk` PRIMARY KEY(`user_id`,`match_id`,`player_id`)\n);",
+      "CREATE TABLE `fantasy_teams` (\n\t`user_id` int NOT NULL,\n\t`squad` text NOT NULL,\n\t`points` int NOT NULL DEFAULT 0,\n\t`updated_at` datetime NOT NULL,\n\tCONSTRAINT `fantasy_teams_user_id` PRIMARY KEY(`user_id`)\n);",
+      "CREATE INDEX `fantasy_teams_points_idx` ON `fantasy_teams` (`points`);",
+    ],
+  },
 ];

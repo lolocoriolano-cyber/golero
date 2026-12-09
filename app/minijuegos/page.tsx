@@ -31,6 +31,15 @@ export default async function Page() {
           </Link>
         </Card>
 
+        <Card title="Fantasy Golero" href="/minijuegos/fantasy">
+          <p className="text-sm text-mut">
+            Armá tu equipo de 11 + 6 en el banco con 100 M de dólares. Cada jugador tiene una media de 60 a 99 y suma puntos con los partidos reales.
+          </p>
+          <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
+          <Link href="/minijuegos/fantasy" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
+            Jugar
+          </Link>
+        </Card>
         <Card title="Carrera de futbolista" href="/minijuegos/carrera">
           <p className="text-sm text-mut">
             Elegí país, posición y dorsal. Empezás a los 16 en un club de la B, ganás ligas, copas, Balón de Oro y Bota o Guante de Oro, y desde 83 de valoración te convoca tu selección al Mundial. Te retirás a los 36.

@@ -583,3 +583,27 @@ export const careerResults = mysqlTable(
   },
   (t) => [index("career_results_score_idx").on(t.score), index("career_results_user_idx").on(t.userId)],
 );
+
+/** El equipo de Fantasy de cada usuario. `squad` es el JSON de 17 lugares de lib/fantasy/reglas.ts. */
+export const fantasyTeams = mysqlTable(
+  "fantasy_teams",
+  {
+    userId: int("user_id").primaryKey(),
+    squad: text("squad").notNull(),
+    points: int("points").notNull().default(0),
+    updatedAt: datetime("updated_at", { mode: "date" }).notNull(),
+  },
+  (t) => [index("fantasy_teams_points_idx").on(t.points)],
+);
+
+/** Qué jugadores ya sumaron puntos en qué partido: impide contarlos dos veces. */
+export const fantasySettled = mysqlTable(
+  "fantasy_settled",
+  {
+    userId: int("user_id").notNull(),
+    matchId: int("match_id").notNull(),
+    playerId: int("player_id").notNull(),
+    points: int("points").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.matchId, t.playerId] })],
+);

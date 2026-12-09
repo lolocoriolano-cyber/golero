@@ -236,3 +236,8 @@ npx tsc --noEmit       # revisa tipos
 
 La respuesta de `/api/cron` y la tabla `sync_runs` muestran qué se sincronizó, cuántas
 consultas costó y qué falló. La tabla `api_budget` lleva la cuenta del día.
+
+
+### Fantasy Golero (`/minijuegos/fantasy`)
+
+Gratis, con ranking. Equipo de 17 (4-4-2 + 6 en el banco) con 100 M. Los jugadores y sus puestos salen de las formaciones reales (`team_players`); la **media (60 a 99) la calcula Golero** (`lib/fantasy/reglas.ts`: nivel del club/liga + cuánto juega) y de ella sale el precio. Los puntos salen de los partidos terminados (formaciones + eventos ya traídos), solo para los 11 titulares y desde que se los compró o se los puso de titulares; `fantasy_settled` impide contar dos veces un jugador en un partido. No se puede vender ni mover a un jugador cuyo equipo está jugando. Los puntos se liquidan al entrar al equipo (no hay tarea programada). Tablas: `fantasy_teams`, `fantasy_settled`.
