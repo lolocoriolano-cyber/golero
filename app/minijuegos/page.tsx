@@ -18,7 +18,7 @@ export default async function Page() {
 
         <Card title="Picadito ⚽ Nuevo" href="/minijuegos/picadito">
           <p className="text-sm text-mut">
-            Fútbol en 2D al estilo HaxBall: elegí tu club y el color de la camiseta, y jugale a la computadora 1 contra 1 o 2 contra 2. Partidos de 3 minutos, con gol de oro si hay empate. Se juega con teclado o con el celular.
+            Fútbol en 2D: elegí tu club y jugale a la computadora 1 contra 1 o 2 contra 2, con patada cargada, turbo y poderes que aparecen en la cancha (velocidad, cañonazo, congelar al rival, muralla). Se juega con teclado o con el celular.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
           <Link href="/minijuegos/picadito" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">

@@ -1,35 +1,51 @@
 /**
- * Motor de «Picadito»: fútbol 2D visto desde arriba, al estilo de HaxBall.
- * Física sencilla de círculos (jugadores y pelota) con rebotes, una patada y
- * jugadores manejados por la computadora. Sin dependencias ni dibujo: lo
- * dibuja components/juegos/Picadito.tsx. Corre a paso fijo de 60 por segundo.
+ * Motor de «Picadito»: fútbol 2D visto desde arriba. Física sencilla de
+ * círculos (jugadores y pelota) con rebotes, más lo propio de Golero:
+ * patada cargada, turbo con energía y poderes que aparecen en la cancha.
+ * Sin dependencias ni dibujo: lo dibuja components/juegos/Picadito.tsx.
+ * Corre a paso fijo de 60 por segundo.
  */
 
-export const ANCHO = 840;
-export const ALTO = 400;
+/** Medidas de la cancha: más chica en 1 contra 1. */
+export type Campo = { ancho: number; alto: number; arco: number };
+export const CAMPOS: Record<1 | 2, Campo> = {
+  1: { ancho: 600, alto: 300, arco: 104 },
+  2: { ancho: 840, alto: 400, arco: 130 },
+};
 /** Margen fuera de la cancha (donde está el arco y se puede correr un poco). */
-export const BORDE = 40;
-export const ARCO = 130; // ancho del arco
-export const FONDO_ARCO = 34;
+export const BORDE = 36;
+export const FONDO_ARCO = 30;
 export const R_JUGADOR = 15;
-export const R_PELOTA = 10;
-export const R_POSTE = 6;
+export const R_PELOTA = 7;
+export const R_POSTE = 5;
 export const DURACION = 180; // segundos de partido
 /** Segundos máximos de gol de oro. */
 export const ORO_MAX = 120;
+/** Cuadros que se puede cargar la patada (a fondo, casi el doble de fuerte). */
+export const CARGA_MAX = 40;
+export const ENERGIA_MAX = 100;
 
 const ACEL = 0.11;
-const ACEL_PATEANDO = 0.075;
+const ACEL_PATEANDO = 0.07;
+const TURBO = 1.5;
 const ROCE_JUGADOR = 0.96;
-const ROCE_PELOTA = 0.99;
-const FUERZA_PATADA = 5.6;
-const ALCANCE_PATADA = 4;
+const ROCE_PELOTA = 0.988;
+const FUERZA_PATADA = 5.2;
+const ALCANCE_PATADA = 5;
 const MASA_JUGADOR = 1;
-const MASA_PELOTA = 0.5;
-const REBOTE_PARED = 0.5;
+const MASA_PELOTA = 0.45;
+const REBOTE_PARED = 0.55;
 
 export type Equipo = "local" | "visita";
 export type Dificultad = "facil" | "normal" | "dificil";
+
+export type PoderTipo = "rayo" | "canon" | "hielo" | "muralla";
+export const PODERES: Record<PoderTipo, { icono: string; nombre: string; segundos: number }> = {
+  rayo: { icono: "⚡", nombre: "Velocidad", segundos: 6 },
+  canon: { icono: "💥", nombre: "Cañonazo", segundos: 10 },
+  hielo: { icono: "🧊", nombre: "Rival congelado", segundos: 3 },
+  muralla: { icono: "🧱", nombre: "Muralla", segundos: 7 },
+};
 
 export type Cuerpo = { x: number; y: number; vx: number; vy: number; r: number; m: number };
 export type Jugador = Cuerpo & {
@@ -37,13 +53,22 @@ export type Jugador = Cuerpo & {
   /** El que maneja la persona; los demás, la computadora. */
   humano: boolean;
   pateando: boolean;
+  /** Cuadros que lleva cargando la patada (solo la persona). */
+  carga: number;
   /** Cuadros desde la última patada (para que no patee en ráfaga). */
   enfriar: number;
+  energia: number;
+  turbo: boolean;
   rol: "ataque" | "defensa";
+  /** Poder activo y hasta qué cuadro dura. */
+  poder: { tipo: PoderTipo; hasta: number } | null;
+  /** Congelado hasta este cuadro (por el poder del rival). */
+  congelado: number;
 };
-export type Entrada = { x: number; y: number; patear: boolean };
+export type Entrada = { x: number; y: number; patear: boolean; turbo?: boolean };
 
 export type Estado = {
+  campo: Campo;
   jugadores: Jugador[];
   pelota: Cuerpo;
   goles: Record<Equipo, number>;
@@ -58,40 +83,63 @@ export type Estado = {
   oro: boolean;
   terminado: boolean;
   dificultad: Dificultad;
+  /** Poder tirado en la cancha, esperando que alguien lo agarre. */
+  poder: { x: number; y: number; tipo: PoderTipo } | null;
+  /** Cuadro en que aparece el próximo poder. */
+  proximoPoder: number;
 };
 
-/** Los postes: cuatro círculos fijos en las esquinas de los arcos. */
-export const POSTES: Array<{ x: number; y: number }> = [
-  { x: 0, y: ALTO / 2 - ARCO / 2 },
-  { x: 0, y: ALTO / 2 + ARCO / 2 },
-  { x: ANCHO, y: ALTO / 2 - ARCO / 2 },
-  { x: ANCHO, y: ALTO / 2 + ARCO / 2 },
-];
+export function postes(c: Campo): Array<{ x: number; y: number }> {
+  return [
+    { x: 0, y: c.alto / 2 - c.arco / 2 },
+    { x: 0, y: c.alto / 2 + c.arco / 2 },
+    { x: c.ancho, y: c.alto / 2 - c.arco / 2 },
+    { x: c.ancho, y: c.alto / 2 + c.arco / 2 },
+  ];
+}
 
 /** El local ataca hacia la derecha; la visita, hacia la izquierda. */
-const arcoRival = (e: Equipo) => (e === "local" ? ANCHO : 0);
-const arcoPropio = (e: Equipo) => (e === "local" ? 0 : ANCHO);
+const arcoRival = (s: Estado, e: Equipo) => (e === "local" ? s.campo.ancho : 0);
+const arcoPropio = (s: Estado, e: Equipo) => (e === "local" ? 0 : s.campo.ancho);
 
-function posicionesIniciales(n: number, e: Equipo, saca: boolean): Array<{ x: number; y: number; rol: "ataque" | "defensa" }> {
+function posicionesIniciales(c: Campo, n: number, e: Equipo, saca: boolean): Array<{ x: number; y: number; rol: "ataque" | "defensa" }> {
   const lado = e === "local" ? -1 : 1;
-  const cx = ANCHO / 2;
-  if (n === 1) return [{ x: cx + lado * (saca ? 40 : 130), y: ALTO / 2, rol: "ataque" }];
+  const cx = c.ancho / 2;
+  const cy = c.alto / 2;
+  if (n === 1) return [{ x: cx + lado * (saca ? 32 : c.ancho * 0.17), y: cy, rol: "ataque" }];
   return [
-    { x: cx + lado * (saca ? 40 : 110), y: ALTO / 2 + (saca ? 0 : -60), rol: "ataque" },
-    { x: cx + lado * 290, y: ALTO / 2 + (saca ? 50 : 60), rol: "defensa" },
+    { x: cx + lado * (saca ? 32 : 110), y: cy + (saca ? 0 : -60), rol: "ataque" },
+    { x: cx + lado * 290, y: cy + (saca ? 50 : 60), rol: "defensa" },
   ];
 }
 
 export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad): Estado {
+  const campo = CAMPOS[porEquipo];
   const jugadores: Jugador[] = [];
   for (const equipo of ["local", "visita"] as Equipo[]) {
-    posicionesIniciales(porEquipo, equipo, equipo === "local").forEach((p, i) => {
-      jugadores.push({ ...p, vx: 0, vy: 0, r: R_JUGADOR, m: MASA_JUGADOR, equipo, humano: equipo === "local" && i === 0, pateando: false, enfriar: 0 });
+    posicionesIniciales(campo, porEquipo, equipo, equipo === "local").forEach((p, i) => {
+      jugadores.push({
+        ...p,
+        vx: 0,
+        vy: 0,
+        r: R_JUGADOR,
+        m: MASA_JUGADOR,
+        equipo,
+        humano: equipo === "local" && i === 0,
+        pateando: false,
+        carga: 0,
+        enfriar: 0,
+        energia: ENERGIA_MAX,
+        turbo: false,
+        poder: null,
+        congelado: 0,
+      });
     });
   }
   return {
+    campo,
     jugadores,
-    pelota: { x: ANCHO / 2, y: ALTO / 2, vx: 0, vy: 0, r: R_PELOTA, m: MASA_PELOTA },
+    pelota: { x: campo.ancho / 2, y: campo.alto / 2, vx: 0, vy: 0, r: R_PELOTA, m: MASA_PELOTA },
     goles: { local: 0, visita: 0 },
     cuadros: 0,
     festejo: 0,
@@ -100,13 +148,15 @@ export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad): Estado {
     oro: false,
     terminado: false,
     dificultad,
+    poder: null,
+    proximoPoder: 60 * 12,
   };
 }
 
 function reubicar(s: Estado) {
   const porEquipo = s.jugadores.filter((j) => j.equipo === "local").length;
   for (const equipo of ["local", "visita"] as Equipo[]) {
-    const pos = posicionesIniciales(porEquipo, equipo, s.saque === equipo);
+    const pos = posicionesIniciales(s.campo, porEquipo, equipo, s.saque === equipo);
     s.jugadores
       .filter((j) => j.equipo === equipo)
       .forEach((j, i) => {
@@ -114,9 +164,10 @@ function reubicar(s: Estado) {
         j.y = pos[i].y;
         j.vx = 0;
         j.vy = 0;
+        j.carga = 0;
       });
   }
-  s.pelota = { ...s.pelota, x: ANCHO / 2, y: ALTO / 2, vx: 0, vy: 0 };
+  s.pelota = { ...s.pelota, x: s.campo.ancho / 2, y: s.campo.alto / 2, vx: 0, vy: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -149,28 +200,28 @@ function choque(a: Cuerpo, b: Cuerpo, bFijo = false) {
 }
 
 /** Paredes de la pelota: rebota en los bordes, salvo por la boca del arco. */
-function paredesPelota(p: Cuerpo) {
-  const enBoca = Math.abs(p.y - ALTO / 2) < ARCO / 2 - p.r / 2;
+function paredesPelota(c: Campo, p: Cuerpo) {
+  const enBoca = Math.abs(p.y - c.alto / 2) < c.arco / 2 - p.r / 2;
   if (p.y < p.r) {
     p.y = p.r;
     p.vy = -p.vy * REBOTE_PARED;
-  } else if (p.y > ALTO - p.r) {
-    p.y = ALTO - p.r;
+  } else if (p.y > c.alto - p.r) {
+    p.y = c.alto - p.r;
     p.vy = -p.vy * REBOTE_PARED;
   }
   if (!enBoca) {
     if (p.x < p.r) {
       p.x = p.r;
       p.vx = -p.vx * REBOTE_PARED;
-    } else if (p.x > ANCHO - p.r) {
-      p.x = ANCHO - p.r;
+    } else if (p.x > c.ancho - p.r) {
+      p.x = c.ancho - p.r;
       p.vx = -p.vx * REBOTE_PARED;
     }
   } else {
     // Dentro del arco: la red.
-    const arriba = ALTO / 2 - ARCO / 2 + p.r;
-    const abajo = ALTO / 2 + ARCO / 2 - p.r;
-    if (p.x < 0 || p.x > ANCHO) {
+    const arriba = c.alto / 2 - c.arco / 2 + p.r;
+    const abajo = c.alto / 2 + c.arco / 2 - p.r;
+    if (p.x < 0 || p.x > c.ancho) {
       if (p.y < arriba) {
         p.y = arriba;
         p.vy = -p.vy * 0.3;
@@ -182,43 +233,43 @@ function paredesPelota(p: Cuerpo) {
     if (p.x < -FONDO_ARCO + p.r) {
       p.x = -FONDO_ARCO + p.r;
       p.vx = -p.vx * 0.2;
-    } else if (p.x > ANCHO + FONDO_ARCO - p.r) {
-      p.x = ANCHO + FONDO_ARCO - p.r;
+    } else if (p.x > c.ancho + FONDO_ARCO - p.r) {
+      p.x = c.ancho + FONDO_ARCO - p.r;
       p.vx = -p.vx * 0.2;
     }
   }
 }
 
-function paredesJugador(j: Jugador) {
+function paredesJugador(c: Campo, j: Jugador) {
   const lim = BORDE - 6;
-  j.x = Math.max(-lim + j.r, Math.min(ANCHO + lim - j.r, j.x));
-  j.y = Math.max(-lim + j.r, Math.min(ALTO + lim - j.r, j.y));
+  j.x = Math.max(-lim + j.r, Math.min(c.ancho + lim - j.r, j.x));
+  j.y = Math.max(-lim + j.r, Math.min(c.alto + lim - j.r, j.y));
 }
 
 // ---------------------------------------------------------------------------
 // Computadora
 // ---------------------------------------------------------------------------
 
-const NIVEL: Record<Dificultad, { velocidad: number; puntería: number; reaccion: number; patea: number }> = {
-  facil: { velocidad: 0.62, puntería: 70, reaccion: 0.12, patea: 0.35 },
-  normal: { velocidad: 0.82, puntería: 38, reaccion: 0.3, patea: 0.65 },
-  dificil: { velocidad: 0.97, puntería: 16, reaccion: 0.6, patea: 0.9 },
+const NIVEL: Record<Dificultad, { velocidad: number; puntería: number; reaccion: number; patea: number; poderes: number }> = {
+  facil: { velocidad: 0.62, puntería: 60, reaccion: 0.12, patea: 0.35, poderes: 0.2 },
+  normal: { velocidad: 0.82, puntería: 32, reaccion: 0.3, patea: 0.65, poderes: 0.5 },
+  dificil: { velocidad: 0.97, puntería: 14, reaccion: 0.6, patea: 0.9, poderes: 0.9 },
 };
 
 /** Qué hace un jugador de la computadora en este cuadro. */
 export function pensar(s: Estado, j: Jugador, azar: () => number): Entrada {
-  const n = NIVEL[s.dificultad];
+  const c = s.campo;
   // Los compañeros del humano juegan como «normal».
-  const nivel = j.equipo === "local" ? NIVEL.normal : n;
+  const nivel = j.equipo === "local" ? NIVEL.normal : NIVEL[s.dificultad];
   const b = s.pelota;
-  const gx = arcoRival(j.equipo);
+  const gx = arcoRival(s, j.equipo);
   // Apunta al palo más lejano del rival que está más cerca de su arco, con
-  // un error que depende del nivel (cambia cada medio segundo, no a cada cuadro).
+  // un error que depende del nivel (cambia cada medio segundo).
   const rivales = s.jugadores.filter((o) => o.equipo !== j.equipo);
   const arquero = rivales.reduce((a, o) => (Math.abs(o.x - gx) < Math.abs(a.x - gx) ? o : a), rivales[0]);
-  const palo = arquero && arquero.y > ALTO / 2 ? -1 : 1;
-  const error = (((s.cuadros >> 5) * 7919 + j.x) % 100) / 100 - 0.5;
-  const gy = ALTO / 2 + palo * (ARCO / 2 - 18) + error * nivel.puntería;
+  const palo = arquero && arquero.y > c.alto / 2 ? -1 : 1;
+  const error = (((s.cuadros >> 5) * 7919 + Math.round(j.x)) % 100) / 100 - 0.5;
+  const gy = c.alto / 2 + palo * (c.arco / 2 - 14) + error * nivel.puntería;
   const dirx = gx - b.x;
   const diry = gy - b.y;
   const dl = Math.hypot(dirx, diry) || 1;
@@ -227,16 +278,23 @@ export function pensar(s: Estado, j: Jugador, azar: () => number): Entrada {
 
   let tx: number;
   let ty: number;
-  const propio = arcoPropio(j.equipo);
-  const pelotaDeMiLado = j.equipo === "local" ? b.x < ANCHO * 0.45 : b.x > ANCHO * 0.55;
+  const propio = arcoPropio(s, j.equipo);
+  const pelotaDeMiLado = j.equipo === "local" ? b.x < c.ancho * 0.45 : b.x > c.ancho * 0.55;
   const compañeros = s.jugadores.filter((o) => o.equipo === j.equipo && o !== j);
-  const masCerca = compañeros.every((o) => Math.hypot(o.x - b.x, o.y - b.y) >= Math.hypot(j.x - b.x, j.y - b.y));
+  const dPelota = Math.hypot(j.x - b.x, j.y - b.y);
+  const masCerca = compañeros.every((o) => Math.hypot(o.x - b.x, o.y - b.y) >= dPelota);
 
-  if (j.rol === "defensa" && !(pelotaDeMiLado && masCerca)) {
+  const poder = s.poder;
+  const vaPorPoder = !!poder && Math.hypot(j.x - poder.x, j.y - poder.y) < dPelota * 0.6 && ((s.cuadros >> 6) % 10) / 10 < nivel.poderes;
+
+  if (vaPorPoder && poder) {
+    tx = poder.x;
+    ty = poder.y;
+  } else if (j.rol === "defensa" && !(pelotaDeMiLado && masCerca)) {
     // Se para entre la pelota y su arco.
-    const px = propio + (j.equipo === "local" ? 1 : -1) * 110;
+    const px = propio + (j.equipo === "local" ? 1 : -1) * c.ancho * 0.13;
     tx = px + (b.x - px) * 0.3;
-    ty = ALTO / 2 + (b.y - ALTO / 2) * 0.45;
+    ty = c.alto / 2 + (b.y - c.alto / 2) * 0.45;
   } else {
     // Va a un punto detrás de la pelota, mirando al arco rival.
     const atras = j.r + b.r + 6;
@@ -262,25 +320,50 @@ export function pensar(s: Estado, j: Jugador, azar: () => number): Entrada {
   const alineado = (dbx * ux + dby * uy) / (db || 1) > 0.35;
   const despeje = dbx * (gx - j.x) > 0;
   // Si la pelota casi no se mueve y hay un rival encima, la saca como sea: así no se traba.
-  const rivalCerca = s.jugadores.some((o) => o.equipo !== j.equipo && Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r + 12);
+  const rivalCerca = rivales.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r + 12);
   const trabada = Math.hypot(b.vx, b.vy) < 0.6 && rivalCerca;
-  const patear = db < j.r + b.r + ALCANCE_PATADA + 2 && (alineado || despeje || trabada) && azar() < nivel.patea;
-  return { x: mov.x, y: mov.y, patear };
+  const patea = db < j.r + b.r + ALCANCE_PATADA + 2 && (alineado || despeje || trabada) && azar() < nivel.patea;
+  // En difícil usa el turbo para llegar primero a la pelota.
+  const turbo = s.dificultad === "dificil" && j.equipo === "visita" && db > 130 && j.energia > 65;
+  return { x: mov.x, y: mov.y, patear: patea, turbo };
 }
 
 // ---------------------------------------------------------------------------
 // Un paso del juego
 // ---------------------------------------------------------------------------
 
-export type Evento = { tipo: "gol"; equipo: Equipo } | { tipo: "patada" } | { tipo: "fin" } | { tipo: "oro" };
+export type Evento =
+  | { tipo: "gol"; equipo: Equipo }
+  | { tipo: "patada"; fuerza: number }
+  | { tipo: "poder"; equipo: Equipo; poder: PoderTipo; humano: boolean }
+  | { tipo: "fin" }
+  | { tipo: "oro" };
+
+function patear(s: Estado, j: Jugador, multiplicador: number): boolean {
+  const b = s.pelota;
+  const dx = b.x - j.x;
+  const dy = b.y - j.y;
+  const d = Math.hypot(dx, dy);
+  if (d > j.r + b.r + ALCANCE_PATADA || d === 0) return false;
+  let fuerza = FUERZA_PATADA * multiplicador;
+  if (j.poder?.tipo === "canon") {
+    fuerza *= 1.8;
+    j.poder = null;
+  }
+  b.vx += (dx / d) * fuerza;
+  b.vy += (dy / d) * fuerza;
+  j.enfriar = 12;
+  return true;
+}
 
 /**
  * Avanza un cuadro. `humano` es lo que aprieta la persona. Devuelve lo que
- * pasó (gol, patada, fin) para los sonidos y los carteles.
+ * pasó (gol, patada, poder, fin) para los carteles y los efectos.
  */
 export function paso(s: Estado, humano: Entrada, azar: () => number = Math.random): Evento[] {
   const eventos: Evento[] = [];
   if (s.terminado) return eventos;
+  const c = s.campo;
 
   if (s.festejo > 0) {
     s.festejo--;
@@ -297,16 +380,59 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
 
   s.cuadros++;
 
+  // Poderes: aparecen cada tanto en la zona del medio.
+  if (!s.poder && s.cuadros >= s.proximoPoder) {
+    const tipos = Object.keys(PODERES) as PoderTipo[];
+    s.poder = {
+      tipo: tipos[Math.floor(azar() * tipos.length)],
+      x: c.ancho * (0.3 + azar() * 0.4),
+      y: c.alto * (0.15 + azar() * 0.7),
+    };
+  }
+
   for (const j of s.jugadores) {
     const e = j.humano ? humano : pensar(s, j, azar);
     const l = Math.hypot(e.x, e.y);
     const ax = l > 1 ? e.x / l : e.x;
     const ay = l > 1 ? e.y / l : e.y;
-    const acel = e.patear ? ACEL_PATEANDO : ACEL;
+
+    // Turbo: gasta energía; sin turbo, se recupera.
+    j.turbo = !!e.turbo && j.energia > 2 && l > 0.1;
+    if (j.turbo) j.energia = Math.max(0, j.energia - 1.1);
+    else j.energia = Math.min(ENERGIA_MAX, j.energia + 0.35);
+
+    let acel = e.patear ? ACEL_PATEANDO : ACEL;
+    if (j.turbo) acel *= TURBO;
+    if (j.poder?.tipo === "rayo") acel *= 1.35;
+    if (j.congelado > s.cuadros) acel *= 0.35;
     j.vx = (j.vx + ax * acel) * ROCE_JUGADOR;
     j.vy = (j.vy + ay * acel) * ROCE_JUGADOR;
-    j.pateando = e.patear;
     if (j.enfriar > 0) j.enfriar--;
+    if (j.poder && j.poder.hasta <= s.cuadros) j.poder = null;
+    j.r = j.poder?.tipo === "muralla" ? R_JUGADOR * 1.6 : R_JUGADOR;
+    j.m = j.poder?.tipo === "muralla" ? MASA_JUGADOR * 3 : MASA_JUGADOR;
+
+    if (j.humano) {
+      // La persona carga mientras aprieta y patea al soltar (o al llegar al máximo).
+      if (e.patear) {
+        j.carga = Math.min(CARGA_MAX, j.carga + 1);
+        j.pateando = true;
+        if (j.carga >= CARGA_MAX && j.enfriar === 0 && patear(s, j, 1.9)) {
+          eventos.push({ tipo: "patada", fuerza: 1 });
+          j.carga = 0;
+        }
+      } else {
+        if (j.carga > 0 && j.enfriar === 0) {
+          const f = j.carga / CARGA_MAX;
+          if (patear(s, j, 1 + 0.9 * f)) eventos.push({ tipo: "patada", fuerza: f });
+        }
+        j.carga = 0;
+        j.pateando = false;
+      }
+    } else {
+      j.pateando = e.patear;
+      if (e.patear && j.enfriar === 0) patear(s, j, 1);
+    }
   }
 
   for (const j of s.jugadores) {
@@ -324,39 +450,41 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
     for (let k = i + 1; k < s.jugadores.length; k++) choque(s.jugadores[i], s.jugadores[k]);
     choque(s.jugadores[i], b);
   }
-  for (const p of POSTES) {
+  for (const p of postes(c)) {
     const poste = { x: p.x, y: p.y, vx: 0, vy: 0, r: R_POSTE, m: 1e9 };
     choque(b, poste, true);
     for (const j of s.jugadores) choque(j, poste, true);
   }
 
-  // Patadas.
-  for (const j of s.jugadores) {
-    if (!j.pateando || j.enfriar > 0) continue;
-    const dx = b.x - j.x;
-    const dy = b.y - j.y;
-    const d = Math.hypot(dx, dy);
-    if (d <= j.r + b.r + ALCANCE_PATADA) {
-      b.vx += (dx / d) * FUERZA_PATADA;
-      b.vy += (dy / d) * FUERZA_PATADA;
-      j.enfriar = 12;
-      if (j.humano) eventos.push({ tipo: "patada" });
+  // ¿Alguien agarró el poder?
+  if (s.poder) {
+    const p = s.poder;
+    const quien = s.jugadores.find((j) => Math.hypot(j.x - p.x, j.y - p.y) < j.r + 12);
+    if (quien) {
+      const dur = PODERES[p.tipo].segundos * 60;
+      if (p.tipo === "hielo") {
+        for (const o of s.jugadores) if (o.equipo !== quien.equipo) o.congelado = s.cuadros + dur;
+      } else quien.poder = { tipo: p.tipo, hasta: s.cuadros + dur };
+      eventos.push({ tipo: "poder", equipo: quien.equipo, poder: p.tipo, humano: quien.humano });
+      s.poder = null;
+      s.proximoPoder = s.cuadros + 60 * (14 + Math.floor(azar() * 8));
     }
   }
 
-  paredesPelota(b);
-  for (const j of s.jugadores) paredesJugador(j);
+  paredesPelota(c, b);
+  for (const j of s.jugadores) paredesJugador(c, j);
 
   // ¿Gol?
-  const enArco = Math.abs(b.y - ALTO / 2) < ARCO / 2;
+  const enArco = Math.abs(b.y - c.alto / 2) < c.arco / 2;
   let gol: Equipo | null = null;
   if (enArco && b.x < -b.r) gol = "visita";
-  else if (enArco && b.x > ANCHO + b.r) gol = "local";
+  else if (enArco && b.x > c.ancho + b.r) gol = "local";
   if (gol) {
     s.goles[gol]++;
     s.ultimoGol = gol;
     s.saque = gol === "local" ? "visita" : "local";
     s.festejo = 120;
+    s.poder = null;
     eventos.push({ tipo: "gol", equipo: gol });
     return eventos;
   }
