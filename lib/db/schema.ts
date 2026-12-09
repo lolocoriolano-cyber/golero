@@ -555,3 +555,27 @@ export const matchPredictions = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.matchId] }), index("match_predictions_match_idx").on(t.matchId, t.settledAt)],
 );
+
+/** La carrera de futbolista en juego (una por usuario). `state` es el JSON de lib/carrera/reglas.ts. */
+export const careerRuns = mysqlTable("career_runs", {
+  userId: int("user_id").primaryKey(),
+  state: text("state").notNull(),
+  /** Se guardó el resultado en el ranking. */
+  recorded: boolean("recorded").notNull().default(false),
+  updatedAt: datetime("updated_at", { mode: "date" }).notNull(),
+});
+
+/** Carreras terminadas, para el ranking. */
+export const careerResults = mysqlTable(
+  "career_results",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    goals: int("goals").notNull(),
+    peak: int("peak").notNull(),
+    clubs: int("clubs").notNull(),
+    score: int("score").notNull(),
+    endedAt: datetime("ended_at", { mode: "date" }).notNull(),
+  },
+  (t) => [index("career_results_score_idx").on(t.score), index("career_results_user_idx").on(t.userId)],
+);

@@ -31,6 +31,16 @@ export default async function Page() {
           </Link>
         </Card>
 
+        <Card title="Carrera de futbolista" href="/minijuegos/carrera">
+          <p className="text-sm text-mut">
+            Empezás a los 16 con valoración 60 en un club de la B. Elegís club y años de contrato, metés goles y subís hasta 99. Te retirás a los 36: ¿hasta dónde llegás?
+          </p>
+          <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
+          <Link href="/minijuegos/carrera" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
+            Jugar
+          </Link>
+        </Card>
+
         {JUEGOS_OPCIONES.map((j) => (
           <Card key={j.id} title={j.nombre} href={`/minijuegos/${j.id}`}>
             <p className="text-sm text-mut">{j.resumen}</p>

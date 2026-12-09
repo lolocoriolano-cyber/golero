@@ -3,7 +3,7 @@
 import { eq, inArray, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { duelAnswers, duelRounds, duels, friendships, gamePeriodScores, matchPredictions, missionClaims, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
+import { duelAnswers, duelRounds, duels, friendships, careerResults, careerRuns, gamePeriodScores, matchPredictions, missionClaims, gameRounds, gameScores, quizRounds, sessions, teams, users } from "@/lib/db/schema";
 import { revisarUsuario } from "@/lib/duelos/reglas";
 import { CAMPO_TRAMPA, reservarCuentaPorIp, revisarMarca } from "./antibot";
 import { MAX_LARGO_NOMBRE, MIN_LARGO_NOMBRE } from "./reglas";
@@ -175,6 +175,8 @@ export async function accionBorrarCuenta(_previo: EstadoForm, datos: FormData): 
       await tx.delete(friendships).where(or(eq(friendships.userLow, usuario.id), eq(friendships.userHigh, usuario.id)));
       await tx.delete(missionClaims).where(eq(missionClaims.userId, usuario.id));
       await tx.delete(matchPredictions).where(eq(matchPredictions.userId, usuario.id));
+      await tx.delete(careerRuns).where(eq(careerRuns.userId, usuario.id));
+      await tx.delete(careerResults).where(eq(careerResults.userId, usuario.id));
       await tx.delete(quizRounds).where(eq(quizRounds.userId, usuario.id));
       await tx.delete(gameRounds).where(eq(gameRounds.userId, usuario.id));
       await tx.delete(gamePeriodScores).where(eq(gamePeriodScores.userId, usuario.id));

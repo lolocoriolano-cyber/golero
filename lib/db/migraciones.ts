@@ -149,4 +149,13 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `match_predictions_match_idx` ON `match_predictions` (`match_id`,`settled_at`);",
     ],
   },
+  {
+    nombre: "0015_dry_landau.sql",
+    sentencias: [
+      "CREATE TABLE `career_results` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`user_id` int NOT NULL,\n\t`goals` int NOT NULL,\n\t`peak` int NOT NULL,\n\t`clubs` int NOT NULL,\n\t`score` int NOT NULL,\n\t`ended_at` datetime NOT NULL,\n\tCONSTRAINT `career_results_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `career_runs` (\n\t`user_id` int NOT NULL,\n\t`state` text NOT NULL,\n\t`recorded` boolean NOT NULL DEFAULT false,\n\t`updated_at` datetime NOT NULL,\n\tCONSTRAINT `career_runs_user_id` PRIMARY KEY(`user_id`)\n);",
+      "CREATE INDEX `career_results_score_idx` ON `career_results` (`score`);",
+      "CREATE INDEX `career_results_user_idx` ON `career_results` (`user_id`);",
+    ],
+  },
 ];
