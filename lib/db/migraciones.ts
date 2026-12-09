@@ -196,4 +196,11 @@ export const migraciones: Migracion[] = [
       "-- Los pedidos de recuperación del 9/12/2026 fallaron por la configuración del correo y ninguno llegó; se borran para que no cuenten en el tope por hora.\nDELETE FROM `password_resets`;",
     ],
   },
+  {
+    nombre: "0021_corregir_sedes.sql",
+    sentencias: [
+      "-- Sedes guardadas en otro país que el del club (venían de partidos de copa o en cancha neutral): se borran junto con lo que se buscó en Wikidata a partir de ellas, para que se vuelva a buscar bien.\nDELETE tw FROM `team_wikidata` tw JOIN `team_venues` tv ON tv.`team_id` = tw.`team_id` JOIN `teams` t ON t.`id` = tv.`team_id` WHERE t.`country_name` IS NOT NULL AND tv.`country` IS NOT NULL AND LOWER(t.`country_name`) <> LOWER(tv.`country`) AND LOWER(t.`country_name`) NOT IN ('england','scotland','wales','northern ireland','united kingdom','usa','united states','united states of america','canada') AND (t.`kind` IS NULL OR t.`kind` = 'club');",
+      "DELETE tv FROM `team_venues` tv JOIN `teams` t ON t.`id` = tv.`team_id` WHERE t.`country_name` IS NOT NULL AND tv.`country` IS NOT NULL AND LOWER(t.`country_name`) <> LOWER(tv.`country`) AND LOWER(t.`country_name`) NOT IN ('england','scotland','wales','northern ireland','united kingdom','usa','united states','united states of america','canada') AND (t.`kind` IS NULL OR t.`kind` = 'club');",
+    ],
+  },
 ];

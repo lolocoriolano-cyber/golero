@@ -3,7 +3,7 @@ import Link from "next/link";
 import { estado as traducirEstado, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, NoData, UpdatedAt } from "@/components/ui";
-import { Cancha, Suplentes, type EventoPartido } from "@/components/Cancha";
+import { apellidosTitulares, Cancha, entraYSale, Suplentes, type EventoPartido } from "@/components/Cancha";
 import { PrediccionPartido } from "@/components/PrediccionPartido";
 import { eventsOfMatch, lineupsOfMatch, matchById } from "@/lib/queries";
 
@@ -39,6 +39,7 @@ export default async function Page({ params }: Props) {
   const [eventos, formaciones] = await Promise.all([eventsOfMatch(id), lineupsOfMatch(id)]);
   const fLocal = formaciones.find((f) => f.teamId === m.homeTeamId);
   const fVisitante = formaciones.find((f) => f.teamId === m.awayTeamId);
+  const titulares = apellidosTitulares(fLocal, fVisitante);
   const ogAlRival = enContraParaElRival(eventos, m.homeTeamId, m.awayTeamId, m.homeGoals, m.awayGoals);
   const golesLocal = goleadores(eventos, m.homeTeamId, m.awayTeamId, ogAlRival);
   const golesVisitante = goleadores(eventos, m.awayTeamId, m.homeTeamId, ogAlRival);
@@ -136,23 +137,40 @@ export default async function Page({ params }: Props) {
           </NoData>
         ) : (
           <ol className="flex flex-col">
-            {eventos.map((e, i) => (
-              <li key={i} className="flex gap-3 border-b border-line py-2 text-sm last:border-0">
-                <span className="w-10 shrink-0 text-mut tabular-nums">{textoMinuto(e.minute)}</span>
-                <span className="min-w-0">
-                  <span className="font-medium">{ETIQUETAS[e.kind.toLowerCase()] ?? e.kind}</span>
-                  {e.playerName && (
-                    <span> · {e.kind === "substitution" ? `entra ${e.playerName}` : e.playerName}</span>
-                  )}
-                  {e.assistName && (
-                    <span className="text-mut">
-                      {e.kind === "substitution" ? ` · sale ${e.assistName}` : ` (asistencia: ${e.assistName})`}
+            {eventos.map((e, i) => {
+              if (e.kind === "substitution") {
+                const c = entraYSale(e, titulares);
+                return (
+                  <li key={i} className="flex gap-3 border-b border-line py-2 text-sm last:border-0">
+                    <span className="w-10 shrink-0 text-mut tabular-nums">{textoMinuto(e.minute)}</span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="font-medium">Cambio</span>
+                      {c.entra && (
+                        <span className="text-[color:var(--entra,#22c55e)]">
+                          <span aria-hidden="true">▲ </span>Entra {c.entra}
+                        </span>
+                      )}
+                      {c.sale && (
+                        <span className="text-[color:var(--sale,#ef4444)]">
+                          <span aria-hidden="true">▼ </span>Sale {c.sale}
+                        </span>
+                      )}
                     </span>
-                  )}
-                  {e.detail && <span className="text-mut"> · {e.detail}</span>}
-                </span>
-              </li>
-            ))}
+                  </li>
+                );
+              }
+              return (
+                <li key={i} className="flex gap-3 border-b border-line py-2 text-sm last:border-0">
+                  <span className="w-10 shrink-0 text-mut tabular-nums">{textoMinuto(e.minute)}</span>
+                  <span className="min-w-0">
+                    <span className="font-medium">{ETIQUETAS[e.kind.toLowerCase()] ?? e.kind}</span>
+                    {e.playerName && <span> · {e.playerName}</span>}
+                    {e.assistName && <span className="text-mut"> (asistencia: {e.assistName})</span>}
+                    {e.detail && <span className="text-mut"> · {e.detail}</span>}
+                  </span>
+                </li>
+              );
+            })}
           </ol>
         )}
       </Card>

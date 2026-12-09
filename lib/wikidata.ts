@@ -17,7 +17,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { competitions, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
-import { encontrarClub, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
+import { encontrarClub, mismoPais, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
 
 /**
  * Completa de a pocos clubes por vez. Los encontrados se revisan cada 90
@@ -54,10 +54,13 @@ export async function completarWikidata(cantidad = 3) {
 
   const hechos: Array<{ equipo: string; qid: string | null }> = [];
   for (const t of pendientes) {
-    const pais = t.paisEstadio ?? t.country;
+    // Manda el país del club. El del estadio solo si el club no tiene país, y
+    // el estadio no se usa para comparar si queda en otro país.
+    const pais = t.country ?? t.paisEstadio;
+    const estadio = mismoPais(t.country, t.paisEstadio) ? t.estadio : null;
     let c: Elegido | null = null;
     try {
-      c = await encontrarClub(t.name, pais, t.estadio);
+      c = await encontrarClub(t.name, pais, estadio);
     } catch (e) {
       console.error("wikidata", t.name, e);
       continue; // falla pasajera: se reintenta en la próxima vuelta
@@ -106,7 +109,9 @@ export async function completarDescripciones(cantidad = 3) {
     try {
       r = await resumenWikipedia(p.qid as string);
     } catch (e) {
+      // Se anota como revisado igual: si no, el mismo club fallaba en cada vuelta del cron.
       console.error("wikipedia", p.qid, e);
+      await db.update(teamWikidata).set({ descChecked: ahora }).where(eq(teamWikidata.teamId, p.teamId));
       continue;
     }
     await db

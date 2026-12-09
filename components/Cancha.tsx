@@ -28,9 +28,29 @@ function corto(nombre: string): string {
   return partes.length > 1 ? partes.slice(-1)[0] : nombre;
 }
 
+/**
+ * Quién entra y quién sale en un cambio. La API carga al que sale como
+ * `player` y al que entra como `assist` (al revés de lo que parece). Para no
+ * depender de eso, si la formación inicial está, manda ella: el que era
+ * titular es el que sale.
+ */
+export function entraYSale(e: { playerName: string | null; assistName: string | null }, titulares: Set<string>) {
+  const p = apellido(e.playerName);
+  const a = apellido(e.assistName);
+  if (titulares.has(a) && !titulares.has(p)) return { entra: e.playerName, sale: e.assistName };
+  return { entra: e.assistName, sale: e.playerName };
+}
+
+/** Apellidos de los titulares de una o más formaciones. */
+export function apellidosTitulares(...fs: Array<FormacionEquipo | undefined>): Set<string> {
+  return new Set(fs.flatMap((f) => (f ? f.titulares.flat().map((j) => apellido(j.nombre)) : [])));
+}
+
 type Marcas = { goles: number; amarilla: boolean; roja: boolean; sale: number | null; entra: number | null };
 
-function marcasDe(eventos: EventoPartido[], teamId: number): Map<string, Marcas> {
+function marcasDe(eventos: EventoPartido[], f: FormacionEquipo): Map<string, Marcas> {
+  const teamId = f.teamId;
+  const titulares = apellidosTitulares(f);
   const m = new Map<string, Marcas>();
   const de = (n: string | null) => {
     const k = apellido(n);
@@ -50,9 +70,10 @@ function marcasDe(eventos: EventoPartido[], teamId: number): Map<string, Marcas>
       const x = de(e.playerName);
       if (x) x.roja = true;
     } else if (e.kind === "substitution") {
-      const entra = de(e.playerName);
+      const c = entraYSale(e, titulares);
+      const entra = de(c.entra);
       if (entra) entra.entra = e.minute;
-      const sale = de(e.assistName);
+      const sale = de(c.sale);
       if (sale) sale.sale = e.minute;
     }
   }
@@ -82,8 +103,8 @@ function Jugador({ j, local, marcas }: { j: JugadorFormacion; local: boolean; ma
           />
         )}
         {marcas?.sale !== null && marcas?.sale !== undefined && (
-          <span className="absolute -bottom-1 -right-3 rounded bg-black/70 px-0.5 text-[9px] leading-3 text-white">
-            ↓{textoMinuto(marcas.sale)}
+          <span className="absolute -bottom-1 -right-3 rounded bg-[#ef4444] px-0.5 text-[9px] font-semibold leading-3 text-white">
+            ▼{textoMinuto(marcas.sale)}
           </span>
         )}
       </div>
@@ -95,7 +116,7 @@ function Jugador({ j, local, marcas }: { j: JugadorFormacion; local: boolean; ma
 }
 
 function Mitad({ f, local, eventos }: { f: FormacionEquipo; local: boolean; eventos: EventoPartido[] }) {
-  const marcas = marcasDe(eventos, f.teamId);
+  const marcas = marcasDe(eventos, f);
   // El local ataca hacia arriba: arquero abajo. El visitante, al revés, y en
   // espejo para que izquierda y derecha coincidan con lo que se ve.
   const lineas = local ? [...f.titulares].reverse() : f.titulares.map((l) => [...l].reverse());
@@ -148,7 +169,7 @@ export function Cancha({
 }
 
 export function Suplentes({ f, eventos, titulo }: { f: FormacionEquipo; eventos: EventoPartido[]; titulo: string }) {
-  const marcas = marcasDe(eventos, f.teamId);
+  const marcas = marcasDe(eventos, f);
   return (
     <div>
       <h3 className="mb-1 text-sm font-semibold">
@@ -164,7 +185,7 @@ export function Suplentes({ f, eventos, titulo }: { f: FormacionEquipo; eventos:
               <li key={`${j.id ?? j.nombre}-${i}`} className="flex items-center gap-2 border-b border-line py-1.5 last:border-0">
                 <span className="w-6 text-right text-mut tabular-nums">{j.numero ?? ""}</span>
                 <span className="min-w-0 flex-1 truncate">{j.nombre}</span>
-                {m?.entra !== null && m?.entra !== undefined && <span className="text-xs text-acc">↑ {textoMinuto(m.entra)}</span>}
+                {m?.entra !== null && m?.entra !== undefined && <span className="text-xs font-semibold text-[#22c55e]">▲ {textoMinuto(m.entra)}</span>}
                 {m && m.goles > 0 && <span className="text-xs">⚽{m.goles > 1 ? ` ${m.goles}` : ""}</span>}
               </li>
             );

@@ -148,6 +148,13 @@
       "when": 1796830169608,
       "tag": "0020_limpiar_recuperar",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796831985317,
+      "tag": "0021_corregir_sedes",
+      "breakpoints": true
     }
   ]
 }

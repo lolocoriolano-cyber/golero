@@ -1,6 +1,18 @@
 /**
  * Búsqueda de clubes en Wikidata, sin nada de base de datos (ver lib/wikidata.ts).
  */
+/** ¿Es el mismo país? Si falta alguno de los dos, no se puede saber y se acepta. */
+export function mismoPais(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return true;
+  const n = (x: string) => {
+    const p = x.trim().toLowerCase();
+    if (["england", "scotland", "wales", "northern ireland", "united kingdom"].includes(p)) return "uk";
+    if (["usa", "united states", "united states of america"].includes(p)) return "usa";
+    return p;
+  };
+  return n(a) === n(b);
+}
+
 const UA = "GoleroBot/1.0 (https://golero.net; datos de clubes)";
 const TIMEOUT_MS = 15_000;
 
@@ -237,7 +249,14 @@ export async function resumenWikipedia(qid: string): Promise<{ texto: string; ur
   if (!art) return null;
   const titulo = art.split("/wiki/")[1];
   if (!titulo) return null;
-  const r = (await pedir(`https://es.wikipedia.org/api/rest_v1/page/summary/${titulo}`)) as {
+  // El título viene codificado en la dirección; se normaliza para no codificarlo dos veces.
+  let limpio = titulo;
+  try {
+    limpio = decodeURIComponent(titulo);
+  } catch {
+    /* queda como vino */
+  }
+  const r = (await pedir(`https://es.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(limpio.replace(/ /g, "_"))}`)) as {
     type?: string;
     extract?: string;
     content_urls?: { desktop?: { page?: string } };
