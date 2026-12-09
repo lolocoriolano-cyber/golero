@@ -20,7 +20,7 @@ import { correoValido, normalizarCorreo, revisarClave } from "./usuarios";
 
 const VIGENCIA_MS = 60 * 60 * 1000;
 /** Correos por cuenta por hora: frena que alguien le llene la casilla a otro. */
-const MAX_POR_HORA = 3;
+const MAX_POR_HORA = 10;
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 

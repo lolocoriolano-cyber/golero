@@ -51,7 +51,7 @@ El registro pide correo y contraseña, nada más. Decisiones que conviene record
 **Olvidé mi contraseña** (`/recuperar`, `lib/cuentas/recuperar.ts`): se pide el
 correo y, si hay cuenta, llega un enlace que vence a la hora y sirve una vez (en
 la tabla `password_resets` queda solo su sha256). La pantalla responde lo mismo
-exista o no la cuenta. Hasta 3 correos por cuenta por hora y 10 pedidos por día
+exista o no la cuenta. Hasta 10 correos por cuenta por hora y 30 pedidos por día
 por conexión. Al cambiarla se cierran todas las sesiones de esa cuenta. Los
 correos salen por SMTP (`lib/correo.ts`) con `SMTP_USER` y `SMTP_PASS`
 (opcionales: `SMTP_HOST`, por defecto smtp.hostinger.com; `SMTP_PORT`, 465;

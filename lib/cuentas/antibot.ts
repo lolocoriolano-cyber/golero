@@ -15,7 +15,7 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 
 export const CAMPO_TRAMPA = "sitio_web";
-const MIN_SEGUNDOS = 3;
+const MIN_SEGUNDOS = 0; // sin mínimo: lo pidió el dueño del sitio (molestaba a personas reales)
 const MAX_HORAS = 6;
 export const MAX_CUENTAS_POR_IP = 5;
 

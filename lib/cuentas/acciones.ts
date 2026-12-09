@@ -88,7 +88,7 @@ export async function accionIngreso(_previo: EstadoForm, datos: FormData): Promi
 }
 
 /** Pedidos de recuperación por día desde una misma conexión. */
-const MAX_RECUPERAR_POR_IP = 10;
+const MAX_RECUPERAR_POR_IP = 30;
 
 export async function accionRecuperar(_previo: EstadoForm, datos: FormData): Promise<EstadoForm> {
   const correo = texto(datos.get("correo"));
