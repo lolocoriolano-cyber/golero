@@ -954,6 +954,9 @@ export async function runTask<T>(task: string, fn: (c: RequestCounter) => Promis
   }
 }
 
+/** Dirección del logo de una liga en Highlightly, armada con su id. */
+export const logoPorId = (id: number) => `https://highlightly.net/soccer/images/leagues/${id}.png`;
+
 /**
  * Completa el logo de las competiciones que no lo tienen, pidiendo cada una
  * a la API (leagues/{id}): una consulta por competición, pocas por vez.
@@ -973,8 +976,9 @@ export async function completarLogos(counter: RequestCounter, cantidad = 10) {
       | { logo?: unknown }
       | undefined;
     const logo = typeof liga?.logo === "string" && liga.logo.startsWith("http") ? liga.logo.slice(0, 400) : null;
-    // Si la API no tiene logo, se deja una marca vacía para no volver a pedirlo en cada vuelta.
-    await db.update(competitions).set({ logoUrl: logo ?? "" }).where(eq(competitions.id, id));
+    // Si la API no lo da, se usa la dirección donde Highlightly guarda los logos
+    // de las ligas (la misma que usa para el resto). Lo pidió así el dueño del sitio.
+    await db.update(competitions).set({ logoUrl: logo ?? logoPorId(id) }).where(eq(competitions.id, id));
     if (logo) puestos++;
   }
   return { revisadas: faltan.length, conLogo: puestos };

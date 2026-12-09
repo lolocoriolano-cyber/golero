@@ -217,4 +217,10 @@ export const migraciones: Migracion[] = [
       "UPDATE `match_details` md JOIN `matches` m ON m.`id` = md.`match_id` SET md.`events_synced_at` = NULL WHERE m.`status` = 'finished' AND m.`kickoff_at` >= NOW() - INTERVAL 3 DAY;",
     ],
   },
+  {
+    nombre: "0024_logos_faltantes.sql",
+    sentencias: [
+      "-- Custom SQL migration file, put your code below! --",
+    ],
+  },
 ];
