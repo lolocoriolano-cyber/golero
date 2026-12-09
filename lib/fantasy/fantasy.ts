@@ -5,7 +5,7 @@ import { PAIS_DE_LIGA } from "@/lib/carrera/reglas";
 import { poolDeClubes } from "@/lib/carrera/carrera";
 import { DTS } from "./dts";
 import {
-  evaluar, LUGAR_DT, LUGARES, mediaDe, OPCIONES, pesoMedia, plantelVacio, puestoDe, puestoDeLugar, sortear,
+  evaluar, mismoJugador, LUGAR_DT, LUGARES, mediaDe, OPCIONES, pesoMedia, plantelVacio, puestoDe, puestoDeLugar, sortear,
   type DTElegido, type Jugador, type Plantel, type Puesto, type Resultado,
 } from "./reglas";
 
@@ -40,14 +40,40 @@ async function infoClubes(): Promise<Map<number, InfoClub>> {
 
 type FilaJugador = { player_id: number; team_id: number; name: string; position: string | null; convocatorias: number; titularidades: number; last_seen_at: Date; equipo: string; escudo: string | null };
 
-function aJugador(f: FilaJugador, info: Map<number, InfoClub>): Jugador | null {
+function aJugador(f: FilaJugador, info: Map<number, InfoClub>, goles: Map<number, Array<{ nombre: string; goles: number }>>): Jugador | null {
   const puesto = puestoDe(f.position);
   if (!puesto) return null;
   const club = info.get(Number(f.team_id));
   const zona = club?.zona ?? "SA";
-  const media = mediaDe(club?.fuerza ?? 2, Number(f.convocatorias), Number(f.titularidades), zona);
+  const g = (goles.get(Number(f.team_id)) ?? []).filter((x) => mismoJugador(x.nombre, f.name)).reduce((a, x) => a + x.goles, 0);
+  const media = mediaDe(club?.fuerza ?? 2, Number(f.convocatorias), Number(f.titularidades), zona, puesto, g);
   const liga = club?.liga ?? "";
   return { playerId: Number(f.player_id), teamId: Number(f.team_id), nombre: f.name, equipo: f.equipo, escudo: f.escudo, puesto, media, zona, liga, pais: PAIS_DE_LIGA[liga] ?? "" };
+}
+
+/** Goles de los últimos 120 días por equipo y jugador (de los eventos ya traídos). Se guarda 10 minutos. */
+let cacheGoles: { en: number; mapa: Map<number, Array<{ nombre: string; goles: number }>> } | null = null;
+async function golesPorEquipo() {
+  if (cacheGoles && Date.now() - cacheGoles.en < 10 * 60 * 1000) return cacheGoles.mapa;
+  const mapa = new Map<number, Array<{ nombre: string; goles: number }>>();
+  try {
+    const desde = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
+    const rows = filas<{ team_id: number; player_name: string; goles: number }>(
+      await db.execute(sql`
+        SELECT team_id, player_name, COUNT(*) AS goles FROM match_events
+        WHERE kind IN ('goal', 'penalty') AND player_name IS NOT NULL AND team_id IS NOT NULL AND fetched_at > ${desde}
+        GROUP BY team_id, player_name`),
+    );
+    for (const r of rows) {
+      const l = mapa.get(Number(r.team_id)) ?? [];
+      l.push({ nombre: r.player_name, goles: Number(r.goles) });
+      mapa.set(Number(r.team_id), l);
+    }
+  } catch {
+    /* sin eventos: no hay aporte ofensivo */
+  }
+  cacheGoles = { en: Date.now(), mapa };
+  return mapa;
 }
 
 const PREFIJO: Record<Puesto, string> = { POR: "goalkeeper%", DEF: "defender%", MED: "midfielder%", DEL: "forward%" };
@@ -58,7 +84,7 @@ async function poolDe(puesto: Puesto): Promise<Jugador[]> {
   const c = cachePool.get(puesto);
   if (c && Date.now() - c.en < 10 * 60 * 1000) return c.xs;
   const desde = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
-  const info = await infoClubes();
+  const [info, goles] = await Promise.all([infoClubes(), golesPorEquipo()]);
   const filtro = puesto === "DEL" ? sql`(tp.position LIKE 'forward%' OR tp.position LIKE 'attacker%')` : sql`tp.position LIKE ${PREFIJO[puesto]}`;
   const rows = filas<FilaJugador>(
     await db.execute(sql`
@@ -73,7 +99,7 @@ async function poolDe(puesto: Puesto): Promise<Jugador[]> {
     const p = ultimo.get(Number(f.player_id));
     if (!p || new Date(f.last_seen_at) > new Date(p.last_seen_at)) ultimo.set(Number(f.player_id), f);
   }
-  const xs = [...ultimo.values()].map((f) => aJugador(f, info)).filter((j): j is Jugador => j !== null);
+  const xs = [...ultimo.values()].map((f) => aJugador(f, info, goles)).filter((j): j is Jugador => j !== null);
   cachePool.set(puesto, { en: Date.now(), xs });
   return xs;
 }
@@ -121,17 +147,39 @@ export async function ofertasDe(userId: number, lugar: number): Promise<{ ok: tr
 
   let opciones: Array<Jugador | DTElegido>;
   if (lugar === LUGAR_DT) {
-    opciones = sortear(DTS, (d) => pesoMedia(d.media, 72), OPCIONES, Math.random).map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media }));
+    // Un DT de la liga o del país de tus jugadores, para que la química sea posible, y el resto al azar.
+    const jug = actual.lugares.filter((j): j is Jugador => !!j);
+    const ligas = new Set(jug.map((j) => j.liga).filter(Boolean));
+    const paises = new Set(jug.map((j) => j.pais).filter(Boolean));
+    const afines = DTS.filter((d) => (d.liga && ligas.has(d.liga)) || paises.has(d.pais));
+    const peso = (d: (typeof DTS)[number]) => pesoMedia(d.media, 72);
+    const tomados = afines.length ? sortear(afines, peso, 2, Math.random) : [];
+    const resto = sortear(DTS.filter((d) => !tomados.includes(d)), peso, OPCIONES - tomados.length, Math.random);
+    opciones = sortear([...tomados, ...resto], () => 1, OPCIONES, Math.random).map((d) => ({ id: d.id, nombre: d.nombre, pais: d.pais, liga: d.liga, media: d.media }));
   } else {
     const usados = new Set(actual.lugares.filter(Boolean).map((j) => j!.playerId));
     const pool = (await poolDe(puestoDeLugar(lugar))).filter((j) => !usados.has(j.playerId));
-    // Mezcladas: hasta 2 de Europa y 2 de Sudamérica, y el resto de cualquiera.
+    // Mezcladas y con química posible: 1 compañero de club de alguien que ya elegiste, 1 de su misma
+    // liga, 1 de Europa, 1 de Sudamérica y el resto de cualquiera.
     const sacar = (xs: Jugador[], n: number) => sortear(xs, (j) => pesoMedia(j.media), n, Math.random);
-    const eu = sacar(pool.filter((j) => j.zona === "EU"), 2);
-    const sa = sacar(pool.filter((j) => j.zona !== "EU"), 2);
-    const ya = new Set([...eu, ...sa].map((j) => j.playerId));
-    const resto = sacar(pool.filter((j) => !ya.has(j.playerId)), OPCIONES - eu.length - sa.length);
-    opciones = sortear([...eu, ...sa, ...resto], () => 1, OPCIONES, Math.random);
+    const elegidosYa = actual.lugares.filter((j): j is Jugador => !!j);
+    const clubes = new Set(elegidosYa.map((j) => j.teamId));
+    const ligas = new Set(elegidosYa.map((j) => j.liga).filter(Boolean));
+    const tomados: Jugador[] = [];
+    const tomar = (xs: Jugador[]) => {
+      const libres = xs.filter((j) => !tomados.some((t) => t.playerId === j.playerId));
+      tomados.push(...sacar(libres, 1));
+    };
+    if (clubes.size) tomar(pool.filter((j) => clubes.has(j.teamId)));
+    if (ligas.size) tomar(pool.filter((j) => ligas.has(j.liga) && !clubes.has(j.teamId)));
+    tomar(pool.filter((j) => j.zona === "EU"));
+    tomar(pool.filter((j) => j.zona !== "EU"));
+    while (tomados.length < OPCIONES) {
+      const antes = tomados.length;
+      tomar(pool);
+      if (tomados.length === antes) break;
+    }
+    opciones = sortear(tomados, () => 1, OPCIONES, Math.random);
     if (opciones.length === 0) return { ok: false, error: "Todavía no hay jugadores de ese puesto cargados. Probá más tarde." };
   }
   const r = await conPlantel(userId, (p) => {

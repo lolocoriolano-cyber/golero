@@ -85,15 +85,47 @@ export function sortear<T>(xs: T[], peso: (x: T) => number, n: number, azar: () 
 /** Techo de la media según dónde juega: Europa hasta 94; el resto, hasta 82. */
 export const TECHO_MEDIA: Record<string, number> = { EU: 94, SA: 82, OT: 82 };
 
-export function mediaDe(fuerza: number, convocatorias: number, titularidades: number, zona: string = "SA"): number {
+/** Goles por partido a partir de los cuales un jugador de cada puesto tiene el aporte ofensivo máximo. */
+const GOLES_MAX: Record<Puesto, number> = { POR: 1, DEF: 0.15, MED: 0.3, DEL: 0.6 };
+
+/**
+ * Media de 60 a 99 (con techo por zona). Combina el nivel del club y la liga,
+ * cuánto juega (partidos como titular) y, en los de campo, sus goles por
+ * partido. Si casi no se lo vio jugar, se supone que juega poco.
+ */
+export function mediaDe(fuerza: number, convocatorias: number, titularidades: number, zona: string = "SA", puesto: Puesto = "MED", goles = 0): number {
   const club = Math.max(0, Math.min(1, (fuerza - 1) / 4.5));
   const confianza = Math.min(1, convocatorias / 8);
   const jugo = convocatorias > 0 ? titularidades / convocatorias : 0;
   const rol = jugo * confianza + 0.35 * (1 - confianza);
-  const score = 0.6 * club + 0.4 * rol;
+  const porPartido = titularidades > 0 ? goles / titularidades : 0;
+  const ataque = puesto === "POR" ? 0 : Math.max(0, Math.min(1, porPartido / GOLES_MAX[puesto])) * confianza;
+  const score = puesto === "POR" ? 0.6 * club + 0.4 * rol : 0.5 * club + 0.3 * rol + 0.2 * ataque;
   const techo = TECHO_MEDIA[zona] ?? 82;
-  // Se reparte entre 60 y el techo de su zona: el orden entre jugadores no cambia.
-  return Math.max(60, Math.min(techo, Math.round(60 + (techo - 60) * score)));
+  return Math.max(60, Math.min(techo, Math.round(60 + (techo - 60) * Math.pow(score, 1.1))));
+}
+
+const limpio = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * ¿Son el mismo jugador? Las formaciones y los eventos pueden escribir el
+ * nombre distinto («L. Messi» y «Lionel Messi»): se compara el apellido y la
+ * inicial del nombre.
+ */
+export function mismoJugador(a: string, b: string): boolean {
+  const x = limpio(a);
+  const y = limpio(b);
+  if (!x.length || !y.length) return false;
+  if (x.join(" ") === y.join(" ")) return true;
+  if (x[x.length - 1] !== y[y.length - 1]) return false;
+  return x.length === 1 || y.length === 1 || x[0][0] === y[0][0];
 }
 
 // ---------------------------------------------------------------------------

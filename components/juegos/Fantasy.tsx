@@ -4,9 +4,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { accionElegir, accionOfertas, accionReiniciar } from "@/lib/fantasy/acciones";
 import type { EstadoFantasy } from "@/lib/fantasy/fantasy";
-import { LUGAR_DT, puestoDeLugar, quimicaDe, type DTElegido, type Jugador, type Plantel } from "@/lib/fantasy/reglas";
+import { LUGAR_DT, LUGARES, puestoDeLugar, quimicaDe, type DTElegido, type Jugador, type Plantel } from "@/lib/fantasy/reglas";
 
 const color = (m: number) => (m >= 90 ? "text-acc" : m >= 80 ? "text-ink" : "text-mut");
+/** Con quién del equipo tendría química esta opción. */
+function vinculo(p: Plantel, o: Jugador | DTElegido): string | null {
+  const jug = p.lugares.filter((j): j is Jugador => !!j);
+  if (esJugador(o)) {
+    const club = jug.find((j) => j.teamId === o.teamId);
+    if (club) return `Mismo club que ${club.nombre}`;
+    const liga = jug.filter((j) => o.liga && j.liga === o.liga).length;
+    if (liga) return `Misma liga que ${liga} ${liga === 1 ? "jugador tuyo" : "jugadores tuyos"}`;
+    if (p.dt && ((o.liga && p.dt.liga === o.liga) || (o.pais && p.dt.pais === o.pais))) return "Misma liga o país que tu DT";
+    return null;
+  }
+  const n = jug.filter((j) => (o.liga && j.liga === o.liga) || (o.pais && j.pais === o.pais)).length;
+  return n ? `Da química a ${n} ${n === 1 ? "jugador tuyo" : "jugadores tuyos"}` : null;
+}
 const esJugador = (x: Jugador | DTElegido): x is Jugador => "playerId" in x;
 const NOMBRE_PUESTO = { POR: "portero", DEF: "defensor", MED: "mediocampista", DEL: "delantero" } as const;
 
@@ -51,8 +65,6 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
     }
   }
 
-  const slot = (i: number) => <Lugar key={i} plantel={e.plantel} i={i} activo={abierto?.lugar === i} onClick={() => abrir(i)} />;
-  const fila = (ids: number[]) => <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))` }}>{ids.map(slot)}</div>;
   const r = e.resultado;
   const dt = e.plantel.dt;
   const elegidos = e.plantel.lugares.filter(Boolean).length + (dt ? 1 : 0);
@@ -72,12 +84,8 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
       )}
 
       <section className="rounded-[14px] border border-line bg-card p-3">
-        <div className="flex flex-col gap-2">
-          {fila([9, 10])}
-          {fila([5, 6, 7, 8])}
-          {fila([1, 2, 3, 4])}
-          {fila([0])}
-        </div>
+        <Cancha plantel={e.plantel} activo={abierto?.lugar ?? null} onTocar={abrir} />
+        <p className="mt-2 text-[11px] text-mut">Línea llena: mismo club. Punteada: misma liga. El número verde es la química (0 a 3) de cada jugador.</p>
         <h3 className="mb-2 mt-4 text-sm font-semibold">DT</h3>
         <button type="button" onClick={() => abrir(LUGAR_DT)} disabled={!!dt} className={`flex min-h-[56px] w-full items-center gap-3 rounded-[10px] border px-3 text-left ${dt ? "border-line bg-bg" : abierto?.lugar === LUGAR_DT ? "border-acc" : "border-dashed border-line text-mut hover:border-acc"}`}>
           {dt ? (
@@ -111,6 +119,7 @@ export function Fantasy({ inicial }: { inicial: EstadoFantasy }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{o.nombre}</span>
                     <span className="block truncate text-xs text-mut">{esJugador(o) ? o.equipo : o.pais}</span>
+                    {vinculo(e.plantel, o) && <span className="block truncate text-[11px] font-medium text-acc">🔗 {vinculo(e.plantel, o)}</span>}
                   </span>
                   {o.media >= 90 && <span className="shrink-0 rounded-full border border-acc px-2 py-0.5 text-[10px] font-semibold text-acc">Élite</span>}
                 </button>
@@ -147,23 +156,67 @@ function Dato({ etiqueta, valor, acc = false }: { etiqueta: string; valor: strin
   );
 }
 
-function Lugar({ plantel, i, activo, onClick }: { plantel: Plantel; i: number; activo: boolean; onClick: () => void }) {
+/** Posición de cada lugar en la cancha, en % (x, y). El arco está abajo. */
+const POS: Array<[number, number]> = [
+  [50, 86],
+  [14, 66], [38, 69], [62, 69], [86, 66],
+  [14, 44], [38, 47], [62, 47], [86, 44],
+  [33, 18], [67, 18],
+];
+
+function Cancha({ plantel, activo, onTocar }: { plantel: Plantel; activo: number | null; onTocar: (i: number) => void }) {
+  // Líneas entre titulares que comparten club (llena) o liga (punteada).
+  const lineas: Array<{ a: number; b: number; club: boolean }> = [];
+  for (let a = 0; a < LUGARES; a++) {
+    for (let b = a + 1; b < LUGARES; b++) {
+      const x = plantel.lugares[a];
+      const y = plantel.lugares[b];
+      if (!x || !y) continue;
+      // Solo entre vecinos, para que la cancha no se llene de líneas.
+      if (Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]) > 30) continue;
+      if (x.teamId === y.teamId) lineas.push({ a, b, club: true });
+      else if (x.liga && x.liga === y.liga) lineas.push({ a, b, club: false });
+    }
+  }
+  return (
+    <div className="relative w-full overflow-hidden rounded-[12px] border border-line" style={{ aspectRatio: "3 / 4", background: "linear-gradient(180deg, #14532d 0%, #166534 50%, #14532d 100%)" }}>
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        <rect x="3" y="3" width="94" height="94" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth=".5" />
+        <line x1="3" y1="50" x2="97" y2="50" stroke="rgba(255,255,255,.35)" strokeWidth=".5" />
+        <circle cx="50" cy="50" r="10" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth=".5" />
+        <rect x="26" y="3" width="48" height="14" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth=".5" />
+        <rect x="26" y="83" width="48" height="14" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth=".5" />
+        {lineas.map((l, k) => (
+          <line key={k} x1={POS[l.a][0]} y1={POS[l.a][1]} x2={POS[l.b][0]} y2={POS[l.b][1]} stroke={l.club ? "#B8F35B" : "rgba(184,243,91,.55)"} strokeWidth={l.club ? 1.1 : 0.7} strokeDasharray={l.club ? undefined : "2 1.5"} vectorEffect="non-scaling-stroke" />
+        ))}
+      </svg>
+      {POS.map(([x, y], i) => (
+        <div key={i} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%`, top: `${y}%`, width: "22%" }}>
+          <Ficha plantel={plantel} i={i} activo={activo === i} onClick={() => onTocar(i)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Ficha({ plantel, i, activo, onClick }: { plantel: Plantel; i: number; activo: boolean; onClick: () => void }) {
   const j = plantel.lugares[i];
   const q = quimicaDe(plantel, i);
+  if (!j) {
+    return (
+      <button type="button" onClick={onClick} className={`mx-auto flex h-11 w-11 flex-col items-center justify-center rounded-full border-2 border-dashed bg-black/30 text-[10px] font-semibold text-white ${activo ? "border-acc" : "border-white/60"}`}>
+        +{puestoDeLugar(i)}
+      </button>
+    );
+  }
   return (
-    <button type="button" disabled={!!j} onClick={onClick} className={`flex min-h-[68px] w-full min-w-0 flex-col items-center justify-center rounded-[10px] border px-1 py-1 text-center ${j ? "border-line bg-bg" : activo ? "border-acc" : "border-dashed border-line text-mut hover:border-acc"}`}>
-      {j ? (
-        <>
-          <span className={`font-display text-lg font-bold tabular-nums leading-none ${color(j.media)}`}>{j.media}</span>
-          <span className="mt-1 w-full truncate text-[11px] font-medium">{j.nombre}</span>
-          <span className="w-full truncate text-[10px] text-mut">{j.puesto} · {j.equipo}</span>
-          <span aria-label={`Química ${q} de 3`} className="mt-0.5 flex gap-0.5">
-            {[0, 1, 2].map((k) => <span key={k} className={`h-1.5 w-3 rounded-full ${k < q ? "bg-acc" : "bg-line"}`} />)}
-          </span>
-        </>
-      ) : (
-        <span className="text-xs">+ {puestoDeLugar(i)}</span>
-      )}
-    </button>
+    <div className="flex flex-col items-center text-center">
+      <span className={`relative flex h-11 w-11 items-center justify-center rounded-full border-2 bg-bg font-display text-base font-bold tabular-nums ${q >= 2 ? "border-acc" : q === 1 ? "border-yellow-300" : "border-white/70"} ${color(j.media)}`}>
+        {j.media}
+        {q > 0 && <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-acc text-[9px] font-bold text-bg">{q}</span>}
+      </span>
+      <span className="mt-0.5 w-full truncate rounded bg-black/55 px-1 text-[10px] font-medium text-white">{j.nombre}</span>
+      <span className="w-full truncate text-[9px] text-white/80">{j.equipo}</span>
+    </div>
   );
 }
