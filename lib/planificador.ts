@@ -3,6 +3,7 @@ import { limiteHoy, remaining, today } from "@/lib/api/budget";
 import { db } from "@/lib/db";
 import { competitions, syncRuns } from "@/lib/db/schema";
 import { competicionesEnJuego } from "@/lib/sync";
+import { competitions as semilla } from "@/lib/site";
 
 export const TAREAS = ["discover", "matches", "live", "standings", "temporada", "historico", "eventos", "planteles", "formaciones"] as const;
 export type Tarea = (typeof TAREAS)[number];
@@ -132,9 +133,16 @@ async function hayCompeticiones(): Promise<number> {
  * script de línea de comandos, para que no se desincronicen.
  */
 export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> {
-  if ((await hayCompeticiones()) === 0) return excluir.includes("discover") ? null : "discover";
+  const cargadas = await hayCompeticiones();
+  if (cargadas === 0) return excluir.includes("discover") ? null : "discover";
   if ((await remaining()) <= RESERVA) return null;
   const { cuotas, intervalos } = await repartoActual();
+
+  // Si se agregaron competiciones a lib/site.ts, se buscan sin esperar la semana
+  // entera; las que la API no encuentre se reintentan cada 6 horas.
+  if (cargadas < semilla.length && !excluir.includes("discover") && (await desdeUltima("discover")) >= 6 * 60 * 60 * 1000) {
+    return "discover";
+  }
 
   const enJuego = (await competicionesEnJuego()).length > 0;
   const candidatas: Tarea[] = enJuego

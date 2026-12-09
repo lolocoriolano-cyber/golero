@@ -337,6 +337,12 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
   const normal = (s?: string | null) =>
     (s ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim();
 
+  // Tope de búsquedas por corrida: lo que falte se busca en la siguiente.
+  let busquedas = 0;
+  const MAX_BUSQUEDAS = 25;
+  // Equipos femeninos, juveniles y reservas no son lo que buscamos.
+  const noSirve = /women|femenin|youth|\bu-?\d{2}\b|reserve|sub-?\d{2}/i;
+
   for (const [i, c] of semilla.entries()) {
     if (soloFaltantes && slugs.has(c.slug)) continue;
 
@@ -365,10 +371,14 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
     }
 
     if ((await remaining()) <= 2) break;
+    if (busquedas >= MAX_BUSQUEDAS) break;
+    busquedas++;
 
     const buscado = c.apiQuery ?? c.name;
-    const payload = await apiGet("leagues", { leagueName: buscado, limit: 10 }, counter);
-    const lista = unwrapList<{ id?: number; name?: string; country?: { name?: string; code?: string }; logo?: string; season?: number }>(payload);
+    const payload = await apiGet("leagues", { leagueName: buscado, limit: c.pais ? 40 : 10 }, counter);
+    let lista = unwrapList<{ id?: number; name?: string; country?: { name?: string; code?: string }; logo?: string; season?: number }>(payload);
+    // Con país conocido, solo valen los candidatos de ese país (y no los femeninos o juveniles).
+    if (c.pais) lista = lista.filter((l) => normal(l.country?.name) === normal(c.pais) && !noSirve.test(l.name ?? ""));
 
     if (lista.length === 0) {
       sinResultado.push(c.name);

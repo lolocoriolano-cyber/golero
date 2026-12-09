@@ -18,6 +18,11 @@ export type SeedCompetition = {
   /** Nombre con el que se la busca en la API, cuando difiere del que mostramos. */
   apiQuery?: string;
   /**
+   * País de la competición, con el nombre que usa la API (en inglés: "Brazil",
+   * "England"). Sirve para no confundir una «Primera División» con otra.
+   */
+  pais?: string;
+  /**
    * Id en la API. Se completa a mano después de revisar los candidatos que
    * deja `scripts/sync.ts --task=discover`; una vez puesto, no gasta consultas.
    */
@@ -41,6 +46,41 @@ export const competitions: SeedCompetition[] = [
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
+
+  // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.
+  { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina" },
+  { slug: "primera-b-metropolitana", name: "Primera B Metropolitana", area: "Argentina", apiQuery: "Primera B Metropolitana", pais: "Argentina" },
+  { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina" },
+  { slug: "primera-d", name: "Primera D", area: "Argentina", apiQuery: "Primera D", pais: "Argentina" },
+  { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina" },
+
+  // Primeras divisiones de Sudamérica.
+  { slug: "liga-uruguaya", name: "Primera División de Uruguay", area: "Uruguay", apiQuery: "Primera Division", pais: "Uruguay" },
+  { slug: "liga-chilena", name: "Primera División de Chile", area: "Chile", apiQuery: "Primera Division", pais: "Chile" },
+  { slug: "liga-colombiana", name: "Liga BetPlay de Colombia", area: "Colombia", apiQuery: "Primera A", pais: "Colombia" },
+  { slug: "liga-paraguaya", name: "Primera División de Paraguay", area: "Paraguay", apiQuery: "Primera Division", pais: "Paraguay" },
+  { slug: "liga-peruana", name: "Liga 1 de Perú", area: "Perú", apiQuery: "Liga 1", pais: "Peru" },
+  { slug: "liga-ecuatoriana", name: "Liga Pro de Ecuador", area: "Ecuador", apiQuery: "Liga Pro", pais: "Ecuador" },
+  { slug: "liga-boliviana", name: "Primera División de Bolivia", area: "Bolivia", apiQuery: "Division Profesional", pais: "Bolivia" },
+  { slug: "liga-venezolana", name: "Liga FUTVE de Venezuela", area: "Venezuela", apiQuery: "Liga FUTVE", pais: "Venezuela" },
+
+  // Copas nacionales.
+  { slug: "copa-do-brasil", name: "Copa do Brasil", area: "Brasil", apiQuery: "Copa do Brasil", pais: "Brazil" },
+  { slug: "fa-cup", name: "FA Cup", area: "Inglaterra", apiQuery: "FA Cup", pais: "England" },
+  { slug: "carabao-cup", name: "Carabao Cup", area: "Inglaterra", apiQuery: "EFL Cup", pais: "England" },
+  { slug: "copa-del-rey", name: "Copa del Rey", area: "España", apiQuery: "Copa del Rey", pais: "Spain" },
+  { slug: "coppa-italia", name: "Coppa Italia", area: "Italia", apiQuery: "Coppa Italia", pais: "Italy" },
+  { slug: "dfb-pokal", name: "DFB-Pokal", area: "Alemania", apiQuery: "DFB Pokal", pais: "Germany" },
+  { slug: "coupe-de-france", name: "Copa de Francia", area: "Francia", apiQuery: "Coupe de France", pais: "France" },
+  { slug: "taca-de-portugal", name: "Taça de Portugal", area: "Portugal", apiQuery: "Taca de Portugal", pais: "Portugal" },
+  { slug: "knvb-beker", name: "Copa de los Países Bajos", area: "Países Bajos", apiQuery: "KNVB Beker", pais: "Netherlands" },
+  { slug: "copa-uruguay", name: "Copa Uruguay", area: "Uruguay", apiQuery: "Copa Uruguay", pais: "Uruguay" },
+  { slug: "copa-chile", name: "Copa Chile", area: "Chile", apiQuery: "Copa Chile", pais: "Chile" },
+  { slug: "copa-colombia", name: "Copa Colombia", area: "Colombia", apiQuery: "Copa Colombia", pais: "Colombia" },
+  { slug: "copa-paraguay", name: "Copa Paraguay", area: "Paraguay", apiQuery: "Copa Paraguay", pais: "Paraguay" },
+  { slug: "copa-ecuador", name: "Copa Ecuador", area: "Ecuador", apiQuery: "Copa Ecuador", pais: "Ecuador" },
+  { slug: "copa-venezuela", name: "Copa Venezuela", area: "Venezuela", apiQuery: "Copa Venezuela", pais: "Venezuela" },
+  { slug: "copa-bolivia", name: "Copa Bolivia", area: "Bolivia", apiQuery: "Copa Bolivia", pais: "Bolivia" },
 ];
 
 /** Dirección pública del sitio, para el sitemap y los enlaces al compartir. */
