@@ -7,6 +7,7 @@ import { completarDescripciones, completarWikidata } from "@/lib/wikidata";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 
 import { correr } from "@/lib/tareas";
+import { aplicarLogosPropios } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 110; // el servidor corta la petición a los 120 s
@@ -42,6 +43,13 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: `tarea desconocida: ${pedida}` }, { status: 400 });
   }
 
+  // Logos propios (lib/site.ts) sobre los de la API: no gasta consultas.
+  try {
+    await aplicarLogosPropios();
+  } catch (e) {
+    console.error("aplicarLogosPropios", e);
+  }
+
   const { grande } = await repartoActual();
   const inicio = Date.now();
   const corridas: Array<{ tarea: Tarea } & Awaited<ReturnType<typeof correr>>> = [];
@@ -61,35 +69,35 @@ export async function GET(req: Request) {
     } while (grande && Date.now() - inicio < TIEMPO_POR_VUELTA_MS);
   }
 
-  if (corridas.length === 0) {
-    return NextResponse.json({
-      tarea: null,
-      motivo: "sin presupuesto o nada atrasado",
-      quedan: await remaining(),
-    });
-  }
+  // Sin tareas de la API, la vuelta sigue igual: Wikidata y los diarios no
+  // gastan consultas de Highlightly y antes se quedaban sin turno.
+  const sinTareas = corridas.length === 0;
 
   // Pasa al minijuego los partidos nuevos que ya terminaron. No gasta
   // consultas de la API: es una copia dentro de la misma base.
   let alJuego = 0;
-  try {
-    alJuego = (await importarDesdeApi()).copiados;
-  } catch (e) {
-    console.error("importarDesdeApi", e);
+  if (!sinTareas) {
+    try {
+      alJuego = (await importarDesdeApi()).copiados;
+    } catch (e) {
+      console.error("importarDesdeApi", e);
+    }
   }
 
-  // Fundación y estadios desde Wikidata, de a pocos clubes por vuelta. No
-  // gasta consultas de Highlightly. Solo si quedó tiempo en esta vuelta.
+  // Fundación y estadios desde Wikidata. No gasta consultas de Highlightly:
+  // se completan todos los clubes que entren en el tiempo que queda de la
+  // vuelta (hasta 15), en lugar de 3 fijos, que tardaban meses en llegar a
+  // los casi 2.000 equipos de la base.
   let wikidata: Awaited<ReturnType<typeof completarWikidata>> | string = [];
   let descripciones: Awaited<ReturnType<typeof completarDescripciones>> | string | null = null;
-  if (pedida === "auto" && Date.now() - inicio < 70_000) {
+  if (pedida === "auto" && Date.now() - inicio < 60_000) {
     try {
-      wikidata = await completarWikidata(3);
+      wikidata = await completarWikidata(15, 60_000 - (Date.now() - inicio));
     } catch (e) {
       wikidata = e instanceof Error ? e.message : String(e);
     }
     try {
-      descripciones = await completarDescripciones(3);
+      descripciones = await completarDescripciones(5);
     } catch (e) {
       descripciones = e instanceof Error ? e.message : String(e);
     }
@@ -107,6 +115,17 @@ export async function GET(req: Request) {
 
   // `tarea` y los campos de la primera corrida quedan arriba, como antes, para
   // no romper a quien lea la respuesta; el detalle de todas va en `corridas`.
+  if (sinTareas) {
+    return NextResponse.json({
+      tarea: null,
+      motivo: "sin presupuesto o nada atrasado",
+      wikidata,
+      descripciones,
+      noticias,
+      quedan: await remaining(),
+    });
+  }
+
   return NextResponse.json({
     ...corridas[0],
     corridas,

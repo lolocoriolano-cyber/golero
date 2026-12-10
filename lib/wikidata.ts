@@ -16,23 +16,36 @@
  */
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { competitions, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
+import { competitions, matches, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
 import { paisDelClub } from "@/lib/pais-club";
 import { encontrarClub, mismoPais, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
 
 /**
- * Completa de a pocos clubes por vez. Los encontrados se revisan cada 90
- * días; los no encontrados se reintentan a los 30.
+ * Cuándo se mejoró la búsqueda (otros nombres y desempate por cantidad de
+ * artículos). Los clubes no encontrados antes de esta fecha se vuelven a
+ * buscar enseguida, sin esperar los 30 días.
  */
-export async function completarWikidata(cantidad = 3) {
+const BUSQUEDA_MEJORADA = new Date("2026-12-10T15:00:00Z");
+
+/**
+ * Completa de a pocos clubes por vez. Los encontrados se revisan cada 90
+ * días; los no encontrados se reintentan a los 30. Corta al llegar a
+ * `cantidad` o al pasar `hastaMs` milisegundos, lo que ocurra primero.
+ */
+export async function completarWikidata(cantidad = 3, hastaMs = Number.POSITIVE_INFINITY) {
   const ahora = new Date();
   const hace = (dias: number) => new Date(ahora.getTime() - dias * 24 * 60 * 60 * 1000);
+  const inicio = Date.now();
 
-  // Clubes de las competiciones que seguimos (no selecciones).
+  // Clubes de las competiciones que seguimos (no selecciones): los que están
+  // en alguna tabla y también los que solo jugaron copas (sin tabla), como
+  // los equipos chicos de la Copa Argentina o la FA Cup.
   const enTablas = db
     .selectDistinct({ id: standings.teamId })
     .from(standings)
     .innerJoin(competitions, eq(competitions.id, standings.competitionId));
+  const deLocal = db.selectDistinct({ id: matches.homeTeamId }).from(matches);
+  const deVisita = db.selectDistinct({ id: matches.awayTeamId }).from(matches);
 
   const pendientes = await db
     .select({ id: teams.id, name: teams.name, country: teams.countryName, estadio: teamVenues.name, paisEstadio: teamVenues.country })
@@ -41,20 +54,27 @@ export async function completarWikidata(cantidad = 3) {
     .leftJoin(teamVenues, eq(teamVenues.teamId, teams.id))
     .where(
       and(
-        inArray(teams.id, enTablas),
+        or(inArray(teams.id, enTablas), inArray(teams.id, deLocal), inArray(teams.id, deVisita)),
         or(isNull(teams.kind), eq(teams.kind, "club")),
         or(
           isNull(teamWikidata.teamId),
-          and(isNull(teamWikidata.qid), lt(teamWikidata.checkedAt, hace(30))),
+          and(isNull(teamWikidata.qid), or(lt(teamWikidata.checkedAt, hace(30)), lt(teamWikidata.checkedAt, BUSQUEDA_MEJORADA))),
           lt(teamWikidata.checkedAt, hace(90)),
         ),
       ),
     )
-    .orderBy(sql`${teamWikidata.teamId} IS NOT NULL`, sql`${teamVenues.name} IS NULL`)
+    // Primero los clubes de liga (los que están en alguna tabla), después los
+    // que solo jugaron copas; dentro de cada grupo, los nunca buscados primero.
+    .orderBy(
+      sql`${teams.id} NOT IN (SELECT DISTINCT ${standings.teamId} FROM ${standings})`,
+      sql`${teamWikidata.teamId} IS NOT NULL`,
+      sql`${teamVenues.name} IS NULL`,
+    )
     .limit(cantidad);
 
   const hechos: Array<{ equipo: string; qid: string | null }> = [];
   for (const t of pendientes) {
+    if (Date.now() - inicio > hastaMs) break;
     // Manda el país del club. El del estadio solo si el club no tiene país, y
     // el estadio no se usa para comparar si queda en otro país.
     const paisClub = await paisDelClub(t.id);

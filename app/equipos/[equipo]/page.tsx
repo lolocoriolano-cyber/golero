@@ -75,27 +75,28 @@ export default async function Page({ params }: Props) {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
           <Dato titulo="País" valor={pais(paisMostrado)} />
           <Dato titulo="Ciudad" valor={estadio?.city} />
-          <Dato titulo="Estadio" valor={estadio?.name} />
+          {/* Sin el dato de Highlightly, el estadio que da Wikidata. */}
+          <Dato titulo="Estadio" valor={estadio?.name ?? wiki?.venueName} />
           <Dato titulo="Capacidad" valor={estadio?.capacity ? `${miles.format(estadio.capacity)} personas` : null} />
           <Dato titulo="Fundación" valor={fechaWiki(wiki?.founded)} />
           {wiki?.venueOpened && (
             <Dato
-              titulo={`Inauguración${wiki.venueName && wiki.venueName !== estadio?.name ? ` (${wiki.venueName})` : " del estadio"}`}
+              titulo={`Inauguración${estadio && wiki.venueName && wiki.venueName !== estadio.name ? ` (${wiki.venueName})` : " del estadio"}`}
               valor={fechaWiki(wiki.venueOpened)}
             />
           )}
           <Dato titulo="Hinchas en Golero" valor={String(hinchas)} href="/censo" />
         </dl>
-        {wiki && (
+        {wiki?.qid && (
           <p className="mt-3 text-xs text-mut">
-            Fundación e inauguración:{" "}
+            {estadio ? "Fundación e inauguración" : "Fundación, estadio e inauguración"}:{" "}
             <a href={`https://www.wikidata.org/wiki/${wiki.qid}`} target="_blank" rel="noopener noreferrer" className="hover:text-acc">
               Wikidata
             </a>
-            . Estadio, ciudad y capacidad: Highlightly.
+            {estadio ? ". Estadio, ciudad y capacidad: Highlightly." : "."}
           </p>
         )}
-        {!estadio && (
+        {!estadio && !wiki?.venueName && (
           <p className="mt-3 text-xs text-mut">El estadio aparece cuando se carga el detalle de su último partido de local.</p>
         )}
       </Card>

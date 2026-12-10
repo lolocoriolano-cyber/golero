@@ -1034,6 +1034,21 @@ export async function runTask<T>(task: string, fn: (c: RequestCounter) => Promis
 export const logoPorId = (id: number) => `https://highlightly.net/soccer/images/leagues/${id}.png`;
 
 /**
+ * Pone los logos propios de lib/site.ts (`logo`) sobre los de la API. Corre
+ * en cada vuelta del cron: son unas pocas actualizaciones en la base y no
+ * gasta consultas. Así ningún otro paso los puede pisar por mucho tiempo.
+ */
+export async function aplicarLogosPropios() {
+  for (const c of semilla) {
+    if (!c.logo) continue;
+    await db
+      .update(competitions)
+      .set({ logoUrl: c.logo })
+      .where(and(eq(competitions.slug, c.slug), or(isNull(competitions.logoUrl), ne(competitions.logoUrl, c.logo))));
+  }
+}
+
+/**
  * Completa el logo de las competiciones que no lo tienen, pidiendo cada una
  * a la API (leagues/{id}): una consulta por competición, pocas por vez.
  */

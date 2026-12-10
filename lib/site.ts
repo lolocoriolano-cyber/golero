@@ -40,6 +40,11 @@ export type SeedCompetition = {
    * deja `scripts/sync.ts --task=discover`; una vez puesto, no gasta consultas.
    */
   apiId?: number;
+  /**
+   * Logo propio, servido desde /public, para las competiciones cuyo logo la
+   * API no tiene (la dirección que da está rota). Gana sobre el de la API.
+   */
+  logo?: string;
 };
 
 /** Las competiciones que seguimos, en orden de prioridad. */
@@ -65,14 +70,17 @@ export const competitions: SeedCompetition[] = [
   { slug: "campeon-de-campeones-mx", name: "Campeón de Campeones", area: "México", apiQuery: "Campeon de Campeones", pais: "Mexico", alias: ["Supercopa MX", "Super Cup"], padre: "liga-mx", etiqueta: "Campeón de Campeones" },
   { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF Champions Cup", alias: ["CONCACAF Champions League", "CONCACAF", "Champions Cup"] },
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
-  { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "FIFA Intercontinental Cup", alias: ["Intercontinental Cup", "Intercontinental", "Copa Intercontinental"] },
+  { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "FIFA Intercontinental Cup", alias: ["Intercontinental Cup", "Intercontinental", "Copa Intercontinental"], logo: "/logos/copa-intercontinental.svg" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
 
   // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.
   { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina", padre: "liga-profesional-argentina" },
-  // La Primera B Metropolitana no está en Highlightly (revisado en diciembre de 2026).
+  // La Primera B Metropolitana no estaba en Highlightly al revisarla (diciembre de
+  // 2026). Queda en la lista igual: la búsqueda de ligas la reintenta cada 3 horas
+  // y aparece sola cuando la API la tenga. Hasta entonces no se muestra.
+  { slug: "primera-b-metro", name: "Primera B Metropolitana", area: "Argentina", apiQuery: "Primera B Metropolitana", pais: "Argentina", alias: ["Primera B Metro", "Primera B"], padre: "liga-profesional-argentina", etiqueta: "B Metro" },
   { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818, padre: "liga-profesional-argentina", etiqueta: "Federal A" },
   { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"], padre: "liga-profesional-argentina" },
   { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },

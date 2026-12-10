@@ -94,6 +94,10 @@ type Candidato = {
   /** Figura como club de fútbol (y no solo como club polideportivo). */
   futbol: boolean;
   nombres: string[];
+  /** Otros nombres que le da Wikidata («QPR», «Torino»), en castellano o inglés. */
+  alias: string[];
+  /** Cantidad de artículos de Wikipedia que tiene: sirve para desempatar. */
+  enlaces: number;
   pais: string | null;
   fundacion: string | null;
   estadios: Estadio[];
@@ -134,6 +138,8 @@ async function datosDe(qids: string[]): Promise<Candidato[]> {
         qid,
         futbol: false,
         nombres: [],
+        alias: [],
+        enlaces: 0,
         pais: f.paisLabel?.value ?? null,
         fundacion: fecha(f.fund?.value, f.fundPrec?.value),
         estadios: [],
@@ -150,6 +156,22 @@ async function datosDe(qids: string[]): Promise<Candidato[]> {
       };
       if (f.estNombre?.value && !e.nombres.includes(f.estNombre.value)) e.nombres.push(f.estNombre.value);
       c._estadios.set(f.estadio.value, e);
+    }
+  }
+  // Otros nombres y cantidad de artículos, en una consulta aparte: juntos con
+  // la anterior multiplicaban las filas (nombres × alias × estadios).
+  if (porQid.size > 0) {
+    const extra = await sparql(`
+      SELECT ?club ?links (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?al) WHERE {
+        VALUES ?club { ${[...porQid.keys()].map((q) => `wd:${q}`).join(" ")} }
+        OPTIONAL { ?club wikibase:sitelinks ?links }
+        OPTIONAL { ?club skos:altLabel ?alias FILTER(LANG(?alias) IN ("es", "en")) }
+      } GROUP BY ?club ?links`);
+    for (const f of extra) {
+      const c = porQid.get(f.club.value.split("/").pop() as string);
+      if (!c) continue;
+      c.enlaces = Number(f.links?.value ?? 0) || 0;
+      c.alias = (f.al?.value ?? "").split("|").filter(Boolean).slice(0, 40);
     }
   }
   return qids
@@ -189,17 +211,30 @@ async function buscar(nombre: string): Promise<string[]> {
  * candidato. Las abreviadas («Independ.», «M.») tienen que ser el comienzo
  * de alguna palabra: «Independ. Rivadavia» es Independiente Rivadavia.
  */
-function nombreCoincide(nombreApi: string, c: Candidato): boolean {
+function nombreCoincide(nombreApi: string, c: Candidato, usarAlias = false): boolean {
   const completas = [...palabras(nombreApi.replace(/\b\p{L}+\./gu, " "))];
   const abreviadas = [...nombreApi.matchAll(/\b(\p{L}+)\./gu)].map((m) =>
     m[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
   );
   if (completas.length === 0) return false;
-  return c.nombres.some((n) => {
+  return (usarAlias ? c.alias : c.nombres).some((n) => {
     const tiene = palabras(n);
     const lista = [...tiene];
     return completas.every((p) => tiene.has(p)) && abreviadas.every((a) => lista.some((p) => p.startsWith(a)));
   });
+}
+
+/**
+ * Desempate entre varios del mismo país con el mismo nombre («Torino»: Torino
+ * FC, Internazionale Torino, Torino CF). Se queda con el que tiene muchos más
+ * artículos de Wikipedia que el siguiente (el triple, y al menos 15); si
+ * están parejos, no elige ninguno.
+ */
+function elMasConocido(lista: Candidato[]): Candidato | undefined {
+  if (lista.length < 2) return lista[0];
+  const orden = [...lista].sort((a, b) => b.enlaces - a.enlaces);
+  const [primero, segundo] = orden;
+  return primero.enlaces >= 15 && primero.enlaces >= 3 * Math.max(segundo.enlaces, 1) ? primero : undefined;
 }
 
 /** El estadio que se parece al de la API; si no, el inaugurado más recientemente. */
@@ -214,8 +249,14 @@ export async function encontrarClub(nombre: string, pais: string | null, estadio
   const candidatos = await datosDe(await buscar(nombre));
   // Fuera los equipos femeninos, de reserva y juveniles del mismo club.
   const noPrincipal = /women|femenin|reserva|reserve|academ|youth|juvenil|\bu-?\d|sub-?\d/i;
+  // Se miran también los otros nombres: el equipo femenino de QPR tiene «QPR»
+  // como alias y «QPR Women's» como otro, y no puede quedar como el club.
   const delPais = candidatos.filter(
-    (c) => c.pais && c.pais.toLowerCase() === paisWikidata(pais) && !c.nombres.some((n) => noPrincipal.test(n)),
+    (c) =>
+      c.pais &&
+      c.pais.toLowerCase() === paisWikidata(pais) &&
+      !c.nombres.some((n) => noPrincipal.test(n)) &&
+      !c.alias.some((n) => noPrincipal.test(n)),
   );
   if (delPais.length === 0) return null;
 
@@ -223,11 +264,15 @@ export async function encontrarClub(nombre: string, pais: string | null, estadio
   let elegido = delPais.find((c) => c.estadios.some((e) => e.nombres.some((n) => separecen(n, estadioApi))));
   // 2) Si no, un único club del país cuyo nombre tiene todas las palabras.
   if (!elegido) {
-    const porNombre = delPais.filter((c) => nombreCoincide(nombre, c));
+    // Primero por el nombre; si ninguno coincide, por los otros nombres
+    // (la API dice «QPR» y Wikidata «Queens Park Rangers F.C.»).
+    let porNombre = delPais.filter((c) => nombreCoincide(nombre, c));
+    if (porNombre.length === 0) porNombre = delPais.filter((c) => nombreCoincide(nombre, c, true));
     // Si aparece el club de fútbol y también el polideportivo, el de fútbol.
     const deFutbol = porNombre.filter((c) => c.futbol);
     if (porNombre.length === 1) elegido = porNombre[0];
     else if (deFutbol.length === 1) elegido = deFutbol[0];
+    else elegido = elMasConocido(deFutbol.length > 0 ? deFutbol : porNombre);
   }
   if (!elegido) return null;
 
