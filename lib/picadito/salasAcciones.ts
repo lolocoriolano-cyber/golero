@@ -49,7 +49,9 @@ export async function accionOferta(codigo: string, sdp: string) {
 
 export async function accionRespuesta(codigo: string, sdp: string) {
   const yo = await usuarioActual();
-  if (!yo || !codigoValido(codigo) || !sdpValido(sdp)) return { ok: false as const };
+  // Viene con la huella de la oferta adelante: «huella\nv=0...».
+  const sinHuella = typeof sdp === "string" ? sdp.replace(/^[a-z0-9]{1,12}\n/, "") : "";
+  if (!yo || !codigoValido(codigo) || !sdpValido(sinHuella) || sdp.length > 20020) return { ok: false as const };
   await publicarRespuesta(yo.id, codigo, sdp);
   return { ok: true as const };
 }
@@ -85,4 +87,40 @@ export async function accionResultadoOnline(codigo: string, favor: number, contr
   if (!yo) return SIN_SESION;
   if (!codigoValido(codigo)) return { ok: false as const, error: "Código inválido." };
   return reportarResultado(yo.id, codigo, favor, contra);
+}
+
+/**
+ * Servidores para la conexión. Si están TURN_KEY_ID y TURN_KEY_API_TOKEN
+ * (Cloudflare Realtime TURN), se piden credenciales temporales: sirven de
+ * puente cuando la red de alguno no deja la conexión directa (datos móviles,
+ * redes de empresas). Si no, solo STUN (conexión directa).
+ */
+let cacheIce: { hasta: number; servidores: RTCIceServer[] } | null = null;
+export async function accionServidoresIce(): Promise<RTCIceServer[]> {
+  const stun: RTCIceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+  const id = process.env.TURN_KEY_ID;
+  const token = process.env.TURN_KEY_API_TOKEN;
+  if (!id || !token) return stun;
+  if (cacheIce && cacheIce.hasta > Date.now()) return cacheIce.servidores;
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: 86400 }),
+      signal: AbortSignal.timeout(5000),
+      cache: "no-store",
+    });
+    if (!r.ok) {
+      console.error("[picadito] TURN: la API respondió", r.status);
+      return stun;
+    }
+    const j = (await r.json()) as { iceServers?: RTCIceServer | RTCIceServer[] };
+    const lista = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
+    // Las credenciales duran un día; se renuevan cada 12 horas.
+    cacheIce = { hasta: Date.now() + 12 * 60 * 60 * 1000, servidores: [...stun, ...lista] };
+    return cacheIce.servidores;
+  } catch (e) {
+    console.error("[picadito] TURN:", e instanceof Error ? e.message : e);
+    return stun;
+  }
 }

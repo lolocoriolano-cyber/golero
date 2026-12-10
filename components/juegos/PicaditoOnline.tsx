@@ -27,14 +27,19 @@ import {
   accionResultadoOnline,
   accionSalasAbiertas,
   accionSalir,
+  accionServidoresIce,
   accionUnirse,
   accionVerSala,
 } from "@/lib/picadito/salasAcciones";
 import type { SalaAbierta } from "@/lib/picadito/salas";
 
-/** Servidores públicos que ayudan a cada navegador a saber su dirección. */
-const ICE: RTCConfiguration = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Huella corta de una oferta: la respuesta la lleva para saber a qué oferta contesta. */
+function huella(texto: string): string {
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
 
 /** Espera a que el navegador junte sus direcciones (o 4 segundos). */
 function juntarDirecciones(pc: RTCPeerConnection): Promise<void> {
@@ -121,25 +126,51 @@ function aplicarFoto(s: Estado, a: Foto, b: Foto | null, t: number) {
 
 type EstadoConexion = "esperando-rival" | "conectando" | "conectado" | "fallo";
 
+/** Cuánto se espera a que conecte, desde que están los dos. */
+const LIMITE_MS = 25000;
+
 /**
  * Conecta los dos navegadores. El anfitrión publica su oferta y espera la
  * respuesta; el invitado lee la oferta y publica su respuesta. Golero solo
- * guarda esos dos textos: el partido viaja directo entre los dos.
+ * guarda esos dos textos: el partido viaja directo entre los dos (o por el
+ * puente TURN, si la red de alguno no deja la conexión directa).
+ * Si falla, se reintenta solo un par de veces.
  */
 function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) => void) {
   const [estado, setEstado] = useState<EstadoConexion>(soyHost ? "esperando-rival" : "conectando");
+  const [detalle, setDetalle] = useState<string | null>(null);
   const [rival, setRival] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-  const pc = useRef<RTCPeerConnection | null>(null);
   const control = useRef<RTCDataChannel | null>(null);
   const rapido = useRef<RTCDataChannel | null>(null);
+  const ultimaOferta = useRef<string | null>(null);
   const alMensajeRef = useRef(alMensaje);
   alMensajeRef.current = alMensaje;
 
   useEffect(() => {
     let vivo = true;
-    const conexion = new RTCPeerConnection(ICE);
-    pc.current = conexion;
+    let conexion: RTCPeerConnection | null = null;
+    let limite: ReturnType<typeof setTimeout> | null = null;
+    let reintento: ReturnType<typeof setTimeout> | null = null;
+    let conecto = false;
+
+    const fallar = (motivo: string) => {
+      if (!vivo || conecto) return;
+      setEstado("fallo");
+      setDetalle(intento < 2 ? `${motivo} Reintentando…` : motivo);
+      // Hasta 2 reintentos solos.
+      if (intento < 2) reintento = setTimeout(() => vivo && setIntento((n) => n + 1), 2500);
+    };
+    const arrancarLimite = () => {
+      if (limite) return;
+      limite = setTimeout(() => {
+        if (!conexion || conexion.connectionState === "connected") return;
+        const tipos = conexion.localDescription?.sdp.match(/typ (host|srflx|relay)/g) ?? [];
+        const hayPuente = tipos.some((t) => t.endsWith("relay"));
+        fallar(hayPuente ? "La conexión no se completó." : "La red de alguno de los dos no permite la conexión directa.");
+      }, LIMITE_MS);
+    };
+
     const escuchar = (canal: RTCDataChannel) => {
       canal.onmessage = (e) => {
         try {
@@ -149,45 +180,61 @@ function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) =
         }
       };
       canal.onopen = () => {
-        if (control.current?.readyState === "open") setEstado("conectado");
-      };
-      canal.onclose = () => vivo && setEstado("fallo");
-    };
-    conexion.onconnectionstatechange = () => {
-      if (!vivo) return;
-      if (conexion.connectionState === "failed" || conexion.connectionState === "disconnected") setEstado("fallo");
-    };
-
-    async function comoHost() {
-      control.current = conexion.createDataChannel("control");
-      rapido.current = conexion.createDataChannel("rapido", { ordered: false, maxRetransmits: 0 });
-      escuchar(control.current);
-      escuchar(rapido.current);
-      await conexion.setLocalDescription(await conexion.createOffer());
-      await juntarDirecciones(conexion);
-      if (!vivo || !conexion.localDescription) return;
-      await accionOferta(codigo, conexion.localDescription.sdp);
-      // Espera la respuesta del invitado.
-      while (vivo) {
-        const r = await accionVerSala(codigo);
-        if (r.ok) {
-          setRival(r.sala.invitado);
-          if (r.sala.estado === "cerrada") {
-            setEstado("fallo");
-            return;
-          }
-          if (r.sala.invitado) setEstado((e) => (e === "esperando-rival" ? "conectando" : e));
-          if (r.sala.respuesta) {
-            await conexion.setRemoteDescription({ type: "answer", sdp: r.sala.respuesta });
-            return;
-          }
+        if (control.current?.readyState === "open") {
+          conecto = true;
+          setEstado("conectado");
+          setDetalle(null);
         }
-        await esperar(1500);
-      }
-    }
+      };
+      canal.onclose = () => {
+        if (!vivo) return;
+        conecto = false;
+        fallar("Se cortó la conexión con tu rival.");
+      };
+    };
 
-    async function comoInvitado() {
-      conexion.ondatachannel = (e) => {
+    async function arrancar() {
+      const servidores = await accionServidoresIce().catch(() => [{ urls: "stun:stun.l.google.com:19302" }] as RTCIceServer[]);
+      if (!vivo) return;
+      conexion = new RTCPeerConnection({ iceServers: servidores });
+      const pc = conexion;
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed") fallar("La red de alguno de los dos no permite la conexión.");
+      };
+
+      if (soyHost) {
+        control.current = pc.createDataChannel("control");
+        rapido.current = pc.createDataChannel("rapido", { ordered: false, maxRetransmits: 0 });
+        escuchar(control.current);
+        escuchar(rapido.current);
+        await pc.setLocalDescription(await pc.createOffer());
+        await juntarDirecciones(pc);
+        if (!vivo || !pc.localDescription) return;
+        await accionOferta(codigo, pc.localDescription.sdp);
+        // Espera la respuesta del invitado.
+        while (vivo) {
+          const r = await accionVerSala(codigo);
+          if (r.ok) {
+            setRival(r.sala.invitado);
+            if (r.sala.estado === "cerrada") return fallar("La sala se cerró.");
+            if (r.sala.invitado) {
+              setEstado((e) => (e === "esperando-rival" ? "conectando" : e));
+              arrancarLimite();
+            }
+            // Solo sirve una respuesta a esta oferta (no a una de un intento anterior).
+            const prefijo = `${huella(pc.localDescription.sdp)}\n`;
+            if (r.sala.respuesta?.startsWith(prefijo)) {
+              await pc.setRemoteDescription({ type: "answer", sdp: r.sala.respuesta.slice(prefijo.length) });
+              return;
+            }
+          }
+          await esperar(1200);
+        }
+        return;
+      }
+
+      // Invitado: espera una oferta nueva (no la de un intento anterior).
+      pc.ondatachannel = (e) => {
         if (e.channel.label === "control") control.current = e.channel;
         else rapido.current = e.channel;
         escuchar(e.channel);
@@ -196,33 +243,41 @@ function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) =
         const r = await accionVerSala(codigo);
         if (r.ok) {
           setRival(r.sala.host);
-          if (r.sala.estado === "cerrada") {
-            setEstado("fallo");
-            return;
+          if (r.sala.estado === "cerrada") return fallar("La sala se cerró.");
+          if (r.sala.oferta && r.sala.oferta !== ultimaOferta.current) {
+            ultimaOferta.current = r.sala.oferta;
+            arrancarLimite();
+            await pc.setRemoteDescription({ type: "offer", sdp: r.sala.oferta });
+            await pc.setLocalDescription(await pc.createAnswer());
+            await juntarDirecciones(pc);
+            if (vivo && pc.localDescription) await accionRespuesta(codigo, `${huella(r.sala.oferta)}\n${pc.localDescription.sdp}`);
+            break;
           }
-          if (r.sala.oferta) {
-            await conexion.setRemoteDescription({ type: "offer", sdp: r.sala.oferta });
-            await conexion.setLocalDescription(await conexion.createAnswer());
-            await juntarDirecciones(conexion);
-            if (vivo && conexion.localDescription) await accionRespuesta(codigo, conexion.localDescription.sdp);
-            return;
-          }
+        } else if (!r.ok) return fallar(r.error);
+        await esperar(1200);
+      }
+      // Si el anfitrión reintenta (publica otra oferta), el invitado también.
+      while (vivo && !conecto) {
+        await esperar(2000);
+        const r = await accionVerSala(codigo);
+        if (r.ok && r.sala.oferta && r.sala.oferta !== ultimaOferta.current) {
+          // Se vuelve a arrancar y se contesta esta oferta nueva.
+          ultimaOferta.current = null;
+          if (vivo) setIntento((n) => n + 1);
+          return;
         }
-        await esperar(1500);
       }
     }
 
-    (soyHost ? comoHost() : comoInvitado()).catch(() => vivo && setEstado("fallo"));
-    // Si en 40 segundos (desde que hay rival) no conectó, se avisa.
-    const limite = setTimeout(() => {
-      if (vivo && conexion.connectionState !== "connected") setEstado((e) => (e === "conectando" ? "fallo" : e));
-    }, 40000);
+    setEstado(soyHost && intento === 0 ? "esperando-rival" : "conectando");
+    arrancar().catch((e) => fallar(e instanceof Error ? e.message : "No se pudo conectar."));
     const latir = setInterval(() => accionLatido(codigo), 60000);
     return () => {
       vivo = false;
-      clearTimeout(limite);
+      if (limite) clearTimeout(limite);
+      if (reintento) clearTimeout(reintento);
       clearInterval(latir);
-      conexion.close();
+      conexion?.close();
     };
   }, [codigo, soyHost, intento]);
 
@@ -231,12 +286,9 @@ function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) =
     if (canal?.readyState === "open") canal.send(JSON.stringify(m));
   }, []);
 
-  const reintentar = useCallback(() => {
-    setEstado(soyHost ? "esperando-rival" : "conectando");
-    setIntento((i) => i + 1);
-  }, [soyHost]);
+  const reintentar = useCallback(() => setIntento((i) => i + 1), []);
 
-  return { estado, rival, enviar, reintentar };
+  return { estado, detalle, rival, enviar, reintentar };
 }
 
 // ---------------------------------------------------------------------------
@@ -351,7 +403,7 @@ function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boole
         )}
       </section>
       <p className="text-xs text-mut">
-        Los partidos online son 1 contra 1, con las mismas reglas: gana el primero que llega a 5 o el que va ganando a los 3 minutos. Ganar da 3 puntos y empatar 1, si los dos navegadores informan el mismo resultado. La conexión es directa entre los dos jugadores: en algunas redes muy cerradas puede no funcionar.
+        Los partidos online son 1 contra 1, con las mismas reglas: gana el primero que llega a 5 o el que va ganando a los 3 minutos. El que gana se lleva 3 fichas (hasta 5 victorias por día) y 3 puntos para el ranking; empatar da 1 punto. Cuenta si los dos navegadores informan el mismo resultado. La conexión es directa entre los dos jugadores: en algunas redes muy cerradas puede no funcionar.
       </p>
     </div>
   );
@@ -365,7 +417,7 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
   const [copiado, setCopiado] = useState(false);
   const mensajes = useRef<(m: Mensaje) => void>(() => undefined);
 
-  const { estado, rival, enviar, reintentar } = useConexion(codigo, soyHost, (m) => {
+  const { estado, detalle, rival, enviar, reintentar } = useConexion(codigo, soyHost, (m) => {
     if (m.t === "perfil") setSuyo({ club: m.club, color: m.color });
     else if (m.t === "opciones" && !soyHost) setOpciones(opcionesValidas(m.op, 1));
     else if (m.t === "empezar") {
@@ -440,7 +492,7 @@ function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: b
         {estado === "esperando-rival" && "Esperando a que entre un rival… Pasale el link o el código a un amigo."}
         {estado === "conectando" && `Conectando con ${rival ? `@${rival}` : "tu rival"}…`}
         {estado === "conectado" && `Conectado con ${rival ? `@${rival}` : "tu rival"}. ${soyHost ? "Cuando estén listos, empezá el partido." : "Esperando que el anfitrión empiece el partido."}`}
-        {estado === "fallo" && "No se pudo conectar (o se cortó). Puede ser la red de alguno de los dos."}
+        {estado === "fallo" && `${detalle ?? "No se pudo conectar."} Si sigue sin conectar, prueben los dos con wifi (los datos móviles a veces no lo permiten).`}
       </p>
       {estado === "fallo" && (
         <button type="button" onClick={reintentar} className="h-11 self-start rounded-[10px] border border-line px-4 text-sm font-semibold hover:text-acc">Reintentar</button>
@@ -591,12 +643,32 @@ function PartidoOnline({
         const favor = soyHost ? g.local : g.visita;
         const contra = soyHost ? g.visita : g.local;
         setFin({ favor, contra, texto: null });
-        accionResultadoOnline(codigo, favor, contra)
-          .then((r) => {
-            const texto = !r.ok ? r.error : r.anotado ? (r.puntos > 0 ? `Sumaste ${r.puntos} ${r.puntos === 1 ? "punto" : "puntos"} al ranking.` : "Partido anotado en el ranking.") : "Resultado enviado. Se anota cuando llegue el de tu rival.";
-            setFin((f) => (f ? { ...f, texto } : f));
-          })
-          .catch(() => undefined);
+        // Se informa el resultado; si el del rival todavía no llegó, se reintenta unas veces.
+        const informar = async (intento: number) => {
+          const r = await accionResultadoOnline(codigo, favor, contra).catch(() => null);
+          if (!r) return;
+          if (r.ok && !r.anotado && intento < 6) {
+            setFin((f) => (f ? { ...f, texto: "Esperando el resultado de tu rival…" } : f));
+            setTimeout(() => informar(intento + 1), 2500);
+            return;
+          }
+          const gane = favor > contra;
+          const texto = !r.ok
+            ? r.error
+            : !r.anotado
+              ? "Tu rival no confirmó el resultado: este partido no suma."
+              : gane
+                ? r.fichas > 0
+                  ? `¡Ganaste ${r.fichas} fichas y 3 puntos para el ranking!`
+                  : r.yaAnotado
+                    ? "¡Ganaste 3 fichas (hasta 5 victorias por día) y 3 puntos para el ranking!"
+                    : "Sumaste 3 puntos. Ya ganaste 5 partidos online hoy: este no da fichas."
+                : r.puntos > 0
+                  ? `Sumaste ${r.puntos} punto al ranking.`
+                  : "Partido anotado en el ranking.";
+          setFin((f) => (f ? { ...f, texto } : f));
+        };
+        informar(0);
       }
     },
     [codigo, colores, miEquipo, soyHost],
