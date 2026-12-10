@@ -45,6 +45,13 @@ export type SeedCompetition = {
    * API no tiene (la dirección que da está rota). Gana sobre el de la API.
    */
   logo?: string;
+  /**
+   * De dónde salen los datos. Sin poner, Highlightly. «espn»: los datos
+   * públicos de ESPN (ver lib/espn.ts), para ligas que Highlightly no tiene;
+   * `espnLiga` es el código de la liga allá («arg.3»).
+   */
+  fuente?: "espn";
+  espnLiga?: string;
 };
 
 /** Las competiciones que seguimos, en orden de prioridad. */
@@ -77,10 +84,9 @@ export const competitions: SeedCompetition[] = [
 
   // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.
   { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina", padre: "liga-profesional-argentina" },
-  // La Primera B Metropolitana no estaba en Highlightly al revisarla (diciembre de
-  // 2026). Queda en la lista igual: la búsqueda de ligas la reintenta cada 3 horas
-  // y aparece sola cuando la API la tenga. Hasta entonces no se muestra.
-  { slug: "primera-b-metro", name: "Primera B Metropolitana", area: "Argentina", apiQuery: "Primera B Metropolitana", pais: "Argentina", alias: ["Primera B Metro", "Primera B"], padre: "liga-profesional-argentina", etiqueta: "B Metro" },
+  // La Primera B Metropolitana no está en Highlightly (revisado en diciembre de
+  // 2026): sale de los datos públicos de ESPN, que no son oficiales (lib/espn.ts).
+  { slug: "primera-b-metro", name: "Primera B Metropolitana", area: "Argentina", pais: "Argentina", padre: "liga-profesional-argentina", etiqueta: "B Metro", fuente: "espn", espnLiga: "arg.3" },
   { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818, padre: "liga-profesional-argentina", etiqueta: "Federal A" },
   { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"], padre: "liga-profesional-argentina" },
   { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },

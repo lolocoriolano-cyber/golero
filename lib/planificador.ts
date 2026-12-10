@@ -128,8 +128,15 @@ async function nuncaIntentadas(): Promise<{ tablas: boolean; temporadas: boolean
       tablas: sql<number>`SUM(standings_synced_at IS NULL)`,
       temporadas: sql<number>`SUM(matches_synced_at IS NULL)`,
     })
-    .from(competitions);
+    .from(competitions)
+    // Las de ESPN (id negativo) no son tareas de Highlightly.
+    .where(sql`${competitions.id} > 0`);
   return { tablas: Number(filas[0]?.tablas ?? 0) > 0, temporadas: Number(filas[0]?.temporadas ?? 0) > 0 };
+}
+
+async function competicionesDeHighlightly(): Promise<number> {
+  const filas = await db.select({ n: sql<number>`COUNT(*)` }).from(competitions).where(sql`${competitions.id} > 0`);
+  return Number(filas[0]?.n ?? 0);
 }
 
 async function hayCompeticiones(): Promise<number> {
@@ -149,11 +156,11 @@ export async function elegirTarea(excluir: Tarea[] = []): Promise<Tarea | null> 
   const { cuotas, intervalos } = await repartoActual();
 
   // Si se agregaron competiciones a lib/site.ts, se buscan sin esperar la semana
-  // entera; las que la API no encuentre se reintentan cada 3 horas (cuesta
+  // entera; las que la API no encuentre se reintentan cada 30 minutos (cuesta
   // una o dos consultas por país, y las que tienen id fijo no gastan nada).
-  // Antes era cada 30 minutos: con una liga que la API todavía no tiene (la B
-  // Metro) eran casi 100 consultas por día tiradas.
-  if (cargadas < semilla.length && !excluir.includes("discover") && (await desdeUltima("discover")) >= 3 * 60 * 60 * 1000) {
+  // No cuentan las que vienen de otra fuente (ESPN): Highlightly no las tiene.
+  const deHighlightly = semilla.filter((c) => !c.fuente).length;
+  if ((await competicionesDeHighlightly()) < deHighlightly && !excluir.includes("discover") && (await desdeUltima("discover")) >= 30 * 60 * 1000) {
     return "discover";
   }
 

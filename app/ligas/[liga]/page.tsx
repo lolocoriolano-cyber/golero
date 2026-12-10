@@ -1,3 +1,4 @@
+import { esDeEspn } from "@/lib/espn";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarioPorDia } from "@/components/Calendario";
@@ -63,6 +64,12 @@ export default async function Page({ params }: Props) {
       </div>
       <OpcionesLiga actual={comp.slug} cargadas={cargadas} />
       <UpdatedAt at={comp.standingsSyncedAt} />
+      {esDeEspn(comp.slug) && (
+        <p className="-mt-2 text-xs text-mut">
+          Los datos de esta liga vienen de ESPN, porque nuestro proveedor principal no la cubre. Pueden tardar
+          un poco más en actualizarse que los del resto.
+        </p>
+      )}
       {cuadro && (
         <Card title="Cuadro">
           <CuadroView cuadro={cuadro} />

@@ -8,6 +8,7 @@ import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificad
 
 import { correr } from "@/lib/tareas";
 import { aplicarLogosPropios } from "@/lib/sync";
+import { sincronizarEspn } from "@/lib/espn";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 110; // el servidor corta la petición a los 120 s
@@ -84,6 +85,17 @@ export async function GET(req: Request) {
     }
   }
 
+  // Ligas que Highlightly no tiene (B Metro), desde ESPN, a lo sumo una vez
+  // por hora. No gasta consultas de Highlightly.
+  let espn: Awaited<ReturnType<typeof sincronizarEspn>> | string = null;
+  if (pedida === "auto" && Date.now() - inicio < 50_000) {
+    try {
+      espn = await sincronizarEspn();
+    } catch (e) {
+      espn = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   // Fundación y estadios desde Wikidata. No gasta consultas de Highlightly:
   // se completan todos los clubes que entren en el tiempo que queda de la
   // vuelta (hasta 15), en lugar de 3 fijos, que tardaban meses en llegar a
@@ -119,6 +131,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       tarea: null,
       motivo: "sin presupuesto o nada atrasado",
+      espn,
       wikidata,
       descripciones,
       noticias,
@@ -131,6 +144,7 @@ export async function GET(req: Request) {
     corridas,
     planGrande: grande,
     alJuego,
+    espn,
     wikidata,
     descripciones,
     noticias,

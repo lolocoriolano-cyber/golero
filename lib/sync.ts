@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { apiGet, RequestCounter } from "@/lib/api/client";
 import { BudgetExhausted, remaining } from "@/lib/api/budget";
 import {
@@ -17,6 +17,13 @@ import { competitions, dateSyncs, headToHead, matchStats, matchDetails, matchEve
 import { competitions as semilla } from "@/lib/site";
 import { paisDelClub } from "@/lib/pais-club";
 import { mismoPais } from "@/lib/wikidata-clubes";
+
+/**
+ * Las competiciones de Highlightly tienen id positivo; las de ESPN (lib/espn.ts),
+ * negativo. Las tareas de este archivo consultan Highlightly, así que saltean
+ * las de ESPN: si no, gastarían consultas pidiendo ids que la API no conoce.
+ */
+const DE_HIGHLIGHTLY = gt(competitions.id, 0);
 
 const PAGINAS_MAX = 3;
 const POR_PAGINA = 100;
@@ -106,6 +113,7 @@ export async function syncMatchesPorLiga(fecha: string, counter: RequestCounter)
   const ligas = await db
     .select({ id: competitions.id })
     .from(competitions)
+    .where(DE_HIGHLIGHTLY)
     .orderBy(asc(competitions.priority));
   const ahora = new Date();
   let guardados = 0;
@@ -139,7 +147,7 @@ export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
   const filas = await db
     .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug })
     .from(competitions)
-    .where(or(isNull(competitions.matchesSyncedAt), lte(competitions.matchesSyncedAt, hace)))
+    .where(and(DE_HIGHLIGHTLY, or(isNull(competitions.matchesSyncedAt), lte(competitions.matchesSyncedAt, hace))))
     .orderBy(sql`${competitions.matchesSyncedAt} IS NOT NULL`, asc(competitions.matchesSyncedAt), asc(competitions.priority))
     .limit(1);
   const comp = filas[0];
@@ -232,14 +240,14 @@ export async function competicionesEnJuego(): Promise<number[]> {
     .from(matches)
     .innerJoin(competitions, eq(competitions.id, matches.competitionId))
     .where(
-      or(
+      and(DE_HIGHLIGHTLY, or(
         eq(matches.status, "live"),
         and(
           gte(matches.kickoffAt, desde),
           lte(matches.kickoffAt, hasta),
           inArray(matches.status, ["scheduled", "unknown"]),
         ),
-      ),
+      )),
     )
     .orderBy(competitions.priority);
   return filas.map((f) => f.id);
@@ -265,14 +273,14 @@ export async function syncLive(counter: RequestCounter, maxLigas = 6) {
     .from(matches)
     .innerJoin(competitions, eq(competitions.id, matches.competitionId))
     .where(
-      or(
+      and(DE_HIGHLIGHTLY, or(
         eq(matches.status, "live"),
         and(
           gte(matches.kickoffAt, desde),
           lte(matches.kickoffAt, hasta),
           inArray(matches.status, ["scheduled", "unknown"]),
         ),
-      ),
+      )),
     )
     .orderBy(competitions.priority)
     .limit(maxLigas);
@@ -347,6 +355,7 @@ export async function competicionMasVieja() {
   const filas = await db
     .select({ id: competitions.id, season: competitions.season, name: competitions.name, slug: competitions.slug, standingsSyncedAt: competitions.standingsSyncedAt })
     .from(competitions)
+    .where(DE_HIGHLIGHTLY)
     .orderBy(
       // Primero las nunca intentadas; después, la que lleva más tiempo sin
       // actualizarse, tenga tabla o no (así todas rotan parejo).
@@ -389,6 +398,8 @@ export async function discoverCompetitions(counter: RequestCounter, soloFaltante
   const idsUsados = new Map(usados.map((u) => [u.id, u.slug]));
 
   for (const [i, c] of semilla.entries()) {
+    // Las que vienen de otra fuente (ESPN) no se buscan en Highlightly.
+    if (c.fuente) continue;
     if (soloFaltantes && slugs.has(c.slug)) {
       // Ya cargada: si en lib/site.ts se le cambió el nombre, se actualiza sin consultar la API.
       if (typeof c.apiId === "number") {
@@ -703,6 +714,7 @@ export async function detalleEnVivo(counter: RequestCounter, maximo = 25) {
     .where(
       and(
         eq(matches.status, "live"),
+        gt(matches.competitionId, 0),
         gte(matches.kickoffAt, recientes),
         or(isNull(matchDetails.eventsSyncedAt), lte(matchDetails.eventsSyncedAt, hace2)),
       ),
@@ -733,7 +745,7 @@ export async function detalleEnVivo(counter: RequestCounter, maximo = 25) {
     SELECT m.id, m.home_team_id AS home, m.away_team_id AS away
     FROM matches m
       LEFT JOIN match_lineups l ON l.match_id = m.id AND l.team_id = m.home_team_id
-    WHERE m.status = 'live' AND m.kickoff_at >= ${recientes} AND l.match_id IS NULL
+    WHERE m.status = 'live' AND m.competition_id > 0 AND m.kickoff_at >= ${recientes} AND l.match_id IS NULL
     LIMIT 10`);
   let formaciones = 0;
   for (const f of (sinFormacion as unknown as Array<Array<{ id: number; home: number; away: number }>>)[0] ?? []) {
@@ -796,7 +808,7 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
     FROM matches m
       JOIN competitions c ON c.id = m.competition_id
       LEFT JOIN match_lineups l ON l.match_id = m.id AND l.team_id = m.home_team_id
-    WHERE (
+    WHERE m.competition_id > 0 AND (
         (m.kickoff_at BETWEEN ${desde} AND ${hasta} AND m.status IN ('scheduled', 'live', 'unknown')
           AND (l.match_id IS NULL OR (l.fetched_at < ${hace10} AND m.status <> 'live')))
         OR (m.status = 'finished' AND m.kickoff_at >= ${semana} AND l.match_id IS NULL)
@@ -822,7 +834,7 @@ export async function syncFormaciones(counter: RequestCounter, porCorrida = 10) 
     SELECT DISTINCT LEAST(m.home_team_id, m.away_team_id) AS low, GREATEST(m.home_team_id, m.away_team_id) AS high
     FROM matches m
       LEFT JOIN head_to_head h ON h.team_low = LEAST(m.home_team_id, m.away_team_id) AND h.team_high = GREATEST(m.home_team_id, m.away_team_id)
-    WHERE m.kickoff_at BETWEEN ${desde} AND ${tres} AND m.status IN ('scheduled', 'live', 'unknown')
+    WHERE m.competition_id > 0 AND m.kickoff_at BETWEEN ${desde} AND ${tres} AND m.status IN ('scheduled', 'live', 'unknown')
       AND (h.team_low IS NULL OR h.fetched_at < ${semana})
     LIMIT 3`);
   const parejas = (sinHistorial as unknown as Array<Array<{ low: number; high: number }>>)[0] ?? [];
@@ -857,6 +869,7 @@ export async function syncEventos(counter: RequestCounter, porCorrida = 4) {
     .where(
       and(
         eq(matches.status, "finished"),
+        gt(matches.competitionId, 0),
         or(
           isNull(matchDetails.matchId),
           isNull(matchDetails.eventsSyncedAt),
@@ -952,7 +965,7 @@ export async function syncPlanteles(counter: RequestCounter, porCorrida = 10) {
     .from(matches)
     .innerJoin(competitions, eq(competitions.id, matches.competitionId))
     .leftJoin(matchDetails, eq(matchDetails.matchId, matches.id))
-    .where(and(eq(matches.status, "finished"), gte(matches.kickoffAt, desde), isNull(matchDetails.lineupsSyncedAt)))
+    .where(and(eq(matches.status, "finished"), gt(matches.competitionId, 0), gte(matches.kickoffAt, desde), isNull(matchDetails.lineupsSyncedAt)))
     .orderBy(desc(matches.kickoffAt))
     .limit(porCorrida);
 
@@ -1056,7 +1069,7 @@ export async function completarLogos(counter: RequestCounter, cantidad = 10) {
   const faltan = await db
     .select({ id: competitions.id })
     .from(competitions)
-    .where(isNull(competitions.logoUrl))
+    .where(and(DE_HIGHLIGHTLY, isNull(competitions.logoUrl)))
     .orderBy(asc(competitions.priority))
     .limit(cantidad);
   let puestos = 0;
