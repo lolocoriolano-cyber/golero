@@ -19,10 +19,10 @@ import {
 
 const SIN_SESION = { ok: false as const, error: "Ingresá con tu cuenta para jugar online." };
 
-export async function accionCrearSala(publica: boolean) {
+export async function accionCrearSala(publica: boolean, capacidad: number = 2) {
   const yo = await usuarioActual();
   if (!yo) return SIN_SESION;
-  return { ok: true as const, codigo: await crearSala(yo.id, publica === true) };
+  return { ok: true as const, codigo: await crearSala(yo.id, publica === true, capacidad === 4 ? 4 : 2) };
 }
 
 export async function accionUnirse(codigo: string) {
@@ -40,10 +40,10 @@ export async function accionVerSala(codigo: string) {
   return sala ? { ok: true as const, sala } : { ok: false as const, error: "No estás en esa sala." };
 }
 
-export async function accionOferta(codigo: string, sdp: string) {
+export async function accionOferta(codigo: string, lugar: number, sdp: string) {
   const yo = await usuarioActual();
-  if (!yo || !codigoValido(codigo) || !sdpValido(sdp)) return { ok: false as const };
-  await publicarOferta(yo.id, codigo, sdp);
+  if (!yo || !codigoValido(codigo) || !sdpValido(sdp) || !Number.isInteger(lugar) || lugar < 1 || lugar > 3) return { ok: false as const };
+  await publicarOferta(yo.id, codigo, lugar, sdp);
   return { ok: true as const };
 }
 

@@ -71,8 +71,10 @@ export type Jugador = Cuerpo & {
   equipo: Equipo;
   /** El que maneja la persona; los demás, la computadora. */
   humano: boolean;
-  /** En el modo online: el que maneja la otra persona (llega por la red). */
+  /** En el modo online: el que maneja otra persona (llega por la red). */
   remoto?: boolean;
+  /** Lugar en la sala online (0 a 3): pares local, impares visita. */
+  lugar?: number;
   pateando: boolean;
   /** Cuadros que lleva cargando la patada (solo la persona). */
   carga: number;
@@ -137,8 +139,15 @@ function posicionesIniciales(c: Campo, n: number, e: Equipo, saca: boolean): Arr
   ];
 }
 
-/** `online`: el primer jugador de la visita lo maneja otra persona. */
-export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = false, opciones?: Partial<Opciones>): Estado {
+/** El lugar de la sala online de cada jugador: local 0 y 2, visita 1 y 3. */
+export const lugarDe = (equipo: Equipo, i: number) => i * 2 + (equipo === "local" ? 0 : 1);
+
+/**
+ * `online`: los lugares de `personas` (además del 0, que es quien simula) los
+ * manejan otras personas; los demás, la computadora. Sin `personas`, en el
+ * online la otra persona es el lugar 1.
+ */
+export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = false, opciones?: Partial<Opciones>, personas: number[] = [0, 1]): Estado {
   const op = opcionesValidas(opciones, porEquipo);
   const campo = TAMANOS[op.tamano];
   const jugadores: Jugador[] = [];
@@ -152,7 +161,8 @@ export function nuevoPartido(porEquipo: 1 | 2, dificultad: Dificultad, online = 
         m: MASA_JUGADOR,
         equipo,
         humano: equipo === "local" && i === 0,
-        remoto: online && equipo === "visita" && i === 0,
+        remoto: online && lugarDe(equipo, i) !== 0 && personas.includes(lugarDe(equipo, i)),
+        lugar: lugarDe(equipo, i),
         pateando: false,
         carga: 0,
         enfriar: 0,
@@ -364,7 +374,7 @@ export function pensar(s: Estado, j: Jugador, azar: () => number): Entrada {
 export type Evento =
   | { tipo: "gol"; equipo: Equipo }
   | { tipo: "patada"; fuerza: number }
-  | { tipo: "poder"; equipo: Equipo; poder: PoderTipo; humano: boolean }
+  | { tipo: "poder"; equipo: Equipo; poder: PoderTipo; humano: boolean; lugar?: number }
   | { tipo: "fin" }
   | { tipo: "oro" };
 
@@ -389,7 +399,7 @@ function patear(s: Estado, j: Jugador, multiplicador: number): boolean {
  * Avanza un cuadro. `humano` es lo que aprieta la persona. Devuelve lo que
  * pasó (gol, patada, poder, fin) para los carteles y los efectos.
  */
-export function paso(s: Estado, humano: Entrada, azar: () => number = Math.random, remoto: Entrada | null = null): Evento[] {
+export function paso(s: Estado, humano: Entrada, azar: () => number = Math.random, remotas: Record<number, Entrada> | null = null): Evento[] {
   const eventos: Evento[] = [];
   if (s.terminado) return eventos;
   const c = s.campo;
@@ -420,7 +430,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
   }
 
   for (const j of s.jugadores) {
-    const e = j.humano ? humano : j.remoto ? (remoto ?? { x: 0, y: 0, patear: false }) : pensar(s, j, azar);
+    const e = j.humano ? humano : j.remoto ? (remotas?.[j.lugar ?? -1] ?? { x: 0, y: 0, patear: false }) : pensar(s, j, azar);
     const l = Math.hypot(e.x, e.y);
     const ax = l > 1 ? e.x / l : e.x;
     const ay = l > 1 ? e.y / l : e.y;
@@ -478,7 +488,7 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
       if (p.tipo === "hielo") {
         for (const o of s.jugadores) if (o.equipo !== quien.equipo) o.congelado = s.cuadros + dur;
       } else quien.poder = { tipo: p.tipo, hasta: s.cuadros + dur };
-      eventos.push({ tipo: "poder", equipo: quien.equipo, poder: p.tipo, humano: quien.humano });
+      eventos.push({ tipo: "poder", equipo: quien.equipo, poder: p.tipo, humano: quien.humano, lugar: quien.lugar });
       s.poder = null;
       s.proximoPoder = s.cuadros + 60 * (14 + Math.floor(azar() * 8));
     }

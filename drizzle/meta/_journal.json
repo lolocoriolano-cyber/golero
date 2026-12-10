@@ -232,6 +232,13 @@
       "when": 1796859306953,
       "tag": "0032_picadito_salas",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1796862161337,
+      "tag": "0033_picadito_lugares",
+      "breakpoints": true
     }
   ]
 }

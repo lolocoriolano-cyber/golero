@@ -278,4 +278,12 @@ export const migraciones: Migracion[] = [
       "CREATE INDEX `picadito_salas_estado_idx` ON `picadito_salas` (`estado`,`actualizada`);",
     ],
   },
+  {
+    nombre: "0033_picadito_lugares.sql",
+    sentencias: [
+      "CREATE TABLE `picadito_lugares` (\n\t`codigo` varchar(8) NOT NULL,\n\t`lugar` int NOT NULL,\n\t`user_id` int NOT NULL,\n\t`oferta` text,\n\t`respuesta` text,\n\t`resultado` varchar(10),\n\t`unido` datetime NOT NULL,\n\tCONSTRAINT `picadito_lugares_codigo_lugar_pk` PRIMARY KEY(`codigo`,`lugar`)\n);",
+      "ALTER TABLE `picadito_salas` ADD `capacidad` int DEFAULT 2 NOT NULL;",
+      "CREATE INDEX `picadito_lugares_user_idx` ON `picadito_lugares` (`user_id`);",
+    ],
+  },
 ];

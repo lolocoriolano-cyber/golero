@@ -736,6 +736,8 @@ export const picaditoSalas = mysqlTable(
     /** abierta, llena, jugando o cerrada. */
     estado: varchar("estado", { length: 12 }).notNull(),
     publica: boolean("publica").notNull().default(true),
+    /** Cuántas personas entran: 2 (1 contra 1) o 4 (2 contra 2). */
+    capacidad: int("capacidad").notNull().default(2),
     oferta: text("oferta"),
     respuesta: text("respuesta"),
     creada: datetime("creada", { mode: "date" }).notNull(),
@@ -746,4 +748,23 @@ export const picaditoSalas = mysqlTable(
     resultadoInvitado: varchar("resultado_invitado", { length: 10 }),
   },
   (t) => [index("picadito_salas_estado_idx").on(t.estado, t.actualizada)],
+);
+
+/**
+ * Lugares de una sala de «Picadito» online (los invitados: 1 a 3). Cada uno
+ * tiene su propia oferta y respuesta para conectarse con el anfitrión.
+ * Lugar 1 y 3 juegan para la visita; 2, para el local (con el anfitrión).
+ */
+export const picaditoLugares = mysqlTable(
+  "picadito_lugares",
+  {
+    codigo: varchar("codigo", { length: 8 }).notNull(),
+    lugar: int("lugar").notNull(),
+    userId: int("user_id").notNull(),
+    oferta: text("oferta"),
+    respuesta: text("respuesta"),
+    resultado: varchar("resultado", { length: 10 }),
+    unido: datetime("unido", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.codigo, t.lugar] }), index("picadito_lugares_user_idx").on(t.userId)],
 );

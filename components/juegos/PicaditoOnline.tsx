@@ -31,7 +31,7 @@ import {
   accionUnirse,
   accionVerSala,
 } from "@/lib/picadito/salasAcciones";
-import type { SalaAbierta } from "@/lib/picadito/salas";
+import type { SalaAbierta, VistaSala } from "@/lib/picadito/salas";
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Huella corta de una oferta: la respuesta la lleva para saber a qué oferta contesta. */
@@ -40,6 +40,8 @@ function huella(texto: string): string {
   for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
+/** Lugares pares: local (izquierda). Impares: visita (derecha). */
+const equipoDeLugar = (lugar: number): "local" | "visita" => (lugar % 2 === 0 ? "local" : "visita");
 
 /** Espera a que el navegador junte sus direcciones (o 4 segundos). */
 function juntarDirecciones(pc: RTCPeerConnection): Promise<void> {
@@ -57,10 +59,12 @@ function juntarDirecciones(pc: RTCPeerConnection): Promise<void> {
 }
 
 type Perfil = { club: ClubElegible | null; color: string };
+type Arranque = { op: Opciones; personas: number[]; porEquipo: 1 | 2 };
 type Mensaje =
   | { t: "perfil"; club: ClubElegible | null; color: string }
-  | { t: "empezar"; op: Opciones }
+  | { t: "perfiles"; p: Record<number, Perfil> }
   | { t: "opciones"; op: Opciones }
+  | ({ t: "empezar" } & Arranque)
   | { t: "ev"; ev: Evento }
   | { t: "i"; x: number; y: number; p: 0 | 1; u: 0 | 1 }
   | { t: "s"; d: Foto };
@@ -90,19 +94,19 @@ function foto(s: Estado): Foto {
   };
 }
 
-/** Arma un estado para dibujar desde una foto (el invitado no simula). */
+/** Arma un estado para dibujar desde una foto (los invitados no simulan). */
 function aplicarFoto(s: Estado, a: Foto, b: Foto | null, t: number) {
   const mezcla = (x: number, y: number) => (b ? x + (y - x) * t : x);
-  s.cuadros = b ? b.c : a.c;
-  s.festejo = (b ?? a).f;
-  s.oro = (b ?? a).o === 1;
-  s.goles = { local: (b ?? a).g[0], visita: (b ?? a).g[1] };
+  const u = b ?? a;
+  s.cuadros = u.c;
+  s.festejo = u.f;
+  s.oro = u.o === 1;
+  s.goles = { local: u.g[0], visita: u.g[1] };
   s.pelota.x = mezcla(a.b[0], b?.b[0] ?? 0);
   s.pelota.y = mezcla(a.b[1], b?.b[1] ?? 0);
-  s.pelota.vx = (b ?? a).b[2];
-  s.pelota.vy = (b ?? a).b[3];
-  const pw = (b ?? a).pw;
-  s.poder = pw ? { x: pw[0], y: pw[1], tipo: pw[2] } : null;
+  s.pelota.vx = u.b[2];
+  s.pelota.vy = u.b[3];
+  s.poder = u.pw ? { x: u.pw[0], y: u.pw[1], tipo: u.pw[2] } : null;
   s.jugadores.forEach((j, k) => {
     const x = a.j[k];
     const y = b?.j[k];
@@ -121,174 +125,198 @@ function aplicarFoto(s: Estado, a: Foto, b: Foto | null, t: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Conexión
+// Red: el anfitrión se conecta con cada invitado por separado.
 // ---------------------------------------------------------------------------
 
-type EstadoConexion = "esperando-rival" | "conectando" | "conectado" | "fallo";
-
-/** Cuánto se espera a que conecte, desde que están los dos. */
+type EstadoEnlace = "conectando" | "conectado" | "fallo";
+/** Cuánto se espera a que conecte un enlace antes de rehacerlo. */
 const LIMITE_MS = 25000;
 
+type Enlace = {
+  pc: RTCPeerConnection;
+  control: RTCDataChannel | null;
+  rapido: RTCDataChannel | null;
+  estado: EstadoEnlace;
+  huella: string | null;
+  respondido: boolean;
+  desde: number;
+};
+
+function abrirCanales(enlace: Enlace, alMensaje: (m: Mensaje) => void, alCambio: () => void) {
+  const escuchar = (canal: RTCDataChannel) => {
+    canal.onmessage = (e) => {
+      try {
+        alMensaje(JSON.parse(e.data as string) as Mensaje);
+      } catch {
+        /* mensaje roto */
+      }
+    };
+    canal.onopen = () => {
+      if (enlace.control?.readyState === "open") {
+        enlace.estado = "conectado";
+        alCambio();
+      }
+    };
+    canal.onclose = () => {
+      enlace.estado = "fallo";
+      alCambio();
+    };
+  };
+  if (enlace.control) escuchar(enlace.control);
+  if (enlace.rapido) escuchar(enlace.rapido);
+  return escuchar;
+}
+
 /**
- * Conecta los dos navegadores. El anfitrión publica su oferta y espera la
- * respuesta; el invitado lee la oferta y publica su respuesta. Golero solo
- * guarda esos dos textos: el partido viaja directo entre los dos (o por el
- * puente TURN, si la red de alguno no deja la conexión directa).
- * Si falla, se reintenta solo un par de veces.
+ * La red de la sala. El anfitrión mantiene un enlace por invitado (hasta 3) y
+ * los rehace si se cortan; el invitado mantiene uno solo, con el anfitrión.
+ * Golero solo guarda las ofertas y respuestas: el partido viaja directo entre
+ * los navegadores (o por el puente TURN si la red de alguno no deja).
  */
-function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) => void) {
-  const [estado, setEstado] = useState<EstadoConexion>(soyHost ? "esperando-rival" : "conectando");
-  const [detalle, setDetalle] = useState<string | null>(null);
-  const [rival, setRival] = useState<string | null>(null);
-  const [intento, setIntento] = useState(0);
-  const control = useRef<RTCDataChannel | null>(null);
-  const rapido = useRef<RTCDataChannel | null>(null);
-  const ultimaOferta = useRef<string | null>(null);
+function useRed(codigo: string, soyHost: boolean, alMensaje: (lugar: number, m: Mensaje) => void) {
+  const [sala, setSala] = useState<VistaSala | null>(null);
+  const [estados, setEstados] = useState<Record<number, EstadoEnlace>>({});
+  const [cerrada, setCerrada] = useState(false);
+  const enlaces = useRef(new Map<number, Enlace>());
   const alMensajeRef = useRef(alMensaje);
   alMensajeRef.current = alMensaje;
 
+  const refrescar = useCallback(() => {
+    const e: Record<number, EstadoEnlace> = {};
+    for (const [lugar, en] of enlaces.current) e[lugar] = en.estado;
+    setEstados(e);
+  }, []);
+
   useEffect(() => {
     let vivo = true;
-    let conexion: RTCPeerConnection | null = null;
-    let limite: ReturnType<typeof setTimeout> | null = null;
-    let reintento: ReturnType<typeof setTimeout> | null = null;
-    let conecto = false;
-
-    const fallar = (motivo: string) => {
-      if (!vivo || conecto) return;
-      setEstado("fallo");
-      setDetalle(intento < 2 ? `${motivo} Reintentando…` : motivo);
-      // Hasta 2 reintentos solos.
-      if (intento < 2) reintento = setTimeout(() => vivo && setIntento((n) => n + 1), 2500);
-    };
-    const arrancarLimite = () => {
-      if (limite) return;
-      limite = setTimeout(() => {
-        if (!conexion || conexion.connectionState === "connected") return;
-        const tipos = conexion.localDescription?.sdp.match(/typ (host|srflx|relay)/g) ?? [];
-        const hayPuente = tipos.some((t) => t.endsWith("relay"));
-        fallar(hayPuente ? "La conexión no se completó." : "La red de alguno de los dos no permite la conexión directa.");
-      }, LIMITE_MS);
+    let servidores: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+    const cerrarEnlace = (lugar: number) => {
+      enlaces.current.get(lugar)?.pc.close();
+      enlaces.current.delete(lugar);
     };
 
-    const escuchar = (canal: RTCDataChannel) => {
-      canal.onmessage = (e) => {
-        try {
-          alMensajeRef.current(JSON.parse(e.data as string) as Mensaje);
-        } catch {
-          /* mensaje roto */
-        }
+    // Anfitrión: arma un enlace nuevo para un lugar y publica su oferta.
+    async function enlazar(lugar: number) {
+      cerrarEnlace(lugar);
+      const pc = new RTCPeerConnection({ iceServers: servidores });
+      const en: Enlace = {
+        pc,
+        control: pc.createDataChannel("control"),
+        rapido: pc.createDataChannel("rapido", { ordered: false, maxRetransmits: 0 }),
+        estado: "conectando",
+        huella: null,
+        respondido: false,
+        desde: Date.now(),
       };
-      canal.onopen = () => {
-        if (control.current?.readyState === "open") {
-          conecto = true;
-          setEstado("conectado");
-          setDetalle(null);
-        }
-      };
-      canal.onclose = () => {
-        if (!vivo) return;
-        conecto = false;
-        fallar("Se cortó la conexión con tu rival.");
-      };
-    };
-
-    async function arrancar() {
-      const servidores = await accionServidoresIce().catch(() => [{ urls: "stun:stun.l.google.com:19302" }] as RTCIceServer[]);
-      if (!vivo) return;
-      conexion = new RTCPeerConnection({ iceServers: servidores });
-      const pc = conexion;
+      enlaces.current.set(lugar, en);
+      abrirCanales(en, (m) => alMensajeRef.current(lugar, m), refrescar);
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "failed") fallar("La red de alguno de los dos no permite la conexión.");
-      };
-
-      if (soyHost) {
-        control.current = pc.createDataChannel("control");
-        rapido.current = pc.createDataChannel("rapido", { ordered: false, maxRetransmits: 0 });
-        escuchar(control.current);
-        escuchar(rapido.current);
-        await pc.setLocalDescription(await pc.createOffer());
-        await juntarDirecciones(pc);
-        if (!vivo || !pc.localDescription) return;
-        await accionOferta(codigo, pc.localDescription.sdp);
-        // Espera la respuesta del invitado.
-        while (vivo) {
-          const r = await accionVerSala(codigo);
-          if (r.ok) {
-            setRival(r.sala.invitado);
-            if (r.sala.estado === "cerrada") return fallar("La sala se cerró.");
-            if (r.sala.invitado) {
-              setEstado((e) => (e === "esperando-rival" ? "conectando" : e));
-              arrancarLimite();
-            }
-            // Solo sirve una respuesta a esta oferta (no a una de un intento anterior).
-            const prefijo = `${huella(pc.localDescription.sdp)}\n`;
-            if (r.sala.respuesta?.startsWith(prefijo)) {
-              await pc.setRemoteDescription({ type: "answer", sdp: r.sala.respuesta.slice(prefijo.length) });
-              return;
-            }
-          }
-          await esperar(1200);
+        if (pc.connectionState === "failed") {
+          en.estado = "fallo";
+          refrescar();
         }
-        return;
-      }
-
-      // Invitado: espera una oferta nueva (no la de un intento anterior).
-      pc.ondatachannel = (e) => {
-        if (e.channel.label === "control") control.current = e.channel;
-        else rapido.current = e.channel;
-        escuchar(e.channel);
       };
-      while (vivo) {
-        const r = await accionVerSala(codigo);
-        if (r.ok) {
-          setRival(r.sala.host);
-          if (r.sala.estado === "cerrada") return fallar("La sala se cerró.");
-          if (r.sala.oferta && r.sala.oferta !== ultimaOferta.current) {
-            ultimaOferta.current = r.sala.oferta;
-            arrancarLimite();
-            await pc.setRemoteDescription({ type: "offer", sdp: r.sala.oferta });
-            await pc.setLocalDescription(await pc.createAnswer());
-            await juntarDirecciones(pc);
-            if (vivo && pc.localDescription) await accionRespuesta(codigo, `${huella(r.sala.oferta)}\n${pc.localDescription.sdp}`);
-            break;
-          }
-        } else if (!r.ok) return fallar(r.error);
-        await esperar(1200);
-      }
-      // Si el anfitrión reintenta (publica otra oferta), el invitado también.
-      while (vivo && !conecto) {
-        await esperar(2000);
-        const r = await accionVerSala(codigo);
-        if (r.ok && r.sala.oferta && r.sala.oferta !== ultimaOferta.current) {
-          // Se vuelve a arrancar y se contesta esta oferta nueva.
-          ultimaOferta.current = null;
-          if (vivo) setIntento((n) => n + 1);
-          return;
-        }
-      }
+      refrescar();
+      await pc.setLocalDescription(await pc.createOffer());
+      await juntarDirecciones(pc);
+      if (!vivo || enlaces.current.get(lugar) !== en || !pc.localDescription) return;
+      en.huella = huella(pc.localDescription.sdp);
+      await accionOferta(codigo, lugar, pc.localDescription.sdp);
     }
 
-    setEstado(soyHost && intento === 0 ? "esperando-rival" : "conectando");
-    arrancar().catch((e) => fallar(e instanceof Error ? e.message : "No se pudo conectar."));
+    // Invitado: contesta la oferta de su lugar.
+    let ultimaOferta: string | null = null;
+    async function contestar(oferta: string) {
+      cerrarEnlace(0);
+      ultimaOferta = oferta;
+      const pc = new RTCPeerConnection({ iceServers: servidores });
+      const en: Enlace = { pc, control: null, rapido: null, estado: "conectando", huella: huella(oferta), respondido: true, desde: Date.now() };
+      enlaces.current.set(0, en);
+      const escuchar = abrirCanales(en, (m) => alMensajeRef.current(0, m), refrescar);
+      pc.ondatachannel = (e) => {
+        if (e.channel.label === "control") en.control = e.channel;
+        else en.rapido = e.channel;
+        escuchar(e.channel);
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed") {
+          en.estado = "fallo";
+          refrescar();
+        }
+      };
+      refrescar();
+      await pc.setRemoteDescription({ type: "offer", sdp: oferta });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await juntarDirecciones(pc);
+      if (vivo && enlaces.current.get(0) === en && pc.localDescription) await accionRespuesta(codigo, `${huella(oferta)}\n${pc.localDescription.sdp}`);
+    }
+
+    async function vuelta() {
+      servidores = await accionServidoresIce().catch(() => servidores);
+      while (vivo) {
+        const r = await accionVerSala(codigo).catch(() => null);
+        if (!vivo) return;
+        if (r && r.ok) {
+          setSala(r.sala);
+          if (r.sala.estado === "cerrada") {
+            setCerrada(true);
+            return;
+          }
+          if (soyHost) {
+            const presentes = new Set(r.sala.jugadores.filter((j) => j.lugar !== 0).map((j) => j.lugar));
+            // Se fueron: se cierra su enlace.
+            for (const lugar of [...enlaces.current.keys()]) if (!presentes.has(lugar)) cerrarEnlace(lugar);
+            for (const lugar of presentes) {
+              const en = enlaces.current.get(lugar);
+              const vencido = en && en.estado !== "conectado" && Date.now() - en.desde > LIMITE_MS;
+              if (!en || en.estado === "fallo" || vencido) {
+                enlazar(lugar).catch(() => undefined);
+                continue;
+              }
+              // ¿Llegó la respuesta a esta oferta?
+              const resp = r.sala.respuestas.find((x) => x.lugar === lugar)?.respuesta;
+              if (en.huella && !en.respondido && resp?.startsWith(`${en.huella}\n`)) {
+                en.respondido = true;
+                en.pc.setRemoteDescription({ type: "answer", sdp: resp.slice(en.huella.length + 1) }).catch(() => {
+                  en.estado = "fallo";
+                  refrescar();
+                });
+              }
+            }
+            refrescar();
+          } else {
+            const of = r.sala.oferta;
+            const en = enlaces.current.get(0);
+            // Oferta nueva (primera vez o el anfitrión rehizo el enlace): se contesta.
+            if (of && of !== ultimaOferta) contestar(of).catch(() => undefined);
+            else if (en && en.estado === "fallo") ultimaOferta = null;
+          }
+        } else if (r && !r.ok) {
+          setCerrada(true);
+          return;
+        }
+        await esperar(1200);
+      }
+    }
+    vuelta();
     const latir = setInterval(() => accionLatido(codigo), 60000);
     return () => {
       vivo = false;
-      if (limite) clearTimeout(limite);
-      if (reintento) clearTimeout(reintento);
       clearInterval(latir);
-      conexion?.close();
+      for (const lugar of [...enlaces.current.keys()]) cerrarEnlace(lugar);
     };
-  }, [codigo, soyHost, intento]);
+  }, [codigo, soyHost, refrescar]);
 
-  const enviar = useCallback((m: Mensaje, rapidoSiPuede = false) => {
-    const canal = rapidoSiPuede && rapido.current?.readyState === "open" ? rapido.current : control.current;
-    if (canal?.readyState === "open") canal.send(JSON.stringify(m));
+  /** Manda a todos (anfitrión) o al anfitrión (invitado). */
+  const enviar = useCallback((m: Mensaje, rapido = false) => {
+    const texto = JSON.stringify(m);
+    for (const en of enlaces.current.values()) {
+      const canal = rapido && en.rapido?.readyState === "open" ? en.rapido : en.control;
+      if (canal?.readyState === "open") canal.send(texto);
+    }
   }, []);
 
-  const reintentar = useCallback(() => setIntento((i) => i + 1), []);
-
-  return { estado, detalle, rival, enviar, reintentar };
+  return { sala, estados, cerrada, enviar };
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +324,7 @@ function useConexion(codigo: string, soyHost: boolean, alMensaje: (m: Mensaje) =
 // ---------------------------------------------------------------------------
 
 export function PicaditoOnline({ clubes, salaInicial }: { clubes: ClubElegible[]; salaInicial: string | null }) {
-  const [sala, setSala] = useState<{ codigo: string; soyHost: boolean } | null>(null);
+  const [sala, setSala] = useState<{ codigo: string; soyHost: boolean; miLugar: number } | null>(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -313,7 +341,7 @@ export function PicaditoOnline({ clubes, salaInicial }: { clubes: ClubElegible[]
     const v = await accionVerSala(c);
     setOcupado(false);
     if (v.ok) {
-      setSala({ codigo: c, soyHost: v.sala.soyHost });
+      setSala({ codigo: c, soyHost: v.sala.soyHost, miLugar: v.sala.miLugar });
       window.history.replaceState(null, "", `/minijuegos/picadito/online?sala=${c}`);
     } else setError(v.error);
   }, []);
@@ -322,13 +350,13 @@ export function PicaditoOnline({ clubes, salaInicial }: { clubes: ClubElegible[]
     if (salaInicial) entrar(salaInicial);
   }, [salaInicial, entrar]);
 
-  async function crear(publica: boolean) {
+  async function crear(publica: boolean, capacidad: 2 | 4) {
     setOcupado(true);
     setError("");
-    const r = await accionCrearSala(publica);
+    const r = await accionCrearSala(publica, capacidad);
     setOcupado(false);
     if (!r.ok) return setError(r.error);
-    setSala({ codigo: r.codigo, soyHost: true });
+    setSala({ codigo: r.codigo, soyHost: true, miLugar: 0 });
     window.history.replaceState(null, "", `/minijuegos/picadito/online?sala=${r.codigo}`);
   }
 
@@ -338,6 +366,7 @@ export function PicaditoOnline({ clubes, salaInicial }: { clubes: ClubElegible[]
         key={sala.codigo}
         codigo={sala.codigo}
         soyHost={sala.soyHost}
+        miLugar={sala.miLugar}
         clubes={clubes}
         onSalir={() => {
           accionSalir(sala.codigo);
@@ -350,8 +379,9 @@ export function PicaditoOnline({ clubes, salaInicial }: { clubes: ClubElegible[]
   return <Lobby onCrear={crear} onEntrar={entrar} ocupado={ocupado} error={error} />;
 }
 
-function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boolean) => void; onEntrar: (c: string) => void; ocupado: boolean; error: string }) {
+function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boolean, capacidad: 2 | 4) => void; onEntrar: (c: string) => void; ocupado: boolean; error: string }) {
   const [codigo, setCodigo] = useState("");
+  const [capacidad, setCapacidad] = useState<2 | 4>(2);
   const [salas, setSalas] = useState<SalaAbierta[] | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -366,10 +396,18 @@ function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boole
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <button type="button" disabled={ocupado} onClick={() => onCrear(true)} className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-60">Crear sala pública</button>
-        <button type="button" disabled={ocupado} onClick={() => onCrear(false)} className="h-12 rounded-[10px] border border-acc px-4 font-semibold text-acc disabled:opacity-60">Crear sala privada (con link)</button>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modo de la sala">
+        {([2, 4] as const).map((n) => (
+          <button key={n} type="button" onClick={() => setCapacidad(n)} aria-pressed={capacidad === n} className={`h-12 rounded-[10px] border font-semibold ${capacidad === n ? "border-acc bg-acc text-bg" : "border-line bg-card hover:border-acc"}`}>
+            {n === 2 ? "1 contra 1" : "2 contra 2"}
+          </button>
+        ))}
       </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <button type="button" disabled={ocupado} onClick={() => onCrear(true, capacidad)} className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-60">Crear sala pública</button>
+        <button type="button" disabled={ocupado} onClick={() => onCrear(false, capacidad)} className="h-12 rounded-[10px] border border-acc px-4 font-semibold text-acc disabled:opacity-60">Crear sala privada (con link)</button>
+      </div>
+      {capacidad === 4 && <p className="text-xs text-mut">En 2 contra 2 entran hasta 4 personas. Si falta alguien, ese lugar lo juega la computadora.</p>}
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -387,14 +425,14 @@ function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boole
         {salas === null ? (
           <p className="text-sm text-mut">Buscando salas…</p>
         ) : salas.length === 0 ? (
-          <p className="text-sm text-mut">No hay salas abiertas ahora. Creá una y esperá a que alguien entre, o pasale el link a un amigo.</p>
+          <p className="text-sm text-mut">No hay salas abiertas ahora. Creá una y esperá a que alguien entre, o pasale el link a tus amigos.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {salas.map((s) => (
               <li key={s.codigo} className="flex items-center gap-3 rounded-[10px] border border-line bg-card px-3 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">@{s.host}</span>
-                  <span className="block text-xs text-mut">Sala {s.codigo} · {s.hace < 1 ? "recién creada" : `hace ${s.hace} min`}</span>
+                  <span className="block truncate font-semibold">@{s.host} · {s.capacidad === 4 ? "2 contra 2" : "1 contra 1"}</span>
+                  <span className="block text-xs text-mut">Sala {s.codigo} · {s.ocupados}/{s.capacidad} jugadores · {s.hace < 1 ? "recién creada" : `hace ${s.hace} min`}</span>
                 </span>
                 <button type="button" disabled={ocupado} onClick={() => onEntrar(s.codigo)} className="h-10 rounded-[8px] bg-acc px-4 text-sm font-semibold text-bg disabled:opacity-60">Jugar</button>
               </li>
@@ -403,143 +441,168 @@ function Lobby({ onCrear, onEntrar, ocupado, error }: { onCrear: (publica: boole
         )}
       </section>
       <p className="text-xs text-mut">
-        Los partidos online son 1 contra 1, con las mismas reglas: gana el primero que llega a 5 o el que va ganando a los 3 minutos. El que gana se lleva 3 fichas (hasta 5 victorias por día) y 3 puntos para el ranking; empatar da 1 punto. Cuenta si los dos navegadores informan el mismo resultado. La conexión es directa entre los dos jugadores: en algunas redes muy cerradas puede no funcionar.
+        Gana el primero que llega a 5 o el que va ganando a los 3 minutos. Cada jugador del equipo que gana se lleva 3 fichas (hasta 5 victorias por día) y 3 puntos para el ranking; empatar da 1 punto. Cuenta si los navegadores informan el mismo resultado.
       </p>
     </div>
   );
 }
 
-function Sala({ codigo, soyHost, clubes, onSalir }: { codigo: string; soyHost: boolean; clubes: ClubElegible[]; onSalir: () => void }) {
-  const [mio, setMio] = useState<Perfil>({ club: null, color: soyHost ? COLORES[1].id : COLORES[0].id });
-  const [suyo, setSuyo] = useState<Perfil | null>(null);
-  const [jugando, setJugando] = useState(0);
+const COLOR_HOST = COLORES[1].id;
+const COLOR_VISITA = COLORES[0].id;
+
+function Sala({ codigo, soyHost, miLugar: lugarInicial, clubes, onSalir }: { codigo: string; soyHost: boolean; miLugar: number; clubes: ClubElegible[]; onSalir: () => void }) {
+  const [perfiles, setPerfiles] = useState<Record<number, Perfil>>({});
+  const [mio, setMio] = useState<Perfil>({ club: null, color: soyHost ? COLOR_HOST : COLOR_VISITA });
   const [opciones, setOpciones] = useState<Opciones>({ tamano: "chica", poderes: true });
+  const [jugando, setJugando] = useState<(Arranque & { n: number }) | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const mensajes = useRef<(m: Mensaje) => void>(() => undefined);
+  const mensajes = useRef<(lugar: number, m: Mensaje) => void>(() => undefined);
+  const perfilesRef = useRef(perfiles);
+  perfilesRef.current = perfiles;
+  const enviarRef = useRef<(m: Mensaje, rapido?: boolean) => void>(() => undefined);
 
-  const { estado, detalle, rival, enviar, reintentar } = useConexion(codigo, soyHost, (m) => {
-    if (m.t === "perfil") setSuyo({ club: m.club, color: m.color });
-    else if (m.t === "opciones" && !soyHost) setOpciones(opcionesValidas(m.op, 1));
-    else if (m.t === "empezar") {
-      if (!soyHost) setOpciones(opcionesValidas(m.op, 1));
-      setJugando((n) => n + 1);
+  const { sala, estados, cerrada, enviar } = useRed(codigo, soyHost, (lugar, m) => {
+    if (soyHost && m.t === "perfil") {
+      const p = { ...perfilesRef.current, [lugar]: { club: m.club, color: m.color } };
+      perfilesRef.current = p;
+      setPerfiles(p);
+      enviarRef.current({ t: "perfiles", p });
+    } else if (!soyHost && m.t === "perfiles") setPerfiles(m.p);
+    else if (!soyHost && m.t === "opciones") setOpciones(opcionesValidas(m.op, 1));
+    else if (!soyHost && m.t === "empezar") {
+      setOpciones(opcionesValidas(m.op, m.porEquipo));
+      setJugando((j) => ({ op: m.op, personas: m.personas, porEquipo: m.porEquipo, n: (j?.n ?? 0) + 1 }));
     }
-    mensajes.current(m);
+    mensajes.current(lugar, m);
   });
+  enviarRef.current = enviar;
 
-  // Cada vez que cambia mi perfil (o se conecta), se lo mando al rival.
-  useEffect(() => {
-    if (estado === "conectado") enviar({ t: "perfil", club: mio.club, color: mio.color });
-  }, [estado, mio, enviar]);
-  // Las opciones de la cancha las define el anfitrión.
-  useEffect(() => {
-    if (estado === "conectado" && soyHost) enviar({ t: "opciones", op: opciones });
-  }, [estado, opciones, soyHost, enviar]);
+  const miLugar = sala?.miLugar ?? lugarInicial;
+  const capacidad = sala?.capacidad ?? 2;
+  const porEquipo: 1 | 2 = capacidad === 4 ? 2 : 1;
+  const conectados = Object.entries(estados)
+    .filter(([, e]) => e === "conectado")
+    .map(([l]) => Number(l));
+  const yoConectado = soyHost || estados[0] === "conectado";
 
-  // Si los dos eligieron el mismo color, el invitado cambia el suyo.
-  const colorInvitado = !soyHost ? mio.color : suyo?.color ?? COLORES[0].id;
-  const colorHost = soyHost ? mio.color : suyo?.color ?? COLORES[1].id;
-  const colores = { local: colorHost, visita: colorInvitado === colorHost ? (colorHost === "#facc15" ? "#e11d48" : "#facc15") : colorInvitado };
-  const perfilHost = soyHost ? mio : suyo;
-  const perfilInvitado = soyHost ? suyo : mio;
+  // Mi perfil: el anfitrión lo guarda y lo reparte; el invitado se lo manda al anfitrión.
+  useEffect(() => {
+    if (soyHost) {
+      const p = { ...perfilesRef.current, 0: mio };
+      perfilesRef.current = p;
+      setPerfiles(p);
+      enviar({ t: "perfiles", p });
+    } else if (yoConectado) enviar({ t: "perfil", club: mio.club, color: mio.color });
+  }, [mio, soyHost, yoConectado, enviar]);
+  // Cuando se conecta alguien nuevo (o cambian las opciones), el anfitrión manda lo que hay.
+  const claveConectados = conectados.join(",");
+  useEffect(() => {
+    if (!soyHost) return;
+    enviar({ t: "perfiles", p: perfilesRef.current });
+    enviar({ t: "opciones", op: opciones });
+  }, [claveConectados, opciones, soyHost, enviar]);
+
+  // Capitanes: el anfitrión (izquierda) y el lugar 1 (derecha) eligen club y color.
+  const perfilLocal = perfiles[0] ?? null;
+  const perfilVisita = perfiles[1] ?? perfiles[3] ?? null;
+  const colorLocal = perfilLocal?.color ?? COLOR_HOST;
+  const colorVisita0 = perfilVisita?.color ?? COLOR_VISITA;
+  const colores = { local: colorLocal, visita: colorVisita0 === colorLocal ? (colorLocal === "#facc15" ? "#e11d48" : "#facc15") : colorVisita0 };
+  const hayLugar1 = !!sala?.jugadores.some((j) => j.lugar === 1);
+  const soyCapitan = miLugar === 0 || miLugar === 1 || (miLugar === 3 && !hayLugar1);
 
   const link = typeof window !== "undefined" ? `${window.location.origin}/minijuegos/picadito/online?sala=${codigo}` : "";
+  const empezar = () => {
+    const a: Arranque = { op: opciones, personas: [0, ...conectados], porEquipo };
+    accionEmpezarOnline(codigo);
+    enviar({ t: "empezar", ...a });
+    setJugando((j) => ({ ...a, n: (j?.n ?? 0) + 1 }));
+  };
 
-  if (jugando > 0 && estado === "conectado") {
+  if (jugando && (soyHost ? conectados.length > 0 : yoConectado)) {
     return (
       <PartidoOnline
-        key={jugando}
+        key={jugando.n}
         codigo={codigo}
         soyHost={soyHost}
+        miLugar={miLugar}
+        arranque={jugando}
         colores={colores}
-        opciones={opciones}
-        host={perfilHost}
-        invitado={perfilInvitado}
+        local={perfilLocal}
+        visita={perfilVisita}
         enviar={enviar}
         suscribir={(f) => (mensajes.current = f)}
-        onRevancha={() => {
-          if (soyHost) {
-            accionEmpezarOnline(codigo);
-            enviar({ t: "empezar", op: opciones });
-            setJugando((n) => n + 1);
-          }
-        }}
-        onVolver={() => setJugando(0)}
+        onRevancha={soyHost ? empezar : undefined}
+        onVolver={() => setJugando(null)}
       />
     );
   }
+
+  const nombreDe = (lugar: number) => sala?.jugadores.find((j) => j.lugar === lugar)?.nombre ?? null;
+  const lugaresEquipo = (eq: "local" | "visita") => (capacidad === 4 ? (eq === "local" ? [0, 2] : [1, 3]) : eq === "local" ? [0] : [1]);
+  const estadoDe = (lugar: number) => (lugar === 0 ? "conectado" : soyHost ? estados[lugar] : lugar === miLugar ? estados[0] : undefined);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-line bg-card px-3 py-2">
         <p className="text-sm">
-          Sala <strong className="font-mono tracking-widest">{codigo}</strong>
+          Sala <strong className="font-mono tracking-widest">{codigo}</strong> · {porEquipo === 2 ? "2 contra 2" : "1 contra 1"}
         </p>
-        {soyHost && (
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(link).then(() => setCopiado(true));
-            }}
-            className="h-9 rounded-[8px] border border-line px-3 text-sm hover:text-acc"
-          >
-            {copiado ? "¡Link copiado!" : "Copiar link para invitar"}
-          </button>
-        )}
+        <button type="button" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopiado(true))} className="h-9 rounded-[8px] border border-line px-3 text-sm hover:text-acc">
+          {copiado ? "¡Link copiado!" : "Copiar link para invitar"}
+        </button>
       </div>
 
+      {cerrada && <p className="text-sm text-[color:var(--live,#FF8A7A)]">La sala se cerró.</p>}
       <p className="text-sm" aria-live="polite">
-        {estado === "esperando-rival" && "Esperando a que entre un rival… Pasale el link o el código a un amigo."}
-        {estado === "conectando" && `Conectando con ${rival ? `@${rival}` : "tu rival"}…`}
-        {estado === "conectado" && `Conectado con ${rival ? `@${rival}` : "tu rival"}. ${soyHost ? "Cuando estén listos, empezá el partido." : "Esperando que el anfitrión empiece el partido."}`}
-        {estado === "fallo" && `${detalle ?? "No se pudo conectar."} Si sigue sin conectar, prueben los dos con wifi (los datos móviles a veces no lo permiten).`}
+        {soyHost
+          ? conectados.length === 0
+            ? "Esperando que entren jugadores… Pasales el link o el código."
+            : `Conectados: ${conectados.length} de ${capacidad - 1}. ${capacidad === 4 && conectados.length < 3 ? "Podés empezar: los lugares vacíos los juega la computadora." : "Cuando estén listos, empezá el partido."}`
+          : estados[0] === "conectado"
+            ? "Conectado. Esperando que el anfitrión empiece el partido."
+            : estados[0] === "fallo"
+              ? "No se pudo conectar todavía; se reintenta solo. Si sigue, prueben con wifi."
+              : "Conectando con el anfitrión…"}
       </p>
-      {estado === "fallo" && (
-        <button type="button" onClick={reintentar} className="h-11 self-start rounded-[10px] border border-line px-4 text-sm font-semibold hover:text-acc">Reintentar</button>
-      )}
 
       <div className="grid grid-cols-2 gap-2">
-        <Tarjeta titulo="Anfitrión (izquierda)" perfil={perfilHost} color={colores.local} />
-        <Tarjeta titulo="Invitado (derecha)" perfil={perfilInvitado} color={colores.visita} />
+        {(["local", "visita"] as const).map((eq) => {
+          const perfil = eq === "local" ? perfilLocal : perfilVisita;
+          return (
+            <div key={eq} className="rounded-[12px] border border-line bg-card p-3">
+              <p className="mb-2 text-xs text-mut">{eq === "local" ? "Equipo izquierda" : "Equipo derecha"}</p>
+              <Equipo nombre={perfil?.club?.nombre ?? "Sin club"} escudo={perfil?.club?.escudo} color={eq === "local" ? colores.local : colores.visita} />
+              <ul className="mt-2 flex flex-col gap-1 text-sm">
+                {lugaresEquipo(eq).map((l) => {
+                  const n = nombreDe(l);
+                  const est = estadoDe(l);
+                  return (
+                    <li key={l} className="flex items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${!n ? "bg-line" : est === "conectado" ? "bg-acc" : est === "fallo" ? "bg-red-400" : "bg-yellow-300"}`} aria-hidden />
+                      <span className={`truncate ${l === miLugar ? "font-semibold text-acc" : n ? "" : "text-mut"}`}>{n ? `@${n}${l === miLugar ? " (vos)" : ""}` : "🤖 Computadora"}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </div>
 
-      <ElegirPerfil clubes={clubes} perfil={mio} onCambiar={setMio} />
+      {soyCapitan ? <ElegirPerfil clubes={clubes} perfil={mio} onCambiar={setMio} /> : <p className="text-sm text-mut">El club y la camiseta de tu equipo los elige tu compañero.</p>}
 
       <section className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
         <h2 className="font-semibold">Cancha y poderes {soyHost ? "" : "(los elige el anfitrión)"}</h2>
-        <OpcionesPartido
-          tamano={opciones.tamano}
-          poderes={opciones.poderes}
-          onTamano={(t) => setOpciones((o) => ({ ...o, tamano: t }))}
-          onPoderes={(p) => setOpciones((o) => ({ ...o, poderes: p }))}
-          deshabilitado={!soyHost}
-        />
+        <OpcionesPartido tamano={opciones.tamano} poderes={opciones.poderes} onTamano={(t) => setOpciones((o) => ({ ...o, tamano: t }))} onPoderes={(p) => setOpciones((o) => ({ ...o, poderes: p }))} deshabilitado={!soyHost} />
       </section>
 
       {soyHost && (
-        <button
-          type="button"
-          disabled={estado !== "conectado"}
-          onClick={() => {
-            accionEmpezarOnline(codigo);
-            enviar({ t: "empezar", op: opciones });
-            setJugando((n) => n + 1);
-          }}
-          className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-50"
-        >
+        <button type="button" disabled={conectados.length === 0} onClick={empezar} className="h-12 rounded-[10px] bg-acc px-4 font-semibold text-bg disabled:opacity-50">
           ¡Empezar partido!
         </button>
       )}
       <button type="button" onClick={onSalir} className="self-start text-sm text-mut hover:text-acc">Salir de la sala</button>
-    </div>
-  );
-}
-
-function Tarjeta({ titulo, perfil, color }: { titulo: string; perfil: Perfil | null; color: string }) {
-  return (
-    <div className="rounded-[12px] border border-line bg-card p-3">
-      <p className="text-xs text-mut">{titulo}</p>
-      {perfil ? <Equipo nombre={perfil.club?.nombre ?? "Sin club"} escudo={perfil.club?.escudo} color={color} /> : <p className="text-sm text-mut">Esperando…</p>}
     </div>
   );
 }
@@ -553,7 +616,7 @@ function ElegirPerfil({ clubes, perfil, onCambiar }: { clubes: ClubElegible[]; p
   }, [busqueda, clubes]);
   return (
     <section className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
-      <h2 className="font-semibold">Tu club y tu camiseta</h2>
+      <h2 className="font-semibold">Club y camiseta de tu equipo</h2>
       <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscá tu club" aria-label="Buscar club" className="h-10 rounded-[10px] border border-line bg-bg px-3" />
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         {filtrados.map((c) => (
@@ -580,10 +643,11 @@ function ElegirPerfil({ clubes, perfil, onCambiar }: { clubes: ClubElegible[]; p
 function PartidoOnline({
   codigo,
   soyHost,
+  miLugar,
+  arranque,
   colores,
-  opciones,
-  host,
-  invitado,
+  local,
+  visita,
   enviar,
   suscribir,
   onRevancha,
@@ -591,35 +655,39 @@ function PartidoOnline({
 }: {
   codigo: string;
   soyHost: boolean;
+  miLugar: number;
+  arranque: Arranque;
   colores: { local: string; visita: string };
-  opciones: Opciones;
-  host: Perfil | null;
-  invitado: Perfil | null;
+  local: Perfil | null;
+  visita: Perfil | null;
   enviar: (m: Mensaje, rapido?: boolean) => void;
-  suscribir: (f: (m: Mensaje) => void) => void;
-  onRevancha: () => void;
+  suscribir: (f: (lugar: number, m: Mensaje) => void) => void;
+  onRevancha?: () => void;
   onVolver: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const estado = useRef<Estado>(nuevoPartido(1, "normal", true, opciones));
+  const estado = useRef<Estado>(nuevoPartido(arranque.porEquipo, "normal", true, arranque.op, arranque.personas));
   const tactil = useRef<Entrada>({ x: 0, y: 0, patear: false });
   const teclas = useTeclado();
-  const remota = useRef<Entrada>({ x: 0, y: 0, patear: false });
+  const remotas = useRef<Record<number, Entrada>>({});
   const fotos = useRef<Array<{ t: number; d: Foto }>>([]);
   const efectos = useRef<Efectos>(efectosVacios());
+  const miEquipo = equipoDeLugar(miLugar);
   const [marcador, setMarcador] = useState({ local: 0, visita: 0, quedan: 180, oro: false });
-  const [cartel, setCartel] = useState<string | null>(soyHost ? "¡Arranca el partido!" : "¡Arranca! Sos el de la derecha");
+  const [cartel, setCartel] = useState<string | null>(`¡Arranca! Jugás para el equipo de la ${miEquipo === "local" ? "izquierda" : "derecha"}`);
   const [aviso, setAviso] = useState<string | null>(null);
   const [fin, setFin] = useState<{ favor: number; contra: number; texto: string | null } | null>(null);
   const [esTactil, setEsTactil] = useState(false);
-  const escudoA = usarImagen(host?.club?.escudo);
-  const escudoB = usarImagen(invitado?.club?.escudo);
+  const escudoA = usarImagen(local?.club?.escudo);
+  const escudoB = usarImagen(visita?.club?.escudo);
   const imgs = useRef({ a: escudoA, b: escudoB });
   imgs.current = { a: escudoA, b: escudoB };
   const terminado = useRef(false);
 
-  // Desde el lado de quien mira: el anfitrión es «local», el invitado «visita».
-  const miEquipo = soyHost ? "local" : "visita";
+  // Cada uno ve marcado su propio jugador.
+  const marcarMio = useCallback(() => {
+    for (const j of estado.current.jugadores) j.humano = j.lugar === miLugar;
+  }, [miLugar]);
 
   const alEvento = useCallback(
     (ev: Evento) => {
@@ -634,21 +702,22 @@ function PartidoOnline({
       if (ev.tipo === "oro") setCartel("¡Gol de oro! El próximo gol gana");
       if (ev.tipo === "poder") {
         const pd = PODERES[ev.poder];
-        setAviso(`${pd.icono} ${ev.equipo === miEquipo ? "¡Agarraste" : "El rival agarró"} ${pd.nombre}!`);
+        const quien = ev.lugar === miLugar ? "¡Agarraste" : ev.equipo === miEquipo ? "Tu equipo agarró" : "El rival agarró";
+        setAviso(`${pd.icono} ${quien} ${pd.nombre}!`);
         setTimeout(() => setAviso(null), 1800);
       }
       if (ev.tipo === "fin" && !terminado.current) {
         terminado.current = true;
         const g = estado.current.goles;
-        const favor = soyHost ? g.local : g.visita;
-        const contra = soyHost ? g.visita : g.local;
+        const favor = miEquipo === "local" ? g.local : g.visita;
+        const contra = miEquipo === "local" ? g.visita : g.local;
         setFin({ favor, contra, texto: null });
-        // Se informa el resultado; si el del rival todavía no llegó, se reintenta unas veces.
+        // Se informa el resultado; si los demás todavía no lo mandaron, se reintenta unas veces.
         const informar = async (intento: number) => {
           const r = await accionResultadoOnline(codigo, favor, contra).catch(() => null);
           if (!r) return;
           if (r.ok && !r.anotado && intento < 6) {
-            setFin((f) => (f ? { ...f, texto: "Esperando el resultado de tu rival…" } : f));
+            setFin((f) => (f ? { ...f, texto: "Esperando el resultado de los demás…" } : f));
             setTimeout(() => informar(intento + 1), 2500);
             return;
           }
@@ -656,7 +725,7 @@ function PartidoOnline({
           const texto = !r.ok
             ? r.error
             : !r.anotado
-              ? "Tu rival no confirmó el resultado: este partido no suma."
+              ? "Los demás no confirmaron el resultado: este partido no suma."
               : gane
                 ? r.fichas > 0
                   ? `¡Ganaste ${r.fichas} fichas y 3 puntos para el ranking!`
@@ -671,13 +740,13 @@ function PartidoOnline({
         informar(0);
       }
     },
-    [codigo, colores, miEquipo, soyHost],
+    [codigo, colores, miEquipo, miLugar],
   );
 
   // Mensajes de la red.
   useEffect(() => {
-    suscribir((m) => {
-      if (m.t === "i" && soyHost) remota.current = { x: m.x, y: m.y, patear: m.p === 1, turbo: m.u === 1 };
+    suscribir((lugar, m) => {
+      if (m.t === "i" && soyHost) remotas.current[lugar] = { x: m.x, y: m.y, patear: m.p === 1, turbo: m.u === 1 };
       if (m.t === "s" && !soyHost) {
         fotos.current.push({ t: performance.now(), d: m.d });
         if (fotos.current.length > 6) fotos.current.shift();
@@ -688,25 +757,18 @@ function PartidoOnline({
 
   useEffect(() => {
     setEsTactil(window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const t = setTimeout(() => setCartel(null), 1500);
+    marcarMio();
+    const t = setTimeout(() => setCartel(null), 1800);
     return () => clearTimeout(t);
-  }, []);
+  }, [marcarMio]);
 
-  // Bucle: el anfitrión simula y manda fotos; el invitado manda lo que aprieta y dibuja.
+  // Bucle: el anfitrión simula y manda fotos; los invitados mandan lo que aprietan y dibujan.
   useEffect(() => {
     let raf = 0;
     let previo = performance.now();
     let acumulado = 0;
     let cuadro = 0;
     const DT = 1000 / 60;
-    // Para que el invitado vea al otro jugador del lado que corresponde.
-    if (!soyHost) {
-      const s = estado.current;
-      for (const j of s.jugadores) {
-        j.humano = j.equipo === "visita";
-        j.remoto = j.equipo === "local";
-      }
-    }
     const bucle = (ahora: number) => {
       raf = requestAnimationFrame(bucle);
       const dt = Math.min(250, ahora - previo);
@@ -718,7 +780,7 @@ function PartidoOnline({
           while (acumulado >= DT) {
             acumulado -= DT;
             cuadro++;
-            for (const ev of paso(s, leerEntrada(teclas.current, tactil.current), Math.random, remota.current)) {
+            for (const ev of paso(s, leerEntrada(teclas.current, tactil.current), Math.random, remotas.current)) {
               enviar({ t: "ev", ev });
               alEvento(ev);
             }
@@ -745,11 +807,7 @@ function PartidoOnline({
           }
           const t = b ? (objetivo - a.t) / Math.max(1, b.t - a.t) : 0;
           aplicarFoto(s, a.d, b?.d ?? null, Math.max(0, Math.min(1, t)));
-          // Los cambios de poder en el invitado quedan en el jugador correcto.
-          for (const j of s.jugadores) {
-            j.humano = j.equipo === "visita";
-            j.remoto = j.equipo === "local";
-          }
+          marcarMio();
         }
         avanzarEfectos(efectos.current, s);
       }
@@ -766,24 +824,24 @@ function PartidoOnline({
 
   const mm = Math.floor(marcador.quedan / 60);
   const ss = String(marcador.quedan % 60).padStart(2, "0");
-  const campo = TAMANOS[opciones.tamano];
+  const campo = TAMANOS[arranque.op.tamano] ?? TAMANOS.chica;
   const gane = fin && fin.favor > fin.contra;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2 rounded-[12px] border border-line bg-card px-3 py-2">
-        <Equipo nombre={host?.club?.nombre ?? "Anfitrión"} escudo={host?.club?.escudo} color={colores.local} />
+        <Equipo nombre={local?.club?.nombre ?? "Izquierda"} escudo={local?.club?.escudo} color={colores.local} />
         <div className="text-center">
           <p className="font-display text-2xl font-bold tabular-nums">{marcador.local} - {marcador.visita}</p>
           <p className={`text-xs tabular-nums ${marcador.oro ? "font-semibold text-acc" : "text-mut"}`}>{marcador.oro ? "Gol de oro" : `${mm}:${ss}`}</p>
         </div>
-        <Equipo nombre={invitado?.club?.nombre ?? "Invitado"} escudo={invitado?.club?.escudo} color={colores.visita} derecha />
+        <Equipo nombre={visita?.club?.nombre ?? "Derecha"} escudo={visita?.club?.escudo} color={colores.visita} derecha />
       </div>
       <div className="relative w-full overflow-hidden rounded-[12px] border border-line bg-[#14532d]" style={{ aspectRatio: `${campo.ancho + 2 * BORDE} / ${campo.alto + 2 * BORDE}` }}>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" aria-label="Cancha del partido online" role="img" />
         {cartel && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <p className="rounded-[12px] bg-black/60 px-4 py-2 font-display text-2xl font-bold text-white sm:text-4xl">{cartel}</p>
+            <p className="rounded-[12px] bg-black/60 px-4 py-2 text-center font-display text-2xl font-bold text-white sm:text-4xl">{cartel}</p>
           </div>
         )}
         {aviso && (
@@ -793,17 +851,19 @@ function PartidoOnline({
         )}
       </div>
       {esTactil && <Controles tactil={tactil} />}
-      <p className="text-xs text-mut">{soyHost ? "Sos el de la izquierda: atacás hacia la derecha." : "Sos el de la derecha: atacás hacia la izquierda."} Espacio: patear · Shift: turbo.</p>
+      <p className="text-xs text-mut">
+        Jugás para el equipo de la {miEquipo === "local" ? "izquierda (atacás hacia la derecha)" : "derecha (atacás hacia la izquierda)"}; tu jugador tiene la flechita verde. Espacio: patear · Shift: turbo.
+      </p>
 
       {fin && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className={`w-full max-w-sm rounded-[18px] border-2 bg-card p-5 text-center shadow-2xl ${gane ? "border-acc" : "border-line"}`}>
             <p className="text-5xl" aria-hidden>{gane ? "🏆" : fin.favor === fin.contra ? "🤝" : "😞"}</p>
-            <h2 className="mt-1 font-display text-2xl font-bold">{gane ? "¡Ganaste!" : fin.favor === fin.contra ? "Empate" : "Perdiste"}</h2>
+            <h2 className="mt-1 font-display text-2xl font-bold">{gane ? "¡Ganaron!" : fin.favor === fin.contra ? "Empate" : "Perdieron"}</h2>
             <p className="mt-1 font-display text-3xl font-bold tabular-nums">{fin.favor} - {fin.contra}</p>
             {fin.texto && <p className="mt-2 text-sm text-mut">{fin.texto}</p>}
             <div className="mt-4 flex flex-col gap-2">
-              {soyHost ? (
+              {onRevancha ? (
                 <button type="button" onClick={onRevancha} className="h-11 rounded-[10px] bg-acc px-4 font-semibold text-bg">Revancha</button>
               ) : (
                 <p className="text-sm text-mut">Si el anfitrión pide revancha, empieza sola.</p>
