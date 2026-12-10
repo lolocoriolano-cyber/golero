@@ -218,7 +218,7 @@ function Menu({ clubes, onEmpezar, conCuenta }: { clubes: ClubElegible[]; onEmpe
         {ocupado ? "Entrando a la cancha…" : "¡A jugar!"}
       </button>
       <p className="text-xs text-mut">
-        Teclado: flechas o WASD para moverte, Espacio para patear (mantenelo apretado para cargar un cañonazo) y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. Si están activados, en la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Gana el primero que llega a 5 goles o el que va ganando a los 3 minutos; si hay empate, gol de oro.
+        Teclado: flechas o WASD para moverte, Espacio para patear y Shift para el turbo (gasta la barra azul). En el celular, joystick, TURBO y PATEAR. Si están activados, en la cancha aparecen poderes: ⚡ velocidad, 💥 cañonazo, 🧊 congelar al rival y 🧱 muralla. Gana el primero que llega a 5 goles o el que va ganando a los 3 minutos; si hay empate, gol de oro.
         {!conCuenta && " Sin cuenta podés jugar, pero no sumás al ranking."}
       </p>
     </div>
@@ -391,7 +391,7 @@ export function Partido({ config, onTerminar, onSalir }: { config: Config; onTer
       {esTactil && <Controles tactil={tactil} />}
 
       <div className="flex items-center justify-between text-xs text-mut">
-        <span>{esTactil ? "Mantené PATEAR para cargar. TURBO gasta la barra azul." : "Flechas o WASD: moverte · Espacio: patear (mantené para cargar) · Shift: turbo · P: pausa"}</span>
+        <span>{esTactil ? "TURBO gasta la barra azul." : "Flechas o WASD: moverte · Espacio: patear · Shift: turbo · P: pausa"}</span>
         <button type="button" onClick={alternarPausa} className="h-9 rounded-[8px] border border-line px-3 hover:text-acc">{pausa ? "Seguir" : "Pausa"}</button>
       </div>
     </div>

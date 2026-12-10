@@ -23,7 +23,7 @@ const mobile = [
   { href: "/", label: "Inicio" },
   { href: "/en-vivo", label: "En vivo" },
   { href: "/ligas", label: "Ligas" },
-  { href: "/favoritos", label: "Favoritos" },
+  { href: "/minijuegos", label: "Minijuegos" },
   { href: "/mas", label: "Más" },
 ];
 

@@ -441,27 +441,11 @@ export function paso(s: Estado, humano: Entrada, azar: () => number = Math.rando
     j.r = j.poder?.tipo === "muralla" ? R_JUGADOR * 1.6 : R_JUGADOR;
     j.m = j.poder?.tipo === "muralla" ? MASA_JUGADOR * 3 : MASA_JUGADOR;
 
-    if (j.humano || j.remoto) {
-      // La persona carga mientras aprieta y patea al soltar (o al llegar al máximo).
-      if (e.patear) {
-        j.carga = Math.min(CARGA_MAX, j.carga + 1);
-        j.pateando = true;
-        if (j.carga >= CARGA_MAX && j.enfriar === 0 && patear(s, j, 1.9)) {
-          eventos.push({ tipo: "patada", fuerza: 1 });
-          j.carga = 0;
-        }
-      } else {
-        if (j.carga > 0 && j.enfriar === 0) {
-          const f = j.carga / CARGA_MAX;
-          if (patear(s, j, 1 + 0.9 * f) && j.humano) eventos.push({ tipo: "patada", fuerza: f });
-        }
-        j.carga = 0;
-        j.pateando = false;
-      }
-    } else {
-      j.pateando = e.patear;
-      if (e.patear && j.enfriar === 0) patear(s, j, 1);
-    }
+    // Patea al apretar, si tiene la pelota cerca (como en HaxBall: sin carga).
+    j.pateando = e.patear;
+    j.carga = 0;
+    if (e.patear && j.enfriar === 0 && patear(s, j, 1) && j.humano) eventos.push({ tipo: "patada", fuerza: j.poder ? 1 : 0 });
+
   }
 
   for (const j of s.jugadores) {

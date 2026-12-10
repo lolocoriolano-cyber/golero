@@ -793,7 +793,7 @@ function PartidoOnline({
         )}
       </div>
       {esTactil && <Controles tactil={tactil} />}
-      <p className="text-xs text-mut">{soyHost ? "Sos el de la izquierda: atacás hacia la derecha." : "Sos el de la derecha: atacás hacia la izquierda."} Espacio: patear (mantené para cargar) · Shift: turbo.</p>
+      <p className="text-xs text-mut">{soyHost ? "Sos el de la izquierda: atacás hacia la derecha." : "Sos el de la derecha: atacás hacia la izquierda."} Espacio: patear · Shift: turbo.</p>
 
       {fin && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">

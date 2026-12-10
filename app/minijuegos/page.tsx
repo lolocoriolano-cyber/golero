@@ -18,7 +18,7 @@ export default async function Page() {
 
         <Card title="Picadito ⚽ Nuevo" href="/minijuegos/picadito">
           <p className="text-sm text-mut">
-            Fútbol en 2D: elegí tu club y jugale a la computadora 1 contra 1 o 2 contra 2, con patada cargada, turbo y poderes que aparecen en la cancha (velocidad, cañonazo, congelar al rival, muralla). Se juega con teclado o con el celular.
+            Fútbol en 2D: elegí tu club y jugale a la computadora 1 contra 1 o 2 contra 2, con turbo y poderes que aparecen en la cancha (velocidad, cañonazo, congelar al rival, muralla). Se juega con teclado o con el celular.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Se juega contra la compu u online contra otra persona, y tiene su ranking.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
