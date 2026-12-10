@@ -51,6 +51,19 @@ export async function GET(req: Request) {
     console.error("aplicarLogosPropios", e);
   }
 
+  // Ligas que Highlightly no tiene (B Metro), desde ESPN, a lo sumo una vez
+  // por hora. Va antes de las tareas de Highlightly: al final de la vuelta casi
+  // nunca quedaba tiempo y no corría. Tarda pocos segundos y no gasta
+  // consultas de Highlightly.
+  let espn: Awaited<ReturnType<typeof sincronizarEspn>> | string = null;
+  if (pedida === "auto") {
+    try {
+      espn = await sincronizarEspn();
+    } catch (e) {
+      espn = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   const { grande } = await repartoActual();
   const inicio = Date.now();
   const corridas: Array<{ tarea: Tarea } & Awaited<ReturnType<typeof correr>>> = [];
@@ -85,17 +98,6 @@ export async function GET(req: Request) {
     }
   }
 
-  // Ligas que Highlightly no tiene (B Metro), desde ESPN, a lo sumo una vez
-  // por hora. No gasta consultas de Highlightly.
-  let espn: Awaited<ReturnType<typeof sincronizarEspn>> | string = null;
-  if (pedida === "auto" && Date.now() - inicio < 50_000) {
-    try {
-      espn = await sincronizarEspn();
-    } catch (e) {
-      espn = e instanceof Error ? e.message : String(e);
-    }
-  }
-
   // Fundación y estadios desde Wikidata. No gasta consultas de Highlightly:
   // se completan todos los clubes que entren en el tiempo que queda de la
   // vuelta (hasta 15), en lugar de 3 fijos, que tardaban meses en llegar a
@@ -117,7 +119,7 @@ export async function GET(req: Request) {
 
   // Titulares de los diarios (RSS), cada 20 minutos. No gasta consultas de Highlightly.
   let noticias: Awaited<ReturnType<typeof actualizarNoticias>> | string | null = null;
-  if (pedida === "auto" && Date.now() - inicio < 80_000) {
+  if (pedida === "auto" && Date.now() - inicio < 75_000) {
     try {
       noticias = await actualizarNoticias();
     } catch (e) {
