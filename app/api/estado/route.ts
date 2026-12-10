@@ -44,6 +44,20 @@ export async function GET(req: Request) {
     return NextResponse.json({ reintentarTablas: true, afectadas: (r as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0 });
   }
 
+  // ¿Funciona el puente TURN de Picadito? Solo dice qué tipos de servidor
+  // devolvió Cloudflare, nunca las credenciales.
+  if (url.searchParams.get("probarTurn")) {
+    const { accionServidoresIce } = await import("@/lib/picadito/salasAcciones");
+    const servidores = await accionServidoresIce();
+    const urls = servidores.flatMap((x) => (Array.isArray(x.urls) ? x.urls : [x.urls]));
+    return NextResponse.json({
+      configurado: !!process.env.TURN_KEY_ID && !!process.env.TURN_KEY_API_TOKEN,
+      stun: urls.filter((u) => u.startsWith("stun:")).length,
+      turn: urls.filter((u) => u.startsWith("turn:") || u.startsWith("turns:")).length,
+      conCredenciales: servidores.some((x) => !!x.username && !!x.credential),
+    });
+  }
+
   // Pregunta directa a la API, salteando el contador propio: sirve para saber
   // si el límite lo pone Highlightly o nuestra cuenta por día UTC.
   if (url.searchParams.get("probarApi")) {
