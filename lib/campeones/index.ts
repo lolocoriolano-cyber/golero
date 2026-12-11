@@ -81,7 +81,7 @@ export function titulosDe(equipo: { qid?: string | null; pais?: string | null })
     const nombre = conPagina.get(slug) ?? lista.nombre;
     if (!nombre) continue;
     const suyas = lista.ediciones.filter((e) => (equipo.qid && e.q === equipo.qid) || (equipo.pais && e.p === equipo.pais));
-    if (suyas.length > 0) salida.push({ slug, nombre, conPagina: conPagina.has(slug), ediciones: suyas, fuente: lista.fuente, url: lista.url });
+    if (suyas.length > 0) salida.push({ slug, nombre: lista.nombre && !conPagina.has(slug) ? lista.nombre : nombre, conPagina: conPagina.has(slug), ediciones: suyas, fuente: lista.fuente, url: lista.url });
   }
   return salida.sort((a, b) => b.ediciones.length - a.ediciones.length);
 }

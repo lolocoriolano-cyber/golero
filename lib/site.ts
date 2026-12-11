@@ -85,6 +85,8 @@ export const competitions: SeedCompetition[] = [
   { slug: "campeon-de-campeones-mx", name: "Campeón de Campeones", area: "México", apiQuery: "Campeon de Campeones", pais: "Mexico", alias: ["Supercopa MX", "Super Cup"], padre: "liga-mx", etiqueta: "Campeón de Campeones" },
   { slug: "concacaf-champions-cup", name: "Concacaf Champions Cup", area: "Norteamérica", apiQuery: "CONCACAF Champions Cup", alias: ["CONCACAF Champions League", "CONCACAF", "Champions Cup"] },
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
+  { slug: "recopa-sudamericana", name: "Recopa Sudamericana", area: "Sudamérica", apiQuery: "CONMEBOL Recopa", alias: ["Recopa Sudamericana", "Recopa"] },
+  { slug: "supercopa-uefa", name: "Supercopa de Europa", area: "Europa", apiQuery: "UEFA Super Cup", alias: ["Super Cup", "UEFA Supercup"] },
   { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "FIFA Intercontinental Cup", alias: ["Intercontinental Cup", "Intercontinental", "Copa Intercontinental"], logo: "/logos/copa-intercontinental.svg" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188, edicionCada: 4, edicionBase: 2024 },
@@ -97,6 +99,10 @@ export const competitions: SeedCompetition[] = [
   { slug: "primera-b-metro", name: "Primera B Metropolitana", area: "Argentina", pais: "Argentina", padre: "liga-profesional-argentina", etiqueta: "B Metro", fuente: "espn", espnLiga: "arg.3" },
   { slug: "torneo-federal-a", name: "Torneo Federal A", area: "Argentina", apiQuery: "Torneo Federal A", pais: "Argentina", apiId: 114818, padre: "liga-profesional-argentina", etiqueta: "Federal A" },
   { slug: "primera-c", name: "Primera C", area: "Argentina", apiQuery: "Primera C", pais: "Argentina", alias: ["Primera C Metropolitana"], padre: "liga-profesional-argentina" },
+  // Supercopas y trofeos de Argentina: dentro de la liga, como opción.
+  { slug: "supercopa-argentina", name: "Supercopa Argentina", area: "Argentina", apiQuery: "Supercopa Argentina", pais: "Argentina", alias: ["Super Cup"], padre: "liga-profesional-argentina", etiqueta: "Supercopa Argentina" },
+  { slug: "trofeo-de-campeones", name: "Trofeo de Campeones", area: "Argentina", apiQuery: "Trofeo de Campeones", pais: "Argentina", alias: ["Trofeo de Campeones de la Liga Profesional", "Trofeo de Campeones de la Superliga"], padre: "liga-profesional-argentina", etiqueta: "Trofeo de Campeones" },
+  { slug: "supercopa-internacional", name: "Supercopa Internacional", area: "Argentina", apiQuery: "Supercopa Internacional", pais: "Argentina", alias: ["Supercopa Internacional de la AFA"], padre: "liga-profesional-argentina", etiqueta: "Supercopa Internacional" },
   { slug: "copa-argentina", name: "Copa Argentina", area: "Argentina", apiQuery: "Copa Argentina", pais: "Argentina", padre: "liga-profesional-argentina" },
 
   // Primeras divisiones de Sudamérica.

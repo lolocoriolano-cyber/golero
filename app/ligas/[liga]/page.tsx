@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ListaDeCampeones } from "@/components/Campeones";
 import { campeonesDe, vincularEquipos } from "@/lib/campeones";
 import { notFound } from "next/navigation";
+import { competitions as semilla } from "@/lib/site";
 import { CalendarioPorDia } from "@/components/Calendario";
 import { CuadroView } from "@/components/Cuadro";
 import { OpcionesLiga } from "@/components/OpcionesLiga";
@@ -24,16 +25,40 @@ export const revalidate = 120;
 
 type Props = { params: Promise<{ liga: string }> };
 
+/** Las cargadas desde la API más las que ya tienen lista de campeones. */
+function conCampeones(todas: Array<{ slug: string }>) {
+  const s = new Set(todas.map((c) => c.slug));
+  for (const c of semilla) if (campeonesDe(c.slug)) s.add(c.slug);
+  return s;
+}
+
 export async function generateMetadata({ params }: Props) {
   const { liga } = await params;
   const comp = await competitionBySlug(liga);
-  return { title: comp?.name ?? "Competición" };
+  return { title: comp?.name ?? semilla.find((c) => c.slug === liga)?.name ?? "Competición" };
 }
 
 export default async function Page({ params }: Props) {
   const { liga } = await params;
   const comp = await competitionBySlug(liga);
-  if (!comp) notFound();
+  if (!comp) {
+    // Todavía sin datos de la API, pero con su lista de campeones.
+    const semillaComp = semilla.find((c) => c.slug === liga);
+    const lista = campeonesDe(liga);
+    if (!semillaComp || !lista) notFound();
+    const vinculados = await vincularEquipos(lista.ediciones);
+    const todasSolo = await listCompetitions();
+    return (
+      <div className="flex flex-col gap-4">
+        <PageTitle>{semillaComp.name}</PageTitle>
+        <OpcionesLiga actual={liga} cargadas={conCampeones(todasSolo)} />
+        <Card title="Campeones">
+          <ListaDeCampeones lista={lista} ediciones={vinculados} />
+        </Card>
+        <p className="text-sm text-mut">Los partidos aparecen cuando se carguen desde nuestro proveedor de datos.</p>
+      </div>
+    );
+  }
 
   const [tabla, proximos, resultados, equipos, conRonda, todas] = await Promise.all([
     standingsOf(comp.id, comp.season),
@@ -43,7 +68,7 @@ export default async function Page({ params }: Props) {
     matchesWithRound(comp.id, comp.season),
     listCompetitions(),
   ]);
-  const cargadas = new Set(todas.map((c) => c.slug));
+  const cargadas = conCampeones(todas);
   const campeones = campeonesDe(comp.slug);
   const campeonesVinculados = campeones ? await vincularEquipos(campeones.ediciones) : [];
 
