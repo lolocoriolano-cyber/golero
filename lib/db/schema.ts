@@ -797,6 +797,11 @@ export const playerProfiles = mysqlTable("player_profiles", {
   perClub: text("per_club"),
   fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
   error: varchar("error", { length: 200 }),
+  /** Id de Wikidata, encontrado por nombre y fecha de nacimiento. */
+  qid: varchar("qid", { length: 20 }),
+  /** Primer párrafo de su artículo de Wikipedia en castellano (CC BY-SA). */
+  description: text("description"),
+  wikiUrl: varchar("wiki_url", { length: 300 }),
 });
 
 /**

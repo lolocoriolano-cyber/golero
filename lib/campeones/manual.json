@@ -31138,5 +31138,36 @@
 "p": "Portugal"
 }
 ]
+},
+"finalissima": {
+"nombre": "Finalissima (Copa Artemio Franchi)",
+"fuente": "wikipedia",
+"url": "https://en.wikipedia.org/wiki/Finalissima",
+"incompleta": false,
+"ediciones": [
+{
+"t": "2022",
+"a": 2022,
+"c": "Argentina",
+"q": "Q79800",
+"p": "Argentina"
+},
+{
+"t": "1993",
+"a": 1993,
+"c": "Argentina",
+"q": "Q79800",
+"p": "Argentina",
+"n": "Copa Artemio Franchi"
+},
+{
+"t": "1985",
+"a": 1985,
+"c": "Francia",
+"q": "Q47774",
+"p": "France",
+"n": "Copa Artemio Franchi"
+}
+]
 }
 }

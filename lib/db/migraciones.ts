@@ -299,4 +299,18 @@ export const migraciones: Migracion[] = [
       "CREATE TABLE `player_profiles` (\n\t`player_id` int NOT NULL,\n\t`name` varchar(120),\n\t`full_name` varchar(160),\n\t`photo` varchar(400),\n\t`birth_date` varchar(20),\n\t`birth_place` varchar(160),\n\t`citizenship` varchar(160),\n\t`position` varchar(60),\n\t`height` varchar(20),\n\t`foot` varchar(20),\n\t`current_club` varchar(120),\n\t`joined_at` varchar(20),\n\t`contract_expiry` varchar(20),\n\t`transfers` text,\n\t`per_competition` text,\n\t`per_club` text,\n\t`fetched_at` datetime NOT NULL,\n\t`error` varchar(200),\n\tCONSTRAINT `player_profiles_player_id` PRIMARY KEY(`player_id`)\n);",
     ],
   },
+  {
+    nombre: "0035_descripcion_de_jugadores.sql",
+    sentencias: [
+      "ALTER TABLE `player_profiles` ADD `qid` varchar(20);",
+      "ALTER TABLE `player_profiles` ADD `description` text;",
+      "ALTER TABLE `player_profiles` ADD `wiki_url` varchar(300);",
+    ],
+  },
+  {
+    nombre: "0035_quitar_clubes_repetidos.sql",
+    sentencias: [
+      "-- Equipos distintos que habían quedado vinculados al mismo club de Wikidata\n-- (Estudiantes de Caseros con el de La Plata): se desvinculan todos los de cada\n-- grupo para que la búsqueda los vuelva a revisar, ahora con la regla de un\n-- club por equipo (lib/wikidata.ts).\nUPDATE `team_wikidata` tw JOIN (SELECT `qid` FROM `team_wikidata` WHERE `qid` IS NOT NULL GROUP BY `qid` HAVING COUNT(*) > 1) d ON tw.`qid` = d.`qid` SET tw.`qid` = NULL, tw.`description` = NULL, tw.`wiki_url` = NULL, tw.`founded` = NULL, tw.`venue_name` = NULL, tw.`venue_opened` = NULL, tw.`checked_at` = '2000-01-01 00:00:00', tw.`desc_checked_at` = NULL;",
+    ],
+  },
 ];

@@ -14,8 +14,10 @@ import { playerProfiles, teams, teamWikidata } from "@/lib/db/schema";
 import { listasDeCampeones } from "@/lib/campeones";
 import type { Edicion } from "@/lib/campeones/tipos";
 import { competitions as semilla } from "@/lib/site";
+import { resumenWikipedia, sparql } from "@/lib/wikidata-clubes";
 
 const VIGENCIA_MS = 7 * 24 * 60 * 60 * 1000;
+const DESDE_DESCRIPCIONES = new Date("2026-12-11T07:00:00Z");
 
 type Transfer = { from?: string; to?: string; season?: string; transferDate?: string; type?: string; fee?: string };
 type PorCompeticion = { club?: string; type?: string; league?: string; season?: string; goals?: number; assists?: number; gamesPlayed?: number };
@@ -35,7 +37,9 @@ export async function perfilDeJugador(playerId: number): Promise<Perfil | undefi
     console.error("[jugador:leer]", e instanceof Error ? e.message : e);
     return undefined;
   }
-  if (guardado && Date.now() - guardado.fetchedAt.getTime() < VIGENCIA_MS) return guardado;
+  // Las fichas guardadas antes de que hubiera descripciones se renuevan una vez.
+  const sinDescripcionVieja = guardado && !guardado.qid && guardado.fetchedAt < DESDE_DESCRIPCIONES;
+  if (guardado && !sinDescripcionVieja && Date.now() - guardado.fetchedAt.getTime() < VIGENCIA_MS) return guardado;
   try {
     const [resumen, estadisticas] = await Promise.all([
       apiGet(`players/${playerId}`),
@@ -66,12 +70,43 @@ export async function perfilDeJugador(playerId: number): Promise<Perfil | undefi
       fetchedAt: new Date(),
       error: null,
     };
-    await db.insert(playerProfiles).values(fila).onDuplicateKeyUpdate({ set: fila });
-    return fila;
+    // Descripción: su artículo de Wikipedia, buscado en Wikidata por fecha de
+    // nacimiento y apellido (así no se confunde con otro jugador del mismo nombre).
+    let wiki: { qid: string | null; description: string | null; wikiUrl: string | null } = {
+      qid: guardado?.qid ?? null,
+      description: guardado?.description ?? null,
+      wikiUrl: guardado?.wikiUrl ?? null,
+    };
+    try {
+      const qid = guardado?.qid ?? (await buscarEnWikidata(fila.fullName ?? fila.name, fila.birthDate));
+      if (qid) {
+        const r = await resumenWikipedia(qid);
+        wiki = { qid, description: r?.texto ?? null, wikiUrl: r?.url ?? null };
+      }
+    } catch (e) {
+      console.error("[jugador:wikipedia]", e instanceof Error ? e.message : e);
+    }
+    const completa = { ...fila, ...wiki };
+    await db.insert(playerProfiles).values(completa).onDuplicateKeyUpdate({ set: completa });
+    return completa;
   } catch (e) {
     console.error("[jugador:api]", e instanceof Error ? e.message : e);
     return guardado; // mejor la ficha vieja que nada
   }
+}
+
+/** Futbolista de Wikidata nacido ese día cuyo nombre incluye el apellido. */
+async function buscarEnWikidata(nombre: string | null, nacimiento: string | null): Promise<string | null> {
+  const p = partesFecha(nacimiento);
+  if (!nombre || !p || p[1] === 1 && p[2] === 1 && !/^\d{4}-01-01/.test(nacimiento ?? "")) return null;
+  const dia = `${p[0]}-${String(p[1]).padStart(2, "0")}-${String(p[2]).padStart(2, "0")}T00:00:00Z`;
+  const filas = await sparql(`SELECT ?p ?l WHERE {
+    ?p wdt:P569 "${dia}"^^xsd:dateTime; wdt:P106 wd:Q937857.
+    ?p rdfs:label ?l FILTER(LANG(?l) IN ("es", "en")) }`);
+  const palabras = normal(nombre).split(" ").filter((x) => x.length > 2);
+  const apellido = palabras[palabras.length - 1];
+  const candidatos = new Set(filas.filter((f) => normal(f.l.value).split(" ").some((w) => palabras.includes(w) && (w === apellido || palabras.length < 3))).map((f) => f.p.value.split("/").pop() as string));
+  return candidatos.size === 1 ? [...candidatos][0] : null;
 }
 
 const leer = <T>(s: string | null): T[] => {

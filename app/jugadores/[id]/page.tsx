@@ -115,6 +115,22 @@ export default async function Page({ params }: Props) {
         </div>
       </div>
 
+      {perfil.description && (
+        <Card title="Sobre el jugador">
+          <p className="text-sm leading-relaxed">{perfil.description}</p>
+          <p className="mt-3 text-xs text-mut">
+            Fuente:{" "}
+            <a href={perfil.wikiUrl ?? "#"} target="_blank" rel="noopener noreferrer" className="hover:text-acc">
+              Wikipedia
+            </a>{" "}
+            · Texto bajo licencia{" "}
+            <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener noreferrer" className="hover:text-acc">
+              CC BY-SA 4.0
+            </a>
+          </p>
+        </Card>
+      )}
+
       <Card title="Datos personales">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
           <Dato titulo="Nombre completo" valor={perfil.fullName} />

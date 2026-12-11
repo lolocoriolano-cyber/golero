@@ -121,15 +121,26 @@ async function sincronizarLiga(slug: string, liga: string, prioridad: number, no
   const ahora = new Date();
   const conocidos = await equiposArgentinos();
 
-  // 1) Tabla de posiciones.
-  const tablas = (await pedir(`${BASE}/v2/sports/soccer/${liga}/standings`)) as EspnTablas;
-  // Un primer día del calendario trae el id de la liga, el logo y la temporada.
+  // 1) Tabla de posiciones y datos de la liga. Si ESPN no responde alguno de los
+  // dos, se sigue con lo que haya: la competición tiene que quedar creada igual.
+  let tablas: EspnTablas = {} as EspnTablas;
+  try {
+    tablas = (await pedir(`${BASE}/v2/sports/soccer/${liga}/standings`)) as EspnTablas;
+  } catch (e) {
+    console.error("[espn:tabla]", e instanceof Error ? e.message : e);
+  }
   const hoy = ahora.toISOString().slice(0, 10).replaceAll("-", "");
-  const tablero = (await pedir(`${BASE}/site/v2/sports/soccer/${liga}/scoreboard?dates=${hoy}`)) as EspnTablero;
+  let tablero: EspnTablero = {} as EspnTablero;
+  try {
+    tablero = (await pedir(`${BASE}/site/v2/sports/soccer/${liga}/scoreboard?dates=${hoy}`)) as EspnTablero;
+  } catch (e) {
+    console.error("[espn:tablero]", e instanceof Error ? e.message : e);
+  }
   const datosLiga = tablero.leagues?.[0];
-  const idLiga = entero(datosLiga?.id);
-  if (idLiga === null) throw new Error(`ESPN no devolvió el id de ${liga}`);
-  const competitionId = deEspn(idLiga);
+  // El id: el que ya tiene la competición en la base, el de ESPN o, si no vino, uno fijo por liga.
+  const yaEsta = (await db.select({ id: competitions.id }).from(competitions).where(eq(competitions.slug, slug)).limit(1))[0];
+  const idLiga = entero(datosLiga?.id) ?? entero((tablas as { id?: unknown }).id);
+  const competitionId = yaEsta?.id ?? (idLiga !== null ? deEspn(idLiga) : deEspn(990000 + (entero(liga.split(".")[1]) ?? 0)));
   const temporada = entero(datosLiga?.season?.year) ?? entero(tablas.children?.[0]?.standings?.season) ?? ahora.getUTCFullYear();
 
   await db

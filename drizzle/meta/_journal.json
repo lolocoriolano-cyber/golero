@@ -246,6 +246,13 @@
       "when": 1796966857559,
       "tag": "0034_fichas_de_jugadores",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1796967876023,
+      "tag": "0035_descripcion_de_jugadores",
+      "breakpoints": true
     }
   ]
 }

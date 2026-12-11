@@ -18,7 +18,15 @@ import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { competitions, matches, standings, teams, teamVenues, teamWikidata } from "@/lib/db/schema";
 import { paisDelClub } from "@/lib/pais-club";
-import { encontrarClub, mismoPais, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
+import { cobertura, encontrarClub, mismoPais, resumenWikipedia, type Elegido } from "@/lib/wikidata-clubes";
+
+/**
+ * Clubes que la búsqueda confunde con otro más conocido del mismo nombre: el
+ * nombre de la API (sin tildes, en minúsculas) → su id de Wikidata.
+ */
+const FIJOS: Array<[RegExp, string]> = [
+  [/^estudiantes( de)? caseros$|^estudiantes \(ba\)$|^estudiantes ba$|^ca estudiantes$/, "Q2333719"],
+];
 
 /**
  * Cuándo se mejoró la búsqueda (otros nombres y desempate por cantidad de
@@ -81,11 +89,35 @@ export async function completarWikidata(cantidad = 3, hastaMs = Number.POSITIVE_
     const pais = paisClub ?? t.paisEstadio;
     const estadio = mismoPais(paisClub, t.paisEstadio) ? t.estadio : null;
     let c: Elegido | null = null;
+    const llano = t.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const fijo = FIJOS.find(([re]) => re.test(llano))?.[1];
     try {
-      c = await encontrarClub(t.name, pais, estadio);
+      c = fijo ? { qid: fijo, fundacion: null, estadio: null, inauguracion: null } : await encontrarClub(t.name, pais, estadio);
     } catch (e) {
       console.error("wikidata", t.name, e);
       continue; // falla pasajera: se reintenta en la próxima vuelta
+    }
+    // Un mismo club de Wikidata no puede ser dos equipos: si otro ya lo tiene,
+    // se lo queda el que tiene el nombre más parecido y el otro queda sin vincular.
+    if (c && !fijo) {
+      const otros = await db
+        .select({ teamId: teamWikidata.teamId, name: teams.name })
+        .from(teamWikidata)
+        .innerJoin(teams, eq(teams.id, teamWikidata.teamId))
+        .where(and(eq(teamWikidata.qid, c.qid), sql`${teamWikidata.teamId} <> ${t.id}`));
+      if (otros.length > 0) {
+        const nombres = c.nombres ?? [];
+        const mio = cobertura(t.name, nombres);
+        const suyo = Math.max(...otros.map((o) => cobertura(o.name, nombres)));
+        if (mio > suyo) {
+          await db
+            .update(teamWikidata)
+            .set({ qid: null, description: null, wikiUrl: null, founded: null, venueName: null, venueOpened: null, checkedAt: ahora })
+            .where(inArray(teamWikidata.teamId, otros.map((o) => o.teamId)));
+        } else {
+          c = null;
+        }
+      }
     }
     const fila = {
       teamId: t.id,

@@ -185,5 +185,23 @@ export function puesto(p: string | null | undefined): string | null {
   if (t.startsWith("defender")) return "Defensor";
   if (t.startsWith("midfielder")) return "Mediocampista";
   if (t.startsWith("forward") || t.startsWith("attacker")) return "Delantero";
+  // Puestos detallados de la ficha del jugador («Centre-Back», «Left Winger»…).
+  const detallados: Array<[RegExp, string]> = [
+    [/centre-?back|center-?back/, "Defensor central"],
+    [/left-?back/, "Lateral izquierdo"],
+    [/right-?back/, "Lateral derecho"],
+    [/defensive midfield/, "Mediocampista defensivo"],
+    [/attacking midfield/, "Mediocampista ofensivo"],
+    [/central midfield/, "Mediocampista central"],
+    [/left midfield/, "Volante izquierdo"],
+    [/right midfield/, "Volante derecho"],
+    [/left winger/, "Extremo izquierdo"],
+    [/right winger/, "Extremo derecho"],
+    [/centre-?forward|center-?forward/, "Centrodelantero"],
+    [/second striker/, "Segundo delantero"],
+    [/striker/, "Delantero"],
+    [/sweeper/, "Líbero"],
+  ];
+  for (const [re, es] of detallados) if (re.test(t)) return es;
   return p;
 }

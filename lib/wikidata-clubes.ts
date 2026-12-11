@@ -32,7 +32,7 @@ async function pedir(url: string): Promise<unknown> {
   return res.json();
 }
 
-async function sparql(consulta: string): Promise<Array<Record<string, { value: string }>>> {
+export async function sparql(consulta: string): Promise<Array<Record<string, { value: string }>>> {
   const r = (await pedir(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(consulta)}`)) as {
     results?: { bindings?: Array<Record<string, { value: string }>> };
   };
@@ -104,7 +104,7 @@ type Candidato = {
 };
 
 /** Lo que se guarda: el club y el estadio elegido. */
-export type Elegido = { qid: string; fundacion: string | null; estadio: string | null; inauguracion: string | null };
+export type Elegido = { qid: string; fundacion: string | null; estadio: string | null; inauguracion: string | null; nombres?: string[] };
 
 async function datosDe(qids: string[]): Promise<Candidato[]> {
   if (qids.length === 0) return [];
@@ -244,6 +244,23 @@ function elegirEstadio(c: Candidato, estadioApi: string | null): Estadio | null 
   return [...c.estadios].sort((a, b) => (b.inauguracion ?? "").localeCompare(a.inauguracion ?? ""))[0] ?? null;
 }
 
+/**
+ * Cuánto del nombre de Wikidata cubre el nombre de la API (0 a 1): sirve para
+ * decidir, entre dos equipos que apuntan al mismo club, cuál es de verdad
+ * («Estudiantes L.P.» cubre más de «Estudiantes de La Plata» que «Estudiantes»).
+ */
+export function cobertura(nombreApi: string, nombres: string[]): number {
+  const api = palabras(nombreApi.replace(/\./g, " "));
+  let mejor = 0;
+  for (const n of nombres) {
+    const lista = [...palabras(n)];
+    if (lista.length === 0) continue;
+    const tiene = lista.filter((p) => api.has(p) || [...api].some((a) => a.length <= 2 && p.startsWith(a))).length;
+    mejor = Math.max(mejor, tiene / lista.length);
+  }
+  return mejor;
+}
+
 export async function encontrarClub(nombre: string, pais: string | null, estadioApi: string | null): Promise<Elegido | null> {
   if (!pais) return null;
   const candidatos = await datosDe(await buscar(nombre));
@@ -280,6 +297,7 @@ export async function encontrarClub(nombre: string, pais: string | null, estadio
   const nombreEstadio = estadio?.nombres.find((n) => /[áéíóúñ]|estadio/i.test(n)) ?? estadio?.nombres[0] ?? null;
   return {
     qid: elegido.qid,
+    nombres: elegido.nombres,
     fundacion: elegido.fundacion,
     estadio: nombreEstadio,
     inauguracion: estadio?.inauguracion ?? null,
