@@ -92,13 +92,42 @@ const normal = (s?: string | null) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-/** Edad cumplida hoy, con fecha «YYYY-MM-DD». */
+const MESES: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+/**
+ * Fecha de la API en cualquiera de sus formatos («2026-07-17», «17/07/2026»,
+ * «Jul 17, 2026») → [año, mes, día], o null.
+ */
+export function partesFecha(f?: string | null): [number, number, number] | null {
+  if (!f) return null;
+  let m = f.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  m = f.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})/);
+  if (m) return [Number(m[3]), Number(m[2]), Number(m[1])];
+  m = f.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m && MESES[m[1].toLowerCase()]) return [Number(m[3]), MESES[m[1].toLowerCase()], Number(m[2])];
+  m = f.match(/(\d{4})/);
+  return m ? [Number(m[1]), 1, 1] : null;
+}
+
+/** «17/7/2026» para mostrar. */
+export function fechaCorta(f?: string | null): string | null {
+  const p = partesFecha(f);
+  return p ? `${p[2]}/${p[1]}/${p[0]}` : (f ?? null);
+}
+
+const ordenable = (f?: string | null) => {
+  const p = partesFecha(f);
+  return p ? p[0] * 10000 + p[1] * 100 + p[2] : 0;
+};
+
+/** Edad cumplida hoy. */
 export function edad(fecha?: string | null): number | null {
-  const m = fecha?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return null;
+  const p = partesFecha(fecha);
+  if (!p) return null;
   const hoy = new Date();
-  let a = hoy.getUTCFullYear() - Number(m[1]);
-  if (hoy.getUTCMonth() + 1 < Number(m[2]) || (hoy.getUTCMonth() + 1 === Number(m[2]) && hoy.getUTCDate() < Number(m[3]))) a--;
+  let a = hoy.getUTCFullYear() - p[0];
+  if (hoy.getUTCMonth() + 1 < p[1] || (hoy.getUTCMonth() + 1 === p[1] && hoy.getUTCDate() < p[2])) a--;
   return a;
 }
 
@@ -108,30 +137,44 @@ export type EtapaCarrera = { club: string; desde: string | null; hasta: string |
 export function carrera(p: Perfil): EtapaCarrera[] {
   const tr = leer<Transfer>(p.transfers)
     .filter((t) => t.to && t.transferDate)
-    .sort((a, b) => (a.transferDate ?? "").localeCompare(b.transferDate ?? ""));
+    .sort((a, b) => ordenable(a.transferDate) - ordenable(b.transferDate));
+  const anio = (f?: string) => (partesFecha(f)?.[0] ?? null)?.toString() ?? null;
   const porClub = new Map(leer<PorClub>(p.perClub).map((c) => [normal(c.club), c]));
   const etapas: EtapaCarrera[] = [];
   if (tr[0]?.from && !/without club|retired|career break/i.test(tr[0].from)) {
-    etapas.push({ club: tr[0].from, desde: null, hasta: tr[0].transferDate!.slice(0, 4), tipo: null });
+    etapas.push({ club: tr[0].from, desde: null, hasta: anio(tr[0].transferDate), tipo: null });
   }
   tr.forEach((t, i) => {
     if (/without club|retired|career break/i.test(t.to ?? "")) return;
     const sig = tr[i + 1];
     etapas.push({
       club: t.to!,
-      desde: t.transferDate!.slice(0, 4),
-      hasta: sig ? sig.transferDate!.slice(0, 4) : null,
+      desde: anio(t.transferDate),
+      hasta: sig ? anio(sig.transferDate) : null,
       tipo: /loan/i.test(t.type ?? "") && !/end of loan/i.test(t.type ?? "") ? "Préstamo" : null,
     });
   });
+  // Dos etapas seguidas en el mismo club (préstamo y después compra) son una sola.
+  const unidas: EtapaCarrera[] = [];
   for (const e of etapas) {
-    const s = porClub.get(normal(e.club));
-    if (s) {
+    const ant = unidas[unidas.length - 1];
+    if (ant && normal(ant.club) === normal(e.club)) {
+      ant.hasta = e.hasta;
+      if (!e.tipo) ant.tipo = null;
+    } else unidas.push({ ...e });
+  }
+  // Partidos y goles por club: totales de la API, en la etapa más reciente de cada club.
+  const usados = new Set<string>();
+  for (const e of [...unidas].reverse()) {
+    const k = normal(e.club);
+    const s = porClub.get(k);
+    if (s && !usados.has(k)) {
+      usados.add(k);
       e.partidos = s.gamesPlayed;
       e.goles = s.goals;
     }
   }
-  return etapas.reverse();
+  return unidas.reverse();
 }
 
 /** Nombres con que la API puede llamar a cada competición que tiene lista de campeones. */

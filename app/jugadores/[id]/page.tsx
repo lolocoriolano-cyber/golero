@@ -6,7 +6,7 @@ import { LogoCopa } from "@/components/Campeones";
 import { db } from "@/lib/db";
 import { teamPlayers, teams } from "@/lib/db/schema";
 import { logoDeCompeticion, nombreDeCompeticion } from "@/lib/campeones";
-import { carrera, edad, perfilDeJugador, titulosDelJugador, type TituloJugador } from "@/lib/jugadores/perfil";
+import { carrera, edad, fechaCorta, perfilDeJugador, titulosDelJugador, type TituloJugador } from "@/lib/jugadores/perfil";
 import { listCompetitions } from "@/lib/queries";
 import { competitions as semilla } from "@/lib/site";
 import { pais, puesto } from "@/lib/traducir";
@@ -35,10 +35,7 @@ export async function generateMetadata({ params }: Props) {
   return { title: g?.name ?? "Jugador" };
 }
 
-const fecha = (f?: string | null) => {
-  const m = f?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : (f ?? null);
-};
+const fecha = fechaCorta;
 
 function Dato({ titulo, valor }: { titulo: string; valor?: string | null }) {
   return (
