@@ -6,6 +6,7 @@ import "@fontsource/space-grotesk/700.css";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { AvisoDesafio } from "@/components/amigos/AvisoDesafio";
+import { AvisoRegistro } from "@/components/AvisoRegistro";
 import { Pie } from "@/components/Pie";
 import { BottomNav } from "@/components/NavLinks";
 import { SITE_URL } from "@/lib/site";
@@ -83,6 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Pie />
         <BottomNav />
         <AvisoDesafio />
+        <AvisoRegistro />
       </body>
     </html>
   );
