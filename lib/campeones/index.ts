@@ -1,0 +1,77 @@
+/**
+ * Campeones de cada competición y títulos de cada club. Los datos salen de
+ * lib/campeones/datos.json (lo arma scripts/campeones.ts desde Wikidata y las
+ * listas manuales de Wikipedia); acá solo se leen y se vinculan con los
+ * equipos de Golero.
+ */
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { teams, teamWikidata } from "@/lib/db/schema";
+import { competitions as semilla } from "@/lib/site";
+import datos from "./datos.json";
+import type { Edicion, ListaCampeones } from "./tipos";
+
+const LISTAS = (datos as { generado: string; competiciones: Record<string, ListaCampeones> }).competiciones;
+export const CAMPEONES_GENERADO = (datos as { generado: string }).generado;
+
+export function campeonesDe(slug: string): ListaCampeones | undefined {
+  const l = LISTAS[slug];
+  return l && l.ediciones.length > 0 ? l : undefined;
+}
+
+export type EdicionVinculada = Edicion & { teamId?: number };
+
+/**
+ * Le pone a cada campeón el id de su equipo en Golero, si lo tenemos: clubes
+ * por su id de Wikidata; selecciones por el nombre del país.
+ */
+export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinculada[]> {
+  try {
+    const qids = [...new Set(ediciones.map((e) => e.q).filter((q): q is string => Boolean(q)))];
+    const porQid = new Map<string, number>();
+    if (qids.length > 0) {
+      const filas = await db
+        .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid })
+        .from(teamWikidata)
+        .where(inArray(teamWikidata.qid, qids));
+      for (const f of filas) if (f.qid) porQid.set(f.qid, f.teamId);
+    }
+    const paises = [...new Set(ediciones.map((e) => e.p).filter((p): p is string => Boolean(p)))];
+    const porPais = new Map<string, number>();
+    if (paises.length > 0) {
+      const filas = await db
+        .select({ id: teams.id, name: teams.name })
+        .from(teams)
+        .where(and(eq(teams.kind, "national"), inArray(teams.name, paises)));
+      for (const f of filas) porPais.set(f.name, f.id);
+    }
+    return ediciones.map((e) => ({ ...e, teamId: (e.q && porQid.get(e.q)) || (e.p && porPais.get(e.p)) || undefined }));
+  } catch (err) {
+    console.error("[campeones:vincular]", err instanceof Error ? err.message : err);
+    return ediciones;
+  }
+}
+
+export type TitulosDeCompeticion = {
+  slug: string;
+  nombre: string;
+  ediciones: Edicion[];
+  fuente: ListaCampeones["fuente"];
+  url: string;
+};
+
+/**
+ * Títulos de un equipo, por competición, contados desde las listas de
+ * campeones (así la página del club y la de la liga nunca se contradicen).
+ * Se buscan por su id de Wikidata o, si es una selección, por el país.
+ */
+export function titulosDe(equipo: { qid?: string | null; pais?: string | null }): TitulosDeCompeticion[] {
+  const salida: TitulosDeCompeticion[] = [];
+  for (const c of semilla) {
+    const lista = LISTAS[c.slug];
+    if (!lista) continue;
+    const suyas = lista.ediciones.filter((e) => (equipo.qid && e.q === equipo.qid) || (equipo.pais && e.p === equipo.pais));
+    if (suyas.length > 0) salida.push({ slug: c.slug, nombre: c.name, ediciones: suyas, fuente: lista.fuente, url: lista.url });
+  }
+  return salida.sort((a, b) => b.ediciones.length - a.ediciones.length);
+}

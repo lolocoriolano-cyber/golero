@@ -1,5 +1,7 @@
 import { esDeEspn } from "@/lib/espn";
 import Link from "next/link";
+import { ListaDeCampeones } from "@/components/Campeones";
+import { campeonesDe, vincularEquipos } from "@/lib/campeones";
 import { notFound } from "next/navigation";
 import { CalendarioPorDia } from "@/components/Calendario";
 import { CuadroView } from "@/components/Cuadro";
@@ -42,6 +44,8 @@ export default async function Page({ params }: Props) {
     listCompetitions(),
   ]);
   const cargadas = new Set(todas.map((c) => c.slug));
+  const campeones = campeonesDe(comp.slug);
+  const campeonesVinculados = campeones ? await vincularEquipos(campeones.ediciones) : [];
 
   // Colores de clasificación y descenso, calculados acá (en el servidor)
   // con el nombre completo de cada tabla.
@@ -104,6 +108,13 @@ export default async function Page({ params }: Props) {
               </li>
             ))}
           </ul>
+        )}
+      </Card>
+      <Card title="Campeones">
+        {campeones ? (
+          <ListaDeCampeones lista={campeones} ediciones={campeonesVinculados} />
+        ) : (
+          <NoData>Todavía no tenemos la lista de campeones de esta competición.</NoData>
         )}
       </Card>
       <div className="mt-2 flex items-baseline justify-between gap-2">

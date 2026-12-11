@@ -251,3 +251,19 @@ consultas costó y qué falló. La tabla `api_budget` lleva la cuenta del día.
 Sin dinero ni mercado. Primero se elige una de 5 formaciones (`FORMACIONES` en `reglas.ts`); equipo de 11 más DT: al tocar un lugar vacío se sortean 5 opciones del puesto (`lib/fantasy/fantasy.ts`, `ofertasDe`), con probabilidad que cae rápido con la media (`pesoMedia`), y quedan guardadas en el equipo hasta que se elige; lo elegido es fijo (solo se puede borrar todo). Los jugadores y sus puestos salen de las formaciones reales (`team_players`); la **media (60 a 99) la calcula Golero** (nivel del club/liga + cuánto juega). Los DT son una lista de Golero (`lib/fantasy/dts.ts`) con valoración estimada. **Química** (0 a 3 por titular, 33 el equipo): por liga, 1 (solo), 2 (dos titulares de su liga) o 3 (tres o más); +1 por compañero de club (hasta +2); +1 si el DT es de su liga o del país de su club. Las 5 opciones salen al azar, de Europa y Sudamérica y de ligas distintas. **Valoración final** = promedio de media + química, más un aporte del DT; se guarda en `fantasy_teams.points` para el ranking.
 
 **Torneo offline** (`/minijuegos/fantasy/torneo`, `lib/fantasy/torneo.ts`): con el equipo completo, 2 partidos de fase inicial (clasifica con 3 puntos o más), octavos, cuartos, semifinal y final contra equipos históricos (`historicos.ts`: nombre, año y valoración estimada por Golero). Resultado simulado por diferencia de valoración; penales si hay empate en eliminación. Empezar el torneo cuesta 1 ficha (`cobrarFicha`, misma transacción que crea el torneo); salir campeón da 3 (`acreditarFichasTx`, una sola vez al registrar el resultado). Al empezar el torneo el equipo se vacía (formación incluida) y no hay botón de borrar. El ranking sale de `fantasy_resultados`. Tablas: `fantasy_teams`, `fantasy_torneos`, `fantasy_resultados`. (`fantasy_settled` quedó sin uso.) Próximas etapas: duelos online con amigos y ligas de amigos.
+
+## Campeones y títulos
+
+Cada liga tiene una sección «Campeones» y cada club o selección un apartado
+«Títulos». Los títulos se cuentan desde las mismas listas de campeones, así las
+dos páginas nunca se contradicen.
+
+- Los datos están en `lib/campeones/datos.json`; las páginas no consultan nada afuera.
+- Los arma `NODE_USE_ENV_PROXY=1 npx tsx scripts/campeones.ts`: toma de Wikidata los
+  ganadores de cada temporada y, para las competiciones con huecos o errores en
+  Wikidata, usa las listas de Wikipedia de `lib/campeones/manual.json` (cada una
+  con la dirección de su página). Las correcciones a mano de Wikidata están al
+  final del script (`QUITAR`, `NOTAS`).
+- El campeón se vincula con su club en Golero por el id de Wikidata
+  (`team_wikidata.qid`); las selecciones, por el nombre del país.
+- Hay que volver a correrlo al terminar las temporadas para sumar los campeones nuevos.

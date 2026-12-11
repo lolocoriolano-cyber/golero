@@ -1,5 +1,7 @@
 import { paisDelClub } from "@/lib/pais-club";
 import Link from "next/link";
+import { ListaDeTitulos } from "@/components/Campeones";
+import { titulosDe } from "@/lib/campeones";
 import { pais, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
@@ -37,6 +39,7 @@ export default async function Page({ params }: Props) {
   // Para los clubes, el país de su liga nacional: la API pone «World» a muchos.
   const paisMostrado = t.kind === "national" ? t.countryName : ((await paisDelClub(id)) ?? estadio?.country ?? t.countryName);
   const esClub = t.kind !== "national";
+  const titulos = titulosDe({ qid: wiki?.qid, pais: esClub ? null : t.name });
 
   return (
     <div className="flex flex-col gap-4">
@@ -100,6 +103,12 @@ export default async function Page({ params }: Props) {
           <p className="mt-3 text-xs text-mut">El estadio aparece cuando se carga el detalle de su último partido de local.</p>
         )}
       </Card>
+
+      {titulos.length > 0 && (
+        <Card title="Títulos">
+          <ListaDeTitulos titulos={titulos} />
+        </Card>
+      )}
 
       <Card title="Posición en sus competiciones">
         {posiciones.length === 0 ? (
