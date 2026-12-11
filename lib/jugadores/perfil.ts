@@ -7,7 +7,7 @@
  * competición en esa temporada con el equipo que salió campeón. Por eso solo
  * aparecen las competiciones y temporadas que la API tiene en sus estadísticas.
  */
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { apiGet } from "@/lib/api/client";
 import { db } from "@/lib/db";
 import { playerProfiles, teams, teamWikidata } from "@/lib/db/schema";
@@ -15,6 +15,7 @@ import { listasDeCampeones } from "@/lib/campeones";
 import type { Edicion } from "@/lib/campeones/tipos";
 import { competitions as semilla } from "@/lib/site";
 import { resumenWikipedia, sparql } from "@/lib/wikidata-clubes";
+import { limpiarNombre, parecido } from "@/lib/jugadores/clubes";
 
 const VIGENCIA_MS = 7 * 24 * 60 * 60 * 1000;
 const DESDE_DESCRIPCIONES = new Date("2026-12-11T07:00:00Z");
@@ -166,7 +167,7 @@ export function edad(fecha?: string | null): number | null {
   return a;
 }
 
-export type EtapaCarrera = { club: string; desde: string | null; hasta: string | null; tipo: string | null; partidos?: number; goles?: number };
+export type EtapaCarrera = { club: string; base: string; categoria: "Juveniles" | "Reserva" | null; desde: string | null; hasta: string | null; tipo: string | null; partidos?: number; goles?: number };
 
 /** La carrera, armada con las transferencias en orden: cada club desde que llegó hasta que se fue. */
 export function carrera(p: Perfil): EtapaCarrera[] {
@@ -177,16 +178,17 @@ export function carrera(p: Perfil): EtapaCarrera[] {
   const porClub = new Map(leer<PorClub>(p.perClub).map((c) => [normal(c.club), c]));
   const etapas: EtapaCarrera[] = [];
   if (tr[0]?.from && !/without club|retired|career break/i.test(tr[0].from)) {
-    etapas.push({ club: tr[0].from, desde: null, hasta: anio(tr[0].transferDate), tipo: null });
+    etapas.push({ club: tr[0].from, ...limpiarNombre(tr[0].from), desde: null, hasta: anio(tr[0].transferDate), tipo: null });
   }
   tr.forEach((t, i) => {
     if (/without club|retired|career break/i.test(t.to ?? "")) return;
     const sig = tr[i + 1];
     etapas.push({
       club: t.to!,
+      ...limpiarNombre(t.to!),
       desde: anio(t.transferDate),
       hasta: sig ? anio(sig.transferDate) : null,
-      tipo: /loan/i.test(t.type ?? "") && !/end of loan/i.test(t.type ?? "") ? "Préstamo" : null,
+      tipo: /end of loan/i.test(t.type ?? "") ? "Vuelta de préstamo" : /loan/i.test(t.type ?? "") ? "Préstamo" : null,
     });
   });
   // Dos etapas seguidas en el mismo club (préstamo y después compra) son una sola.
@@ -195,18 +197,29 @@ export function carrera(p: Perfil): EtapaCarrera[] {
     const ant = unidas[unidas.length - 1];
     if (ant && normal(ant.club) === normal(e.club)) {
       ant.hasta = e.hasta;
-      if (!e.tipo) ant.tipo = null;
+      if (!e.tipo || e.tipo === "Vuelta de préstamo") ant.tipo = null;
     } else unidas.push({ ...e });
   }
-  // Partidos y goles por club: totales de la API, en la etapa más reciente de cada club.
+  // Partidos y goles por club: totales de la API (nombres completos, como
+  // «Paris Saint-Germain»), en la etapa más reciente del primer equipo de ese club.
   const usados = new Set<string>();
+  const clubes = [...porClub.values()];
   for (const e of [...unidas].reverse()) {
-    const k = normal(e.club);
-    const s = porClub.get(k);
-    if (s && !usados.has(k)) {
+    if (e.categoria) continue;
+    let mejor: PorClub | undefined;
+    let puntos = 0;
+    for (const c of clubes) {
+      const p = normal(c.club) === normal(e.base) ? 2 : parecido(e.base, c.club ?? "");
+      if (p > puntos) {
+        puntos = p;
+        mejor = c;
+      }
+    }
+    const k = normal(mejor?.club);
+    if (mejor && puntos >= 0.34 && !usados.has(k)) {
       usados.add(k);
-      e.partidos = s.gamesPlayed;
-      e.goles = s.goals;
+      e.partidos = mejor.gamesPlayed;
+      e.goles = mejor.goals;
     }
   }
   return unidas.reverse();
@@ -220,10 +233,10 @@ const NOMBRES_API: Record<string, string[]> = {
   "conference-league": ["UEFA Europa Conference League", "UEFA Conference League"],
   "nations-league": ["UEFA Nations League"],
   "copa-de-la-liga-profesional": ["Copa de la Liga Profesional"],
-  "supercopa-argentina": ["Supercopa Argentina"],
+  "supercopa-argentina": ["Supercopa Argentina", "Supercopa"],
   "trofeo-de-campeones": ["Trofeo de Campeones"],
   "supercopa-internacional": ["Supercopa Internacional"],
-  "supercopa-espana": ["Supercopa de Espana", "Super Cup Spain"],
+  "supercopa-espana": ["Supercopa de Espana", "Super Cup Spain", "Supercopa"],
   "supercopa-italia": ["Supercoppa Italiana", "Super Cup Italy"],
   "supercopa-alemania": ["DFL Supercup", "Super Cup Germany"],
   "community-shield": ["Community Shield", "FA Community Shield"],
@@ -239,23 +252,23 @@ function nombresDe(slug: string): string[] {
 
 export type TituloJugador = { slug: string; edicion: Edicion; club: string };
 
-/** Años de una temporada de la API: «2023/2024» → 2024; «2024» → 2024 (y 2025 para las que cruzan el año). */
-function aniosDe(season?: string): number[] {
-  if (!season) return [];
+/**
+ * Años de una temporada de la API: «20/21» o «2020/2021» → inicio 2020, fin
+ * 2021; «2024» → 2024 y 2024. Las listas por temporada («2020-21») se comparan
+ * con el fin; las de un año («2020»: supercopas, Mundial de Clubes), con el inicio.
+ */
+function aniosDe(season?: string): { ini: number; fin: number } | null {
+  if (!season) return null;
+  const siglo = (y: number) => (y < 100 ? (y > 50 ? 1900 : 2000) + y : y);
   const m = season.match(/(\d{2,4})\s*[/-]\s*(\d{2,4})/);
-  if (m) {
-    let y = Number(m[2]);
-    if (y < 100) y += 2000;
-    return [y];
-  }
+  if (m) return { ini: siglo(Number(m[1])), fin: siglo(Number(m[2])) };
   const y = Number(season.match(/\d{4}/)?.[0]);
-  return y ? [y, y + 1] : [];
+  return y ? { ini: y, fin: y } : null;
 }
 
 /** Títulos: temporadas en que jugó para el equipo que salió campeón de esa competición. */
 export async function titulosDelJugador(p: Perfil): Promise<TituloJugador[]> {
   const stats = leer<PorCompeticion>(p.perCompetition).filter((s) => (s.gamesPlayed ?? 0) > 0 && s.league && s.club);
-  if (stats.length === 0) return [];
   const listas = listasDeCampeones();
   // Club de la API → id de Wikidata, por los equipos que Golero ya tiene.
   const nombresClub = [...new Set(stats.map((s) => s.club!))];
@@ -276,15 +289,14 @@ export async function titulosDelJugador(p: Perfil): Promise<TituloJugador[]> {
   for (const s of stats) {
     const liga = normal(s.league);
     const anios = aniosDe(s.season);
+    if (!anios) continue;
     const qid = qidDe.get(s.club!);
     const club = normal(s.club);
     for (const [slug, lista] of Object.entries(listas)) {
       const nombres = nombresPorSlug.get(slug)!;
       if (!nombres.some((n) => n === liga || (n.length >= 12 && liga.includes(n)))) continue;
       for (const e of lista.ediciones) {
-        if (!anios.includes(e.a)) continue;
-        // Si la temporada de la API cruza el año, solo sirve el segundo año para listas por temporada («2023-24»).
-        if (!/\//.test(s.season ?? "") && e.a !== anios[0] && !e.t.includes("-")) continue;
+        if (e.a !== (e.t.includes("-") ? anios.fin : anios.ini)) continue;
         const mismo = (qid && e.q === qid) || normal(e.c) === club || (e.p && normal(e.p) === club);
         if (!mismo) continue;
         const k = `${slug}|${e.t}|${e.c}`;
@@ -293,6 +305,32 @@ export async function titulosDelJugador(p: Perfil): Promise<TituloJugador[]> {
         out.push({ slug, edicion: e, club: s.club! });
       }
     }
+  }
+  // Selección: la API no trae sus partidos en las estadísticas, así que se
+  // miran las formaciones guardadas de Mundial, Copa América, Eurocopa,
+  // Nations League y Finalissima en las que estuvo (titular o suplente).
+  try {
+    const patron = `%"id":${p.playerId},%`;
+    const filas = (await db.execute(sql`
+      SELECT c.slug AS slug, YEAR(m.kickoff_at) AS y, t.name AS equipo
+      FROM match_lineups ml
+      JOIN matches m ON m.id = ml.match_id
+      JOIN competitions c ON c.id = m.competition_id
+      JOIN teams t ON t.id = ml.team_id
+      WHERE c.slug IN ('mundial', 'eurocopa', 'copa-america', 'nations-league', 'finalissima')
+        AND (ml.titulares LIKE ${patron} OR ml.suplentes LIKE ${patron})
+      GROUP BY c.slug, YEAR(m.kickoff_at), t.name`)) as unknown as Array<Array<{ slug: string; y: number; equipo: string }>>;
+    for (const f of filas[0] ?? []) {
+      const lista = listas[f.slug];
+      const e = lista?.ediciones.find((x) => x.p && normal(x.p) === normal(f.equipo) && x.a === Number(f.y));
+      if (!e) continue;
+      const k = `${f.slug}|${e.t}|${e.c}`;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      out.push({ slug: f.slug, edicion: e, club: f.equipo });
+    }
+  } catch (e) {
+    console.error("[jugador:seleccion]", e instanceof Error ? e.message : e);
   }
   return out.sort((a, b) => b.edicion.a - a.edicion.a);
 }

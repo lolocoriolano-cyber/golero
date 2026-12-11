@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { inArray, eq, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { Card, Escudo, NoData, PageTitle } from "@/components/ui";
 import { LogoCopa } from "@/components/Campeones";
 import { db } from "@/lib/db";
-import { teamPlayers, teams } from "@/lib/db/schema";
+import { teamPlayers } from "@/lib/db/schema";
 import { logoDeCompeticion, nombreDeCompeticion } from "@/lib/campeones";
 import { carrera, edad, fechaCorta, perfilDeJugador, titulosDelJugador, type TituloJugador } from "@/lib/jugadores/perfil";
 import { listCompetitions } from "@/lib/queries";
+import { resolverClubes, type ClubResuelto } from "@/lib/jugadores/clubes";
 import { competitions as semilla } from "@/lib/site";
 import { pais, puesto } from "@/lib/traducir";
 
@@ -46,29 +47,19 @@ function Dato({ titulo, valor }: { titulo: string; valor?: string | null }) {
   );
 }
 
-/** Equipos de Golero con esos nombres, para poner escudo y enlace. */
-async function equiposPorNombre(nombres: string[]) {
-  if (nombres.length === 0) return new Map<string, { id: number; logo: string | null }>();
-  try {
-    const f = await db.select({ id: teams.id, name: teams.name, logo: teams.logoUrl }).from(teams).where(inArray(teams.name, nombres));
-    return new Map(f.map((x) => [x.name, { id: x.id, logo: x.logo }]));
-  } catch {
-    return new Map<string, { id: number; logo: string | null }>();
-  }
-}
-
-function Club({ nombre, equipos }: { nombre: string; equipos: Map<string, { id: number; logo: string | null }> }) {
+function Club({ nombre, equipos, categoria }: { nombre: string; equipos: Map<string, ClubResuelto>; categoria?: string | null }) {
   const e = equipos.get(nombre);
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Escudo src={e?.logo ?? null} alt={nombre} size={20} />
+      <Escudo src={e?.logo ?? null} alt={nombre} size={22} />
       {e ? (
         <Link href={`/equipos/${e.id}`} className="truncate hover:text-acc">
-          {nombre}
+          {e.nombre}
         </Link>
       ) : (
         <span className="truncate">{nombre}</span>
       )}
+      {categoria && <span className="shrink-0 text-xs text-mut">({categoria.toLowerCase()})</span>}
     </span>
   );
 }
@@ -93,7 +84,14 @@ export default async function Page({ params }: Props) {
 
   const etapas = carrera(perfil);
   const titulos = await titulosDelJugador(perfil);
-  const equipos = await equiposPorNombre([...new Set([...etapas.map((e) => e.club), ...titulos.map((t) => t.club), perfil.currentClub ?? ""])].filter(Boolean));
+  // Escudos: los clubes de la carrera se buscan por su nombre sin «U19»/«II»
+  // (el juvenil y la reserva llevan el escudo del club).
+  const resueltos = await resolverClubes([...etapas.map((e) => e.base), ...titulos.map((t) => t.club), perfil.currentClub ?? ""]);
+  const equipos = new Map(resueltos);
+  for (const e of etapas) {
+    const r = resueltos.get(e.base);
+    if (r) equipos.set(e.club, r);
+  }
   const logosBase = new Map((await listCompetitions()).map((c) => [c.slug, c.logoUrl]));
   const porCompeticion = new Map<string, TituloJugador[]>();
   for (const t of titulos) porCompeticion.set(t.slug, [...(porCompeticion.get(t.slug) ?? []), t]);
@@ -166,7 +164,7 @@ export default async function Page({ params }: Props) {
           <ul>
             {etapas.map((e, i) => (
               <li key={`${e.club}-${i}`} className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-0">
-                <Club nombre={e.club} equipos={equipos} />
+                <Club nombre={e.club} equipos={equipos} categoria={e.categoria} />
                 <span className="shrink-0 text-right text-mut tabular-nums">
                   {e.desde ?? "…"}–{e.hasta ?? "hoy"}
                   {e.tipo ? ` · ${e.tipo}` : ""}
@@ -203,13 +201,17 @@ export default async function Page({ params }: Props) {
                       </span>
                       <span className="font-display text-lg font-bold tabular-nums text-acc">{ts.length}</span>
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-mut">
+                    <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-mut">
                       {ts
                         .slice()
                         .sort((a, b) => a.edicion.a - b.edicion.a)
-                        .map((t) => `${t.edicion.t} (${t.club})`)
-                        .join(" · ")}
-                    </p>
+                        .map((t) => (
+                          <li key={`${t.edicion.t}-${t.club}`} className="flex items-center gap-1">
+                            <Escudo src={equipos.get(t.club)?.logo ?? null} alt={t.club} size={14} />
+                            {t.edicion.t}
+                          </li>
+                        ))}
+                    </ul>
                   </li>
                 );
               })}
