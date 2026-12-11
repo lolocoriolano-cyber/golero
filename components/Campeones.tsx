@@ -97,7 +97,7 @@ export function ListaDeTitulos({ titulos }: { titulos: TitulosDeCompeticion[] })
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-mut">
-        {total} {total === 1 ? "título" : "títulos"} en las competiciones que sigue Golero.
+        {total} {total === 1 ? "título" : "títulos"}: ligas, copas nacionales e internacionales y supercopas.
       </p>
       <ul className="flex flex-col">
         {titulos.map((t) => (
