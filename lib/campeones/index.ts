@@ -10,6 +10,7 @@ import { teams, teamWikidata } from "@/lib/db/schema";
 import { competitions as semilla } from "@/lib/site";
 import datos from "./datos.json";
 import type { Edicion, ListaCampeones } from "./tipos";
+import { claveDe, escudosGuardados } from "./escudos";
 
 const LISTAS = (datos as { generado: string; competiciones: Record<string, ListaCampeones> }).competiciones;
 export const CAMPEONES_GENERADO = (datos as { generado: string }).generado;
@@ -47,12 +48,16 @@ export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinc
       for (const f of filas) porPais.set(f.name, { id: f.id, logo: f.logo });
     }
     // Si el club está en Golero, se muestra con el mismo nombre que en el resto del sitio.
-    return ediciones.map((e) => {
+    const vinculadas: EdicionVinculada[] = ediciones.map((e) => {
       const club = e.q ? porQid.get(e.q) : undefined;
       if (club) return { ...e, c: club.name, teamId: club.id, logo: club.logo };
       const sel = e.p ? porPais.get(e.p) : undefined;
       return sel ? { ...e, teamId: sel.id, logo: sel.logo } : e;
     });
+    // Los que no están en Golero: el escudo que se buscó en la API (champion_crests).
+    const faltan = vinculadas.filter((e) => !e.logo);
+    const guardados = await escudosGuardados([...new Set(faltan.map(claveDe))]);
+    return vinculadas.map((e) => (e.logo ? e : { ...e, logo: guardados.get(claveDe(e)) ?? null }));
   } catch (err) {
     console.error("[campeones:vincular]", err instanceof Error ? err.message : err);
     return ediciones;
@@ -84,4 +89,23 @@ export function titulosDe(equipo: { qid?: string | null; pais?: string | null })
     if (suyas.length > 0) salida.push({ slug, nombre: lista.nombre && !conPagina.has(slug) ? lista.nombre : nombre, conPagina: conPagina.has(slug), ediciones: suyas, fuente: lista.fuente, url: lista.url });
   }
   return salida.sort((a, b) => b.ediciones.length - a.ediciones.length);
+}
+
+/** Todas las listas, para calcular títulos de jugadores. */
+export function listasDeCampeones(): Record<string, ListaCampeones> {
+  return LISTAS;
+}
+
+/** Nombre para mostrar de cualquier competición con lista de campeones. */
+export function nombreDeCompeticion(slug: string): string {
+  return semilla.find((c) => c.slug === slug)?.name ?? LISTAS[slug]?.nombre ?? slug;
+}
+
+import logosCopas from "./logos.json";
+/**
+ * Logo o foto del trofeo de cada copa: el guardado en /public/logos/copas, el
+ * propio de lib/site.ts o, si no hay, el que trae la API (`deLaBase`).
+ */
+export function logoDeCompeticion(slug: string, deLaBase?: Map<string, string | null>): string | null {
+  return (logosCopas as Record<string, string>)[slug] ?? semilla.find((c) => c.slug === slug)?.logo ?? deLaBase?.get(slug) ?? null;
 }

@@ -239,6 +239,13 @@
       "when": 1796862161337,
       "tag": "0033_picadito_lugares",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796966857559,
+      "tag": "0034_fichas_de_jugadores",
+      "breakpoints": true
     }
   ]
 }

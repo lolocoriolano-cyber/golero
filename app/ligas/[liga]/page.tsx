@@ -1,7 +1,7 @@
 import { esDeEspn } from "@/lib/espn";
 import Link from "next/link";
 import { ListaDeCampeones } from "@/components/Campeones";
-import { campeonesDe, vincularEquipos } from "@/lib/campeones";
+import { campeonesDe, logoDeCompeticion, vincularEquipos } from "@/lib/campeones";
 import { notFound } from "next/navigation";
 import { competitions as semilla } from "@/lib/site";
 import { CalendarioPorDia } from "@/components/Calendario";
@@ -45,20 +45,24 @@ export default async function Page({ params }: Props) {
     // Todavía sin datos de la API, pero con su lista de campeones.
     const semillaComp = semilla.find((c) => c.slug === liga);
     const lista = campeonesDe(liga);
-    if (!semillaComp || !lista) notFound();
-    const vinculados = await vincularEquipos(lista.ediciones);
+    if (!semillaComp) notFound();
+    const vinculados = lista ? await vincularEquipos(lista.ediciones) : [];
     const todasSolo = await listCompetitions();
     return (
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          {semillaComp.logo && <LogoCompeticion src={semillaComp.logo} size={36} />}
+          {logoDeCompeticion(liga) && <LogoCompeticion src={logoDeCompeticion(liga)} size={36} />}
           <PageTitle>{semillaComp.name}</PageTitle>
         </div>
         <OpcionesLiga actual={liga} cargadas={conCampeones(todasSolo)} />
-        <Card title="Campeones">
-          <ListaDeCampeones lista={lista} ediciones={vinculados} />
+        {lista && (
+          <Card title="Campeones">
+            <ListaDeCampeones lista={lista} ediciones={vinculados} />
+          </Card>
+        )}
+        <Card title="Partidos">
+          <NoData>Los partidos aparecen cuando se carguen desde nuestro proveedor de datos.</NoData>
         </Card>
-        <p className="text-sm text-mut">Los partidos aparecen cuando se carguen desde nuestro proveedor de datos.</p>
       </div>
     );
   }
@@ -89,7 +93,7 @@ export default async function Page({ params }: Props) {
     <div className="flex flex-col gap-4">
       <div>
         <div className="flex items-center gap-3">
-          {comp.logoUrl && <LogoCompeticion src={comp.logoUrl} size={36} />}
+          {(comp.logoUrl || logoDeCompeticion(comp.slug)) && <LogoCompeticion src={comp.logoUrl || logoDeCompeticion(comp.slug)} size={36} />}
           <PageTitle>{comp.name}</PageTitle>
         </div>
         {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}

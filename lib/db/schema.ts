@@ -768,3 +768,47 @@ export const picaditoLugares = mysqlTable(
   },
   (t) => [primaryKey({ columns: [t.codigo, t.lugar] }), index("picadito_lugares_user_idx").on(t.userId)],
 );
+
+/**
+ * Ficha de cada jugador, tal como la da la API (/players/{id} y
+ * /players/{id}/statistics): nacimiento, club actual, transferencias y
+ * estadísticas por temporada. Se pide la primera vez que alguien abre el perfil
+ * y se renueva cada siete días.
+ */
+export const playerProfiles = mysqlTable("player_profiles", {
+  playerId: int("player_id").primaryKey(),
+  name: varchar("name", { length: 120 }),
+  fullName: varchar("full_name", { length: 160 }),
+  photo: varchar("photo", { length: 400 }),
+  birthDate: varchar("birth_date", { length: 20 }),
+  birthPlace: varchar("birth_place", { length: 160 }),
+  citizenship: varchar("citizenship", { length: 160 }),
+  position: varchar("position", { length: 60 }),
+  height: varchar("height", { length: 20 }),
+  foot: varchar("foot", { length: 20 }),
+  currentClub: varchar("current_club", { length: 120 }),
+  joinedAt: varchar("joined_at", { length: 20 }),
+  contractExpiry: varchar("contract_expiry", { length: 20 }),
+  /** JSON: transferencias [{ from, to, season, transferDate, type, fee }]. */
+  transfers: text("transfers"),
+  /** JSON: estadísticas por competición y temporada. */
+  perCompetition: text("per_competition"),
+  /** JSON: estadísticas por club. */
+  perClub: text("per_club"),
+  fetchedAt: datetime("fetched_at", { mode: "date" }).notNull(),
+  error: varchar("error", { length: 200 }),
+});
+
+/**
+ * Escudos de campeones que no son equipos de Golero (clubes de otras ligas o
+ * que ya no existen): se buscan por nombre en la API una sola vez. `clave` es
+ * el id de Wikidata del campeón o «n:» + su nombre. `logo` nulo: se buscó y no
+ * hubo un equipo con ese nombre exacto.
+ */
+export const championCrests = mysqlTable("champion_crests", {
+  clave: varchar("clave", { length: 140 }).primaryKey(),
+  nombre: varchar("nombre", { length: 160 }).notNull(),
+  logo: varchar("logo", { length: 400 }),
+  teamId: int("team_id"),
+  checkedAt: datetime("checked_at", { mode: "date" }).notNull(),
+});

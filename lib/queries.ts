@@ -935,3 +935,38 @@ export function historialEntre(a: number, b: number, excluir: number, limite = 1
     return [...porId.values()].sort((x, y) => y.fecha.getTime() - x.fecha.getTime()).slice(0, limite);
   });
 }
+
+/** Competiciones de selecciones: si un equipo jugó en alguna, es una selección. */
+const COMPETICIONES_DE_SELECCIONES = ["mundial", "eurocopa", "copa-america", "nations-league", "repechaje-mundial"];
+
+/**
+ * ¿Es una selección? La API no siempre lo marca (`kind`), así que también
+ * cuenta haber jugado un Mundial, una Eurocopa, una Copa América o la Nations League.
+ */
+export function esSeleccion(teamId: number, kind: string | null) {
+  if (kind === "national") return Promise.resolve(true);
+  return safe("es-seleccion", false, async () => {
+    const filas = await db
+      .select({ id: matches.id })
+      .from(matches)
+      .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+      .where(and(or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId)), inArray(competitions.slug, COMPETICIONES_DE_SELECCIONES)))
+      .limit(1);
+    return filas.length > 0;
+  });
+}
+
+/** Confederación de una selección, por las competiciones que jugó. */
+export function confederacionDe(teamId: number) {
+  return safe("confederacion", null as string | null, async () => {
+    const filas = await db
+      .selectDistinct({ slug: competitions.slug })
+      .from(matches)
+      .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+      .where(and(or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId)), inArray(competitions.slug, ["copa-america", "eurocopa", "nations-league"])));
+    const s = new Set(filas.map((f) => f.slug));
+    if (s.has("eurocopa") || s.has("nations-league")) return "UEFA";
+    if (s.has("copa-america")) return "Conmebol";
+    return null;
+  });
+}

@@ -87,9 +87,12 @@ export const competitions: SeedCompetition[] = [
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
   { slug: "recopa-sudamericana", logo: "/logos/recopa-sudamericana.png", name: "Recopa Sudamericana", area: "Sudamérica", apiQuery: "CONMEBOL Recopa", alias: ["Recopa Sudamericana", "Recopa"] },
   { slug: "supercopa-uefa", logo: "/logos/supercopa-uefa.png", name: "Supercopa de Europa", area: "Europa", apiQuery: "UEFA Super Cup", alias: ["Super Cup", "UEFA Supercup"] },
+  { slug: "mundial-de-clubes", name: "Mundial de Clubes", area: "Mundo", apiQuery: "FIFA Club World Cup", alias: ["Club World Cup", "FIFA Club World Cup"] },
   { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "FIFA Intercontinental Cup", alias: ["Intercontinental Cup", "Intercontinental", "Copa Intercontinental"], logo: "/logos/copa-intercontinental.svg" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
   { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188, edicionCada: 4, edicionBase: 2024 },
+  { slug: "nations-league", name: "UEFA Nations League", area: "Selecciones", apiQuery: "UEFA Nations League", alias: ["Nations League"] },
+  { slug: "repechaje-mundial", name: "Repechaje del Mundial", area: "Selecciones", apiQuery: "Intercontinental Play-offs", alias: ["World Cup - Qualification Intercontinental Play-offs", "World Cup - Qualification Intercontinental", "Inter-confederation play-offs"] },
   { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443, edicionCada: 4, edicionBase: 2024 },
 
   // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.

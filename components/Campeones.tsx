@@ -93,8 +93,15 @@ export function ListaDeCampeones({ lista, ediciones }: { lista: ListaCampeones; 
   );
 }
 
+/** Logo o foto de la copa, chiquito, junto al nombre de la competición. */
+export function LogoCopa({ src, alt, size = 28 }: { src?: string | null; alt: string; size?: number }) {
+  if (!src) return <span className="inline-block shrink-0" style={{ width: size, height: size }} aria-hidden />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt} width={size} height={size} loading="lazy" className="shrink-0 object-contain" style={{ width: size, height: size }} />;
+}
+
 /** Títulos de un club o selección, por competición. */
-export function ListaDeTitulos({ titulos }: { titulos: TitulosDeCompeticion[] }) {
+export function ListaDeTitulos({ titulos, logos }: { titulos: TitulosDeCompeticion[]; logos?: Record<string, string | null> }) {
   const total = titulos.reduce((s, t) => s + t.ediciones.length, 0);
   const fuentes = [...new Map(titulos.map((t) => [t.fuente, t])).values()];
   return (
@@ -105,7 +112,9 @@ export function ListaDeTitulos({ titulos }: { titulos: TitulosDeCompeticion[] })
       <ul className="flex flex-col">
         {titulos.map((t) => (
           <li key={t.slug} className="border-b border-line py-2 last:border-0">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+              <LogoCopa src={logos?.[t.slug]} alt={t.nombre} />
               {t.conPagina ? (
                 <Link href={`/ligas/${t.slug}`} className="font-medium hover:text-acc">
                   {t.nombre}
@@ -113,6 +122,7 @@ export function ListaDeTitulos({ titulos }: { titulos: TitulosDeCompeticion[] })
               ) : (
                 <span className="font-medium">{t.nombre}</span>
               )}
+              </span>
               <span className="font-display text-lg font-bold tabular-nums text-acc">{t.ediciones.length}</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-mut">

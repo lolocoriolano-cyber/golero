@@ -292,4 +292,11 @@ export const migraciones: Migracion[] = [
       "-- Eurocopa y Copa América: se pedían las temporadas 2026 y 2025, que vienen\n-- vacías. Ya se pide la edición 2024 (lib/site.ts, edicionCada); esto las marca\n-- como nunca intentadas para que el cron las cargue primero, sin esperar la rotación.\nUPDATE `competitions` SET `season` = NULL, `standings_synced_at` = NULL, `matches_synced_at` = NULL WHERE `slug` IN ('eurocopa', 'copa-america');",
     ],
   },
+  {
+    nombre: "0034_fichas_de_jugadores.sql",
+    sentencias: [
+      "CREATE TABLE `champion_crests` (\n\t`clave` varchar(140) NOT NULL,\n\t`nombre` varchar(160) NOT NULL,\n\t`logo` varchar(400),\n\t`team_id` int,\n\t`checked_at` datetime NOT NULL,\n\tCONSTRAINT `champion_crests_clave` PRIMARY KEY(`clave`)\n);",
+      "CREATE TABLE `player_profiles` (\n\t`player_id` int NOT NULL,\n\t`name` varchar(120),\n\t`full_name` varchar(160),\n\t`photo` varchar(400),\n\t`birth_date` varchar(20),\n\t`birth_place` varchar(160),\n\t`citizenship` varchar(160),\n\t`position` varchar(60),\n\t`height` varchar(20),\n\t`foot` varchar(20),\n\t`current_club` varchar(120),\n\t`joined_at` varchar(20),\n\t`contract_expiry` varchar(20),\n\t`transfers` text,\n\t`per_competition` text,\n\t`per_club` text,\n\t`fetched_at` datetime NOT NULL,\n\t`error` varchar(200),\n\tCONSTRAINT `player_profiles_player_id` PRIMARY KEY(`player_id`)\n);",
+    ],
+  },
 ];

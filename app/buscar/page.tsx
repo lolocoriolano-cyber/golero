@@ -74,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <ul>
             {res.players.map((j) => (
               <li key={j.playerId}>
-                <Link href={`/equipos/${j.teamId}`} className="flex items-center gap-2 py-2 text-sm hover:text-acc">
+                <Link href={`/jugadores/${j.playerId}`} className="flex items-center gap-2 py-2 text-sm hover:text-acc">
                   <Escudo src={j.teamLogo} alt={j.teamName} size={22} />
                   <span className="truncate">{j.name}</span>
                   <span className="truncate text-mut">

@@ -222,6 +222,14 @@ const QUITAR: Record<string, Array<{ t: string; q: string }>> = {
   laliga: [{ t: "2014-15", q: "Q8723" }], // el Betis ganó la Segunda, no la Primera
   bundesliga: [{ t: "2024-25", q: "Q97905919" }], // no es el primer equipo del Bayern
   eurocopa: [{ t: "2004", q: "Q267245" }], // Portugal fue subcampeón
+  "copa-america": [{ t: "1993", q: "Q212564" }], // Colombia no ganó en 1993: fue Argentina
+};
+/** Campeones que faltan en Wikidata, con su fuente. */
+const AGREGAR: Record<string, Edicion[]> = {
+  "copa-america": [
+    { t: "1993", a: 1993, c: "Argentina", q: "Q79800", p: "Argentina" }, // en.wikipedia.org/wiki/List_of_Copa_América_finals
+    { t: "1919", a: 1919, c: "Brasil", q: "Q83459", p: "Brazil" }, // en.wikipedia.org/wiki/1919_South_American_Championship
+  ],
 };
 const VERIFICADAS_COMPLETAS = new Set(["champions-league", "europa-league", "mundial", "eurocopa", "copa-america"]);
 const MARCAR_INCOMPLETAS = new Set(["copa-venezuela"]);
@@ -239,7 +247,9 @@ function corregir(slug: string, lista: ListaCampeones): ListaCampeones {
   const notas = NOTAS[slug] ?? {};
   const ediciones = lista.ediciones
     .filter((e) => !quitar.some((x) => x.t === e.t && x.q === e.q))
-    .map((e) => (notas[e.t] ? { ...e, n: notas[e.t] } : e));
+    .map((e) => (notas[e.t] ? { ...e, n: notas[e.t] } : e))
+    .concat(AGREGAR[slug] ?? [])
+    .sort((x, y) => y.a - x.a);
   const incompleta = VERIFICADAS_COMPLETAS.has(slug) ? false : MARCAR_INCOMPLETAS.has(slug) ? true : lista.incompleta;
   return { ...lista, ediciones, incompleta };
 }

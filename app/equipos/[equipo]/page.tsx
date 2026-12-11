@@ -1,11 +1,11 @@
 import { paisDelClub } from "@/lib/pais-club";
 import Link from "next/link";
 import { ListaDeTitulos } from "@/components/Campeones";
-import { titulosDe } from "@/lib/campeones";
+import { logoDeCompeticion, titulosDe } from "@/lib/campeones";
 import { pais, ronda } from "@/lib/traducir";
 import { notFound } from "next/navigation";
 import { Card, Escudo, MatchGroups, NoData, PageTitle } from "@/components/ui";
-import { hinchasDe, teamById, teamWiki, teamFinished, teamUpcoming, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
+import { confederacionDe, esSeleccion, hinchasDe, listCompetitions, teamById, teamWiki, teamFinished, teamUpcoming, teamScorers, teamSquad, teamStandings, teamVenue, type JugadorPlantel } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -37,9 +37,14 @@ export default async function Page({ params }: Props) {
   ]);
   const wiki = await teamWiki(id);
   // Para los clubes, el país de su liga nacional: la API pone «World» a muchos.
-  const paisMostrado = t.kind === "national" ? t.countryName : ((await paisDelClub(id)) ?? estadio?.country ?? t.countryName);
-  const esClub = t.kind !== "national";
+  const seleccion = await esSeleccion(id, t.kind);
+  const esClub = !seleccion;
+  // Selección: su país es su nombre (la API a veces pone el de la sede de un partido).
+  const paisMostrado = seleccion ? t.name : ((await paisDelClub(id)) ?? estadio?.country ?? t.countryName);
+  const confederacion = seleccion ? await confederacionDe(id) : null;
   const titulos = titulosDe({ qid: wiki?.qid, pais: esClub ? null : t.name });
+  const logosBase = new Map((await listCompetitions()).map((c) => [c.slug, c.logoUrl]));
+  const logosTitulos = Object.fromEntries(titulos.map((x) => [x.slug, logoDeCompeticion(x.slug, logosBase)]));
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,7 +53,7 @@ export default async function Page({ params }: Props) {
         <div>
           <PageTitle>{t.name}</PageTitle>
           <p className="text-sm text-mut">
-            {[pais(paisMostrado), t.kind === "club" ? "Club" : t.kind === "national" ? "Selección" : null].filter(Boolean).join(" · ") || "Sin datos de origen"}
+            {[pais(paisMostrado), seleccion ? "Selección" : t.kind === "club" ? "Club" : null].filter(Boolean).join(" · ") || "Sin datos de origen"}
           </p>
         </div>
       </div>
@@ -74,7 +79,17 @@ export default async function Page({ params }: Props) {
         </Card>
       )}
 
-      <Card title={esClub ? "Información del club" : "Información"}>
+      {seleccion ? (
+        <Card title="Información">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
+            <Dato titulo="País" valor={pais(paisMostrado)} />
+            <Dato titulo="Confederación" valor={confederacion} />
+            <Dato titulo="Títulos" valor={String(titulos.reduce((n, x) => n + x.ediciones.length, 0))} />
+            <Dato titulo="Hinchas en Golero" valor={String(hinchas)} href="/censo" />
+          </dl>
+        </Card>
+      ) : (
+      <Card title="Información del club">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
           <Dato titulo="País" valor={pais(paisMostrado)} />
           <Dato titulo="Ciudad" valor={estadio?.city} />
@@ -103,10 +118,11 @@ export default async function Page({ params }: Props) {
           <p className="mt-3 text-xs text-mut">El estadio aparece cuando se carga el detalle de su último partido de local.</p>
         )}
       </Card>
+      )}
 
       {titulos.length > 0 && (
         <Card title="Títulos">
-          <ListaDeTitulos titulos={titulos} />
+          <ListaDeTitulos titulos={titulos} logos={logosTitulos} />
         </Card>
       )}
 
@@ -141,7 +157,7 @@ export default async function Page({ params }: Props) {
       </Card>
 
       {goleadores.length > 0 && (
-        <Card title="Goleadores del club">
+        <Card title={esClub ? "Goleadores del club" : "Goleadores"}>
           <ol className="flex flex-col">
             {goleadores.map((g, i) => (
               <li key={g.playerName} className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0">
@@ -218,7 +234,7 @@ function Plantel({ jugadores }: { jugadores: JugadorPlantel[] }) {
                 <li key={j.playerId} className="flex items-center justify-between gap-2 border-b border-line py-1.5 text-sm last:border-0">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="w-6 shrink-0 text-right text-mut tabular-nums">{j.number ?? ""}</span>
-                    <span className="truncate">{j.name}</span>
+                    <Link href={`/jugadores/${j.playerId}`} className="truncate hover:text-acc">{j.name}</Link>
                   </span>
                   <span className="shrink-0 text-xs text-mut" title="Partidos como titular / convocado">
                     {j.titularidades} tit. · {j.convocatorias} conv.

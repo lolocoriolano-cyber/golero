@@ -4,6 +4,7 @@ import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
 import { actualizarNoticias } from "@/lib/noticias";
 import { completarDescripciones, completarWikidata } from "@/lib/wikidata";
+import { completarEscudosCampeones } from "@/lib/campeones/escudos";
 import { elegirTarea, repartoActual, TAREAS, type Tarea } from "@/lib/planificador";
 
 import { correr } from "@/lib/tareas";
@@ -117,6 +118,16 @@ export async function GET(req: Request) {
     }
   }
 
+  // Escudos de campeones que no son equipos de Golero (gasta unas pocas consultas por vuelta).
+  let escudos: Awaited<ReturnType<typeof completarEscudosCampeones>> | string | null = null;
+  if (pedida === "auto" && Date.now() - inicio < 70_000) {
+    try {
+      escudos = await completarEscudosCampeones(8);
+    } catch (e) {
+      escudos = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   // Titulares de los diarios (RSS), cada 20 minutos. No gasta consultas de Highlightly.
   let noticias: Awaited<ReturnType<typeof actualizarNoticias>> | string | null = null;
   if (pedida === "auto" && Date.now() - inicio < 75_000) {
@@ -136,6 +147,7 @@ export async function GET(req: Request) {
       espn,
       wikidata,
       descripciones,
+      escudos,
       noticias,
       quedan: await remaining(),
     });
