@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BotonesTareas, FormFichas } from "@/components/admin/FormsAdmin";
 import { Card, PageTitle } from "@/components/ui";
 import { adminActual } from "@/lib/admin";
+import { MINUTOS_CONECTADO, visitas } from "@/lib/visitas";
 import { cuentas, erroresRecientes, estadoCompeticiones, porTarea, resumen } from "@/lib/admin-datos";
 
 export const metadata = { title: "Administración", robots: { index: false, follow: false } };
@@ -27,19 +28,109 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   if (!(await adminActual())) notFound();
   const { q = "" } = await searchParams;
 
-  const [r, tareas, errores, lista, comps] = await Promise.all([
+  const [r, tareas, errores, lista, comps, v] = await Promise.all([
     resumen(),
     porTarea(),
     erroresRecientes(),
     cuentas(q),
     estadoCompeticiones(),
+    visitas().catch(() => null),
   ]);
+  const hace = (d: Date | string) => {
+    const s = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 1000));
+    return s < 60 ? `hace ${s} s` : `hace ${Math.round(s / 60)} min`;
+  };
+  const dur = (a: Date | string, b: Date | string) => {
+    const m = Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000);
+    return m < 1 ? "recién" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  };
   const usadas = Number(r.api?.usadas ?? 0);
   const limite = Number(r.api?.limite ?? 0);
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Administración</PageTitle>
+
+      {v ? (
+        <Card title={`Conectados ahora (${n(v.conectados.length)})`}>
+          <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+            <Dato titulo="Conectados ahora" valor={n(v.conectados.length)} detalle={`con la página abierta en los últimos ${MINUTOS_CONECTADO} min`} />
+            <Dato titulo="Visitantes hoy" valor={n(v.hoy)} detalle={`${n(v.paginasHoy)} páginas vistas`} />
+            <Dato titulo="Ayer" valor={n(v.ayer)} />
+            <Dato titulo="Últimos 7 días" valor={n(v.semana)} />
+            <Dato titulo="Últimos 30 días" valor={n(v.mes)} />
+          </div>
+          {v.conectados.length === 0 ? (
+            <p className="text-sm text-mut">Nadie conectado en este momento.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-mut">
+                    <th className="py-1 pr-3 font-normal">Quién</th>
+                    <th className="py-1 pr-3 font-normal">Está en</th>
+                    <th className="py-1 pr-3 font-normal">Dispositivo</th>
+                    <th className="py-1 pr-3 font-normal">Páginas</th>
+                    <th className="py-1 pr-3 font-normal">Tiempo</th>
+                    <th className="py-1 font-normal">Última señal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {v.conectados.map((c, i) => (
+                    <tr key={i} className="border-t border-line">
+                      <td className="py-1.5 pr-3">{c.usuario ?? <span className="text-mut">Visitante</span>}</td>
+                      <td className="max-w-[220px] truncate py-1.5 pr-3">
+                        {c.path ? <Link href={c.path} className="text-acc hover:underline">{c.path}</Link> : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-mut">{c.device ?? "—"}</td>
+                      <td className="py-1.5 pr-3 tabular-nums">{n(c.pages)}</td>
+                      <td className="py-1.5 pr-3 text-mut">{dur(c.firstAt, c.lastAt)}</td>
+                      <td className="py-1.5 text-mut">{hace(c.lastAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div>
+              <p className="mb-1 text-xs font-semibold text-mut">Visitantes por día (14 días)</p>
+              <table className="w-full text-sm">
+                <tbody>
+                  {v.porDia.map((d) => (
+                    <tr key={d.day} className="border-t border-line">
+                      <td className="py-1 pr-3">{d.day.split("-").reverse().slice(0, 2).join("/")}</td>
+                      <td className="py-1 pr-3 tabular-nums">{n(d.visitantes)} visitantes</td>
+                      <td className="py-1 pr-3 text-mut tabular-nums">{n(d.paginas)} páginas</td>
+                      <td className="py-1 text-mut tabular-nums">{n(d.conCuenta)} con cuenta</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-semibold text-mut">Páginas más visitadas hoy</p>
+              <table className="w-full text-sm">
+                <tbody>
+                  {v.paginas.map((p) => (
+                    <tr key={p.path} className="border-t border-line">
+                      <td className="max-w-[260px] truncate py-1 pr-3">
+                        <Link href={p.path} className="text-acc hover:underline">{p.path}</Link>
+                      </td>
+                      <td className="py-1 text-right tabular-nums">{n(p.visitantes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-mut">
+            Se cuenta desde que se agregó este contador. Cada navegador es un visitante (no se guarda la IP). Para ver gente nueva conectada, recargá la página.
+          </p>
+        </Card>
+      ) : (
+        <Card title="Conectados ahora"><p className="text-sm text-mut">Todavía no hay datos de visitas.</p></Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Dato titulo="Cuentas" valor={n(r.usuarios?.total)} detalle={`${n(r.usuarios?.hoy)} hoy · ${n(r.usuarios?.semana)} en 7 días`} />

@@ -313,4 +313,12 @@ export const migraciones: Migracion[] = [
       "-- Equipos distintos que habían quedado vinculados al mismo club de Wikidata\n-- (Estudiantes de Caseros con el de La Plata): se desvinculan todos los de cada\n-- grupo para que la búsqueda los vuelva a revisar, ahora con la regla de un\n-- club por equipo (lib/wikidata.ts).\nUPDATE `team_wikidata` tw JOIN (SELECT `qid` FROM `team_wikidata` WHERE `qid` IS NOT NULL GROUP BY `qid` HAVING COUNT(*) > 1) d ON tw.`qid` = d.`qid` SET tw.`qid` = NULL, tw.`description` = NULL, tw.`wiki_url` = NULL, tw.`founded` = NULL, tw.`venue_name` = NULL, tw.`venue_opened` = NULL, tw.`checked_at` = '2000-01-01 00:00:00', tw.`desc_checked_at` = NULL;",
     ],
   },
+  {
+    nombre: "0036_visitantes.sql",
+    sentencias: [
+      "CREATE TABLE `site_visitors` (\n\t`visitor_id` varchar(36) NOT NULL,\n\t`day` varchar(10) NOT NULL,\n\t`user_id` int,\n\t`first_at` datetime NOT NULL,\n\t`last_at` datetime NOT NULL,\n\t`path` varchar(190),\n\t`pages` int NOT NULL DEFAULT 1,\n\t`device` varchar(12),\n\tCONSTRAINT `site_visitors_visitor_id_day_pk` PRIMARY KEY(`visitor_id`,`day`)\n);",
+      "CREATE INDEX `site_visitors_last_idx` ON `site_visitors` (`last_at`);",
+      "CREATE INDEX `site_visitors_day_idx` ON `site_visitors` (`day`);",
+    ],
+  },
 ];

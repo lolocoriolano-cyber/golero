@@ -33,6 +33,10 @@ export default function Page() {
           No necesitás cuenta para ver partidos, tablas ni estadísticas. No te pedimos datos personales. Tu elección
           de tema claro u oscuro se guarda en tu propio navegador.
         </p>
+        <p className="mt-2">
+          Para saber cuánta gente visita la página y cuántos están conectados, tu navegador guarda un número al azar
+          y nos avisa qué página estás viendo mientras la tenés abierta. No guardamos tu IP ni nada que te identifique.
+        </p>
       </Seccion>
 
       <Seccion titulo="Si creás una cuenta">

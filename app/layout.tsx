@@ -7,6 +7,7 @@ import "./globals.css";
 import { Header } from "@/components/Header";
 import { AvisoDesafio } from "@/components/amigos/AvisoDesafio";
 import { AvisoRegistro } from "@/components/AvisoRegistro";
+import { Visitas } from "@/components/Visitas";
 import { Pie } from "@/components/Pie";
 import { BottomNav } from "@/components/NavLinks";
 import { SITE_URL } from "@/lib/site";
@@ -85,6 +86,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BottomNav />
         <AvisoDesafio />
         <AvisoRegistro />
+        <Visitas />
       </body>
     </html>
   );

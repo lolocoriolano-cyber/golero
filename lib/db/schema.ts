@@ -817,3 +817,24 @@ export const championCrests = mysqlTable("champion_crests", {
   teamId: int("team_id"),
   checkedAt: datetime("checked_at", { mode: "date" }).notNull(),
 });
+
+/**
+ * Visitantes de la página, para el panel de administración. Una fila por
+ * visitante y día (hora de Argentina). El visitante es un id al azar que
+ * guarda el navegador: no se guarda la IP ni nada que identifique a la persona.
+ * «Conectados ahora» son los que mandaron señal en los últimos minutos.
+ */
+export const siteVisitors = mysqlTable(
+  "site_visitors",
+  {
+    visitorId: varchar("visitor_id", { length: 36 }).notNull(),
+    day: varchar("day", { length: 10 }).notNull(),
+    userId: int("user_id"),
+    firstAt: datetime("first_at", { mode: "date" }).notNull(),
+    lastAt: datetime("last_at", { mode: "date" }).notNull(),
+    path: varchar("path", { length: 190 }),
+    pages: int("pages").notNull().default(1),
+    device: varchar("device", { length: 12 }),
+  },
+  (t) => [primaryKey({ columns: [t.visitorId, t.day] }), index("site_visitors_last_idx").on(t.lastAt), index("site_visitors_day_idx").on(t.day)],
+);
