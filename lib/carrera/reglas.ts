@@ -151,7 +151,38 @@ export type Carrera = {
   pendiente?: Pendiente | null;
   /** Lo que pasó en la última final que se terminó, para mostrarlo una vez. */
   ultimaFinal?: Final | null;
+  /** El club del contrato que acaba de terminar y si te dejan quedarte. */
+  clubActual?: ClubBase | null;
+  renovacion?: Renovacion | null;
 };
+
+/** Quedarse en el club al terminar el contrato: solo si rendiste en el último año. */
+export type Renovacion = { puede: boolean; anios: 1 | 2 | 3; motivo: string | null };
+
+/**
+ * Mal rendimiento = en el último año bajó tu valoración, o casi no aportaste
+ * (menos de 5 goles + asistencias en un jugador de campo, menos de 5 vallas
+ * invictas en un portero). Con mal rendimiento el club no te renueva.
+ */
+export function renovacionDe(c: Carrera, azar: Azar): Renovacion {
+  const ultimo = c.historia[c.historia.length - 1];
+  const anios = (Math.floor(azar() * 3) + 1) as 1 | 2 | 3;
+  if (!ultimo) return { puede: false, anios, motivo: null };
+  const portero = c.perfil.posicion === "portero";
+  if (ultimo.despues < ultimo.antes) {
+    return { puede: false, anios, motivo: `Tu valoración bajó de ${ultimo.antes} a ${ultimo.despues}: ${ultimo.club} no te renueva y tenés que irte.` };
+  }
+  if (portero ? ultimo.vallas < 5 : ultimo.goles + ultimo.asist < 5) {
+    return {
+      puede: false,
+      anios,
+      motivo: portero
+        ? `Solo ${ultimo.vallas} vallas invictas en el último año: ${ultimo.club} no te renueva y tenés que irte.`
+        : `Solo ${ultimo.goles + ultimo.asist} goles y asistencias en el último año: ${ultimo.club} no te renueva y tenés que irte.`,
+    };
+  }
+  return { puede: true, anios, motivo: null };
+}
 
 /** La temporada en pausa por una (o dos) finales que dependen de vos. */
 export type Pendiente = {
@@ -445,7 +476,10 @@ export function premiosDe(r: ResultadoTemporada, pos: Posicion, azar: Azar): Pre
   if (pos === "portero") {
     if (minutos >= 0.8 && vallas > Math.round(19.5 + normal(azar) * 2.5)) premios.push("guante");
   } else if (enEuropa && goles > Math.round(28 + normal(azar) * 3.5)) premios.push("bota");
-  if (despues >= 88) {
+  // 50 goles + asistencias en el año con más de 90 de valoración: Balón de Oro seguro.
+  if (pos !== "portero" && r.goles + r.asist >= 50 && despues > 90) {
+    premios.push("balon");
+  } else if (despues >= 88) {
     const puntos =
       despues +
       (trofeos.includes("champions") ? 3 : 0) +
@@ -466,9 +500,10 @@ export function premiosDe(r: ResultadoTemporada, pos: Posicion, azar: Azar): Pre
 
 
 /**
- * Arma las ofertas. A los 16 son tres clubes flojos de la B; después, cuatro
- * (cinco desde los 18) alrededor de lo que te corresponde: algunos por debajo,
- * uno justo y uno o dos más grandes. Cada una trae su contrato de 1 a 3 años.
+ * Arma las ofertas. A los 16 son dos clubes flojos de la B; después, tres
+ * (cuatro desde los 18) alrededor de lo que te corresponde: uno por debajo,
+ * uno justo y uno o dos más grandes. Además, al terminar un contrato podés
+ * quedarte en tu club si rendiste (ver `renovacionDe`). Cada una trae su contrato de 1 a 3 años.
  */
 export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[], azar: Azar, evitarId: number | null = null, pais: string | null = null): Oferta[] {
   const disponibles = pool.filter((c) => c.id !== evitarId);
@@ -488,14 +523,14 @@ export function armarOfertas(valoracion: number, edad: number, pool: ClubBase[],
     const propiosB = propios.filter((c) => LIGAS_B.has(c.slug));
     // 1) clubes de la B del país; 2) los más flojos del país; 3) los más flojos de todos.
     const flojos = propiosB.length >= 3 ? masFlojos(propiosB) : propios.length >= 3 ? masFlojos(propios) : masFlojos(disponibles);
-    const elegidos = barajar(flojos).slice(0, 3);
-    // Los tres primeros contratos tienen años distintos para que se pueda elegir.
+    const elegidos = barajar(flojos).slice(0, 2);
+    // Los primeros contratos tienen años distintos para que se pueda elegir.
     return elegidos.map((c, i) => ({ ...c, anios: ((i % 3) + 1) as 1 | 2 | 3 }));
   }
 
-  const cantidad = edad >= EDAD_MAS_CLUBES ? 5 : 4;
+  const cantidad = edad >= EDAD_MAS_CLUBES ? 4 : 3;
   const ideal = fuerzaIdeal(valoracion);
-  const objetivos = [ideal - 0.9, ideal - 0.3, ideal + 0.2, ideal + 0.7, ideal + 1.3].slice(0, cantidad);
+  const objetivos = [ideal - 0.6, ideal + 0.2, ideal + 0.7, ideal + 1.3].slice(0, cantidad);
   const usados = new Set<number>();
   const ofertas: Oferta[] = [];
   for (const objetivo of objetivos) {
@@ -548,6 +583,7 @@ export function firmar(c: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar)
     ...c,
     historia: [...c.historia],
     ofertas: null,
+    renovacion: null,
     clubes: c.clubes + 1,
     trofeos: { ...c.trofeos },
     premios: { ...c.premios },
@@ -575,9 +611,35 @@ function jugarContrato(sig: Carrera, oferta: Oferta, desde: number, pool: ClubBa
 
 function terminarContrato(sig: Carrera, oferta: Oferta, pool: ClubBase[], azar: Azar): Carrera {
   sig.pendiente = null;
-  if (sig.edad >= EDAD_RETIRO) sig.terminada = true;
-  else sig.ofertas = armarOfertas(sig.valoracion, sig.edad, pool, azar, oferta.id);
+  if (sig.edad >= EDAD_RETIRO) {
+    sig.terminada = true;
+    sig.clubActual = null;
+    sig.renovacion = null;
+  } else {
+    sig.ofertas = armarOfertas(sig.valoracion, sig.edad, pool, azar, oferta.id);
+    const { anios: _a, ...club } = oferta;
+    void _a;
+    sig.clubActual = club;
+    sig.renovacion = renovacionDe(sig, azar);
+  }
   return sig;
+}
+
+/** Te quedás en tu club: un contrato nuevo con los años que te ofrecieron. */
+export function quedarse(c: Carrera, pool: ClubBase[], azar: Azar): Carrera {
+  if (c.terminada || !c.ofertas || c.pendiente || !c.clubActual || !c.renovacion?.puede) return c;
+  const sig: Carrera = {
+    ...c,
+    historia: [...c.historia],
+    ofertas: null,
+    trofeos: { ...c.trofeos },
+    premios: { ...c.premios },
+    ultimaFinal: null,
+    renovacion: null,
+  };
+  // La fuerza del club puede haber cambiado: se toma la de ahora si sigue en el pool.
+  const hoy = pool.find((x) => x.id === c.clubActual!.id) ?? c.clubActual;
+  return jugarContrato(sig, { ...hoy, anios: c.renovacion.anios }, 0, pool, azar);
 }
 
 /** El rival de una final: un club fuerte de la misma zona, o una selección fuerte. */

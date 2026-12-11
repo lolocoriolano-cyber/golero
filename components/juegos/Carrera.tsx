@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { accionAbandonarCarrera, accionEmpezarCarrera, accionFirmarOferta, accionJugada } from "@/lib/carrera/acciones";
+import { accionAbandonarCarrera, accionEmpezarCarrera, accionFirmarOferta, accionJugada, accionQuedarse } from "@/lib/carrera/acciones";
 import { OPCIONES_ATAJAR_MANO_A_MANO, OPCIONES_MANO_A_MANO, type Final as TFinal, type Zona } from "@/lib/carrera/finales";
 import { EDAD_INICIAL, EDAD_RETIRO, PAISES, POSICIONES, TROFEOS, VALORACION_SELECCION, puntosCarrera, titulo, totalTrofeos, type Carrera as TCarrera, type Oferta, type Posicion, type Temporada } from "@/lib/carrera/reglas";
 
@@ -66,6 +66,30 @@ export function Carrera({ inicial }: { inicial: TCarrera | null }) {
             {c.historia.length === 0 ? `A los ${c.edad}, ¿dónde empezás?` : `Tenés ${c.edad} años: elegí tu próximo club`}
           </h2>
           {c.historia.length === 0 && c.aviso && <p className="text-xs text-mut">{c.aviso}</p>}
+          {c.clubActual && c.renovacion && (
+            c.renovacion.puede ? (
+              <button type="button" disabled={ocupado} onClick={() => correr(accionQuedarse)} className="flex items-center gap-3 rounded-[12px] border border-acc bg-card px-3 py-3 text-left hover:bg-[color:var(--card-2,transparent)] disabled:opacity-60">
+                {c.clubActual.escudo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={c.clubActual.escudo} alt="" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" />
+                ) : (
+                  <span className="h-10 w-10 shrink-0" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">Quedarme en {c.clubActual.nombre}</span>
+                  <span className="block truncate text-xs text-mut">Rendiste bien: el club te renueva el contrato</span>
+                </span>
+                <span className="shrink-0 rounded-[8px] bg-acc px-2 py-1 text-xs font-semibold text-bg">
+                  {c.renovacion.anios} {c.renovacion.anios === 1 ? "año" : "años"}
+                </span>
+              </button>
+            ) : (
+              <p className="rounded-[12px] border border-line bg-card px-3 py-3 text-sm">
+                <span className="font-semibold">No podés quedarte. </span>
+                <span className="text-mut">{c.renovacion.motivo}</span>
+              </p>
+            )
+          )}
           {c.ofertas?.map((o, i) => (
             <OfertaCard key={o.id} o={o} disabled={ocupado} onElegir={() => correr(() => accionFirmarOferta(i))} />
           ))}
@@ -94,7 +118,7 @@ function Inicio({ ocupado, error, onEmpezar }: { ocupado: boolean; error: string
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-mut">
-        Empezás a los {EDAD_INICIAL} con valoración 60 y tres ofertas de clubes de la B. Cada año jugás una temporada: goles, asistencias (o salvadas si sos portero), títulos y premios. Si llegás a {VALORACION_SELECCION} de valoración te convoca tu selección: Mundial, y Copa América o Eurocopa según tu país. Te retirás a los {EDAD_RETIRO}.
+        Empezás a los {EDAD_INICIAL} con valoración 60 y dos ofertas de clubes de la B. Al terminar cada contrato podés quedarte en tu club si rendiste bien; si no, tenés que irte. Con 50 goles y asistencias en un año y más de 90 de valoración, ganás el Balón de Oro. Cada año jugás una temporada: goles, asistencias (o salvadas si sos portero), títulos y premios. Si llegás a {VALORACION_SELECCION} de valoración te convoca tu selección: Mundial, y Copa América o Eurocopa según tu país. Te retirás a los {EDAD_RETIRO}.
       </p>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-semibold">Tu país</span>

@@ -1,14 +1,23 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { accionComenzar, type EstadoJuego } from "@/lib/juegos/acciones";
 import { DIFICULTADES } from "@/lib/juegos/reglas";
 
 const vacio: EstadoJuego = {};
 
-export function Comenzar({ fichas }: { fichas: number }) {
+export function Comenzar({ fichas, clubes = [] }: { fichas: number; clubes?: Array<{ nombre: string; partidos: number }> }) {
   const [estado, accion, pendiente] = useActionState(accionComenzar, vacio);
   const [dificultad, setDificultad] = useState(1);
+  const [club, setClub] = useState("");
+  // El último club elegido se recuerda en este navegador (después de cargar, para no romper la hidratación).
+  useEffect(() => {
+    try {
+      const guardado = localStorage.getItem("golero:resultado-club");
+      if (guardado) setClub(guardado);
+    } catch {}
+  }, []);
+  const clubValido = clubes.some((c) => c.nombre === club) ? club : "";
   const sinFichas = fichas < 1;
 
   return (
@@ -43,6 +52,35 @@ export function Comenzar({ fichas }: { fichas: number }) {
           ))}
         </div>
       </fieldset>
+
+      {clubes.length > 0 && (
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium">¿De qué club querés que salgan los partidos?</span>
+          <select
+            name="club"
+            value={clubValido}
+            onChange={(e) => {
+              setClub(e.target.value);
+              try {
+                localStorage.setItem("golero:resultado-club", e.target.value);
+              } catch {}
+            }}
+            className="h-11 rounded-[10px] border border-line bg-bg px-3 text-sm"
+          >
+            <option value="">Todos los clubes</option>
+            {clubes.map((c) => (
+              <option key={c.nombre} value={c.nombre}>
+                {c.nombre} ({c.partidos})
+              </option>
+            ))}
+          </select>
+          {clubValido && (
+            <span className="text-xs text-mut">
+              Primero salen partidos de {clubValido} en la dificultad elegida; si no quedan, de cualquier dificultad (el premio y el castigo son los del partido).
+            </span>
+          )}
+        </label>
+      )}
 
       {estado.error && (
         <p role="alert" className="rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-[color:var(--live,#FF8A7A)]">

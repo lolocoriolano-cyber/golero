@@ -115,17 +115,19 @@ export type InicioRonda = { ok: true; rondaId: number } | { ok: false; error: st
 export async function nuevaRonda(
   userId: number,
   dificultad: number,
+  /** Si se elige un club, solo salen partidos de ese club. */
+  club: string | null = null,
 ): Promise<InicioRonda> {
   if (![1, 2, 3].includes(dificultad)) return { ok: false, error: "Dificultad inválida." };
 
   const yaAbierta = await rondaAbierta(userId);
   if (yaAbierta) return { ok: true, rondaId: yaAbierta.rondaId };
 
-  const elegido = await elegirPartido(userId, dificultad);
+  const elegido = await elegirPartido(userId, dificultad, club);
   if (!elegido) {
     return {
       ok: false,
-      error: "No tenemos partidos cargados en esa dificultad todavía.",
+      error: club ? `No tenemos partidos cargados de ${club}.` : "No tenemos partidos cargados en esa dificultad todavía.",
     };
   }
 
@@ -139,8 +141,10 @@ export async function nuevaRonda(
     const res = await tx.insert(gameRounds).values({
       userId,
       juego: JUEGO,
-      triviaMatchId: elegido,
-      dificultad,
+      triviaMatchId: elegido.id,
+      // Con un club elegido puede tocar un partido de otra dificultad: se
+      // anota la del partido, que es la que define premio y castigo.
+      dificultad: elegido.dificultad,
       servidaEl: ahora,
       venceEl: vence,
     });
@@ -150,20 +154,43 @@ export async function nuevaRonda(
   });
 }
 
-/** Un partido al azar que el usuario no haya jugado. Si ya los jugó todos, repite. */
-async function elegirPartido(userId: number, dificultad: number): Promise<number | null> {
-
-  for (const evitarRepetidos of [true, false]) {
-    const sinRepetir = evitarRepetidos
-      ? sql`AND id NOT IN (SELECT trivia_match_id FROM game_rounds WHERE user_id = ${userId})`
-      : sql``;
-    const filas = await db.execute(
-      sql`SELECT id FROM trivia_matches WHERE dificultad = ${dificultad} ${sinRepetir} ORDER BY RAND() LIMIT 1`,
-    );
-    const lista = (filas as unknown as Array<Array<{ id: number }>>)[0] ?? [];
-    if (lista[0]?.id) return Number(lista[0].id);
+/**
+ * Un partido al azar que el usuario no haya jugado. Si ya los jugó todos,
+ * repite. Con un club elegido, primero busca en la dificultad pedida y, si
+ * de ese club no hay, en cualquiera.
+ */
+async function elegirPartido(userId: number, dificultad: number, club: string | null): Promise<{ id: number; dificultad: number } | null> {
+  const delClub = club ? sql`AND (equipo_a = ${club} OR equipo_b = ${club})` : sql``;
+  const niveles = club ? [true, false] : [true];
+  for (const mismaDificultad of niveles) {
+    const nivel = mismaDificultad ? sql`AND dificultad = ${dificultad}` : sql``;
+    for (const evitarRepetidos of [true, false]) {
+      const sinRepetir = evitarRepetidos
+        ? sql`AND id NOT IN (SELECT trivia_match_id FROM game_rounds WHERE user_id = ${userId})`
+        : sql``;
+      const filas = await db.execute(
+        sql`SELECT id, dificultad FROM trivia_matches WHERE 1 = 1 ${nivel} ${delClub} ${sinRepetir} ORDER BY RAND() LIMIT 1`,
+      );
+      const lista = (filas as unknown as Array<Array<{ id: number; dificultad: number }>>)[0] ?? [];
+      if (lista[0]?.id) return { id: Number(lista[0].id), dificultad: Number(lista[0].dificultad) };
+    }
   }
   return null;
+}
+
+/** Los clubes con al menos `minimo` partidos cargados, para elegir de cuál jugar. */
+export async function clubesConPartidos(minimo = 5): Promise<Array<{ nombre: string; partidos: number }>> {
+  const filas = await db.execute(sql`
+    SELECT equipo AS nombre, COUNT(*) AS partidos FROM (
+      SELECT equipo_a AS equipo FROM trivia_matches
+      UNION ALL
+      SELECT equipo_b AS equipo FROM trivia_matches
+    ) t
+    GROUP BY equipo
+    HAVING COUNT(*) >= ${minimo}
+    ORDER BY equipo`);
+  const lista = (filas as unknown as Array<Array<{ nombre: string; partidos: number }>>)[0] ?? [];
+  return lista.map((f) => ({ nombre: String(f.nombre), partidos: Number(f.partidos) }));
 }
 
 /** Corrige la respuesta y mueve el ELO. */

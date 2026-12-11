@@ -2,7 +2,6 @@ import Link from "next/link";
 import { RankingLateral } from "@/components/juegos/RankingLateral";
 import { Card, PageTitle } from "@/components/ui";
 import { usuarioActual } from "@/lib/cuentas/sesion";
-import { JUEGOS_OPCIONES } from "@/lib/juegos/opciones-reglas";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
 
 export const metadata = { title: "Minijuegos" };
@@ -53,7 +52,7 @@ export default async function Page() {
         </Card>
         <Card title="Carrera de futbolista" href="/minijuegos/carrera">
           <p className="text-sm text-mut">
-            Elegí país, posición y dorsal. Empezás a los 16 en un club de la B, ganás ligas, copas, Balón de Oro y Bota o Guante de Oro, y desde 83 de valoración te convoca tu selección al Mundial. Te retirás a los 36.
+            Elegí país, posición y dorsal. Empezás a los 16 en un club de la B, ganás ligas, copas, Balón de Oro y Bota o Guante de Oro, y desde 83 de valoración te convoca tu selección al Mundial. Al terminar cada contrato podés quedarte en tu club si rendiste bien. Con 50 goles y asistencias en un año y más de 90 de valoración ganás el Balón de Oro. Te retirás a los 36.
           </p>
           <p className="mt-3 text-sm text-mut">Gratis y sin gastar fichas. Tiene su ranking.</p>
           <Link href="/minijuegos/carrera" className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg">
@@ -61,24 +60,10 @@ export default async function Page() {
           </Link>
         </Card>
 
-        {JUEGOS_OPCIONES.map((j) => (
-          <Card key={j.id} title={j.nombre} href={`/minijuegos/${j.id}`}>
-            <p className="text-sm text-mut">{j.resumen}</p>
-            <p className="mt-3 text-sm text-mut">
-              {j.segundos} segundos por pregunta · +{j.premio} / −{j.castigo} ELO · 1 ficha
-            </p>
-            <Link
-              href={`/minijuegos/${j.id}`}
-              className="mt-4 flex h-11 items-center justify-center rounded-[10px] bg-acc px-4 text-sm font-semibold text-bg"
-            >
-              Jugar
-            </Link>
-          </Card>
-        ))}
 
         <p className="text-sm text-mut">
-          Las fichas son las mismas para todos los juegos. Cada juego tiene su propio ELO y su propio
-          ranking; el de la derecha es el de «Adiviná el resultado».
+          Las fichas son las mismas para todos los juegos. Cada juego tiene su propio ranking; el de la
+          derecha es el de «Adiviná el resultado».
         </p>
       </div>
 

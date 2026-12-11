@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { careerResults, careerRuns } from "@/lib/db/schema";
 import { nombreSirve } from "@/lib/duelos/reglas";
-import { carreraNueva, firmar, jugarMomento, opcionesPendientes, FUERZA_LIGA, fuerzaClub, PAIS_DE_LIGA, paisDe, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
+import { carreraNueva, firmar, quedarse, jugarMomento, opcionesPendientes, FUERZA_LIGA, fuerzaClub, PAIS_DE_LIGA, paisDe, puntosCarrera, totalTrofeos, type Carrera, type ClubBase, type Perfil, type Zona } from "./reglas";
 
 const ZONA_EU = new Set(["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "champions-league", "europa-league"]);
 const zonaDe = (slug: string): Zona => {
@@ -73,7 +73,7 @@ export async function empezarCarrera(userId: number, perfil: Perfil): Promise<{ 
   const pool = await poolDeClubes();
   if (pool.length < MIN_CLUBES) return { ok: false, error: "Todavía no hay suficientes clubes cargados para armar la carrera. Probá más tarde." };
   const c = carreraNueva(perfil, pool, Math.random);
-  if (!c.ofertas || c.ofertas.length < 3) return { ok: false, error: "No se pudieron armar ofertas de clubes." };
+  if (!c.ofertas || c.ofertas.length < 2) return { ok: false, error: "No se pudieron armar ofertas de clubes." };
   await guardar(userId, c, false);
   return { ok: true, carrera: c };
 }
@@ -86,6 +86,18 @@ export async function firmarOferta(userId: number, indice: number): Promise<{ ok
 
   const pool = await poolDeClubes();
   const sig = firmar(c, oferta, pool, Math.random);
+  if (!sig.terminada && !sig.pendiente && (!sig.ofertas || sig.ofertas.length === 0)) return { ok: false, error: "No se pudieron armar nuevas ofertas." };
+  await registrar(userId, sig);
+  return { ok: true, carrera: sig };
+}
+
+/** Te quedás en tu club al terminar el contrato (si tu rendimiento lo permite). */
+export async function quedarseEnClub(userId: number): Promise<{ ok: true; carrera: Carrera } | { ok: false; error: string }> {
+  const c = await carreraActual(userId);
+  if (!c || c.terminada || !c.ofertas || !c.clubActual) return { ok: false, error: "No hay un club en el que quedarte." };
+  if (!c.renovacion?.puede) return { ok: false, error: c.renovacion?.motivo ?? "Tu club no te renueva: tenés que elegir otro." };
+  const pool = await poolDeClubes();
+  const sig = quedarse(c, pool, Math.random);
   if (!sig.terminada && !sig.pendiente && (!sig.ofertas || sig.ofertas.length === 0)) return { ok: false, error: "No se pudieron armar nuevas ofertas." };
   await registrar(userId, sig);
   return { ok: true, carrera: sig };

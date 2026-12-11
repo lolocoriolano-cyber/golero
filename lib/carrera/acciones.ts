@@ -2,7 +2,7 @@
 
 import { usuarioActual } from "@/lib/cuentas/sesion";
 import { perfilValido, type Carrera } from "./reglas";
-import { abandonarCarrera, empezarCarrera, firmarOferta, jugarJugada } from "./carrera";
+import { abandonarCarrera, empezarCarrera, firmarOferta, jugarJugada, quedarseEnClub } from "./carrera";
 
 type Res = { ok: true; carrera: Carrera | null } | { ok: false; error: string };
 
@@ -33,4 +33,10 @@ export async function accionJugada(eleccion: string): Promise<Res> {
   if (!yo) return { ok: false, error: "Tu sesión venció. Volvé a ingresar." };
   if (typeof eleccion !== "string" || eleccion.length > 20) return { ok: false, error: "Jugada inválida." };
   return jugarJugada(yo.id, eleccion);
+}
+
+export async function accionQuedarse(): Promise<Res> {
+  const yo = await usuarioActual();
+  if (!yo) return { ok: false, error: "Tu sesión venció. Volvé a ingresar." };
+  return quedarseEnClub(yo.id);
 }

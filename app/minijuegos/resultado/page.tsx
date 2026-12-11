@@ -7,6 +7,7 @@ import { usuarioActual } from "@/lib/cuentas/sesion";
 import { FUENTES } from "@/lib/juegos/partidos-historicos";
 import {
   cerrarVencidas,
+  clubesConPartidos,
   cuantosPartidos,
   puntajeDe,
   rondaAbierta,
@@ -50,10 +51,11 @@ export default async function Page() {
     );
   }
 
-  const [total, puntaje, ultima] = await Promise.all([
+  const [total, puntaje, ultima, clubes] = await Promise.all([
     cuantosPartidos(),
     puntajeDe(usuario.id),
     ultimaJugada(usuario.id),
+    clubesConPartidos(),
   ]);
   const acierto = puntaje.jugadas > 0 ? Math.round((puntaje.aciertos / puntaje.jugadas) * 100) : null;
 
@@ -105,7 +107,7 @@ export default async function Page() {
         {total === 0 ? (
           <NoData>Todavía no hay partidos cargados para preguntar.</NoData>
         ) : (
-          <Comenzar fichas={usuario.estado.fichas} />
+          <Comenzar fichas={usuario.estado.fichas} clubes={clubes} />
         )}
       </Card>
 
