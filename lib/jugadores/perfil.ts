@@ -205,7 +205,7 @@ export function carrera(p: Perfil): EtapaCarrera[] {
   const usados = new Set<string>();
   const clubes = [...porClub.values()];
   for (const e of [...unidas].reverse()) {
-    if (e.categoria) continue;
+    if (e.categoria || e.tipo === "Vuelta de préstamo") continue;
     let mejor: PorClub | undefined;
     let puntos = 0;
     for (const c of clubes) {
@@ -249,6 +249,9 @@ function nombresDe(slug: string): string[] {
   const c = semilla.find((x) => x.slug === slug);
   return [c?.apiQuery, c?.name, ...(c?.alias ?? []), ...(NOMBRES_API[slug] ?? [])].filter((x): x is string => Boolean(x)).map(normal);
 }
+
+/** Copas cuya lista usa el año de la final aunque la temporada cruce el año (la Copa de Francia 2021 es la de 2020/21). */
+const AÑO_DE_LA_FINAL = new Set(["coupe-de-france", "carabao-cup", "copa-del-rey", "dfb-pokal", "coppa-italia", "taca-de-portugal", "knvb-beker"]);
 
 export type TituloJugador = { slug: string; edicion: Edicion; club: string };
 
@@ -296,7 +299,7 @@ export async function titulosDelJugador(p: Perfil): Promise<TituloJugador[]> {
       const nombres = nombresPorSlug.get(slug)!;
       if (!nombres.some((n) => n === liga || (n.length >= 12 && liga.includes(n)))) continue;
       for (const e of lista.ediciones) {
-        if (e.a !== (e.t.includes("-") ? anios.fin : anios.ini)) continue;
+        if (e.a !== (e.t.includes("-") || AÑO_DE_LA_FINAL.has(slug) ? anios.fin : anios.ini)) continue;
         const mismo = (qid && e.q === qid) || normal(e.c) === club || (e.p && normal(e.p) === club);
         if (!mismo) continue;
         const k = `${slug}|${e.t}|${e.c}`;
