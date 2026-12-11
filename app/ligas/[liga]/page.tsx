@@ -50,7 +50,10 @@ export default async function Page({ params }: Props) {
     const todasSolo = await listCompetitions();
     return (
       <div className="flex flex-col gap-4">
-        <PageTitle>{semillaComp.name}</PageTitle>
+        <div className="flex items-center gap-3">
+          {semillaComp.logo && <LogoCompeticion src={semillaComp.logo} size={36} />}
+          <PageTitle>{semillaComp.name}</PageTitle>
+        </div>
         <OpcionesLiga actual={liga} cargadas={conCampeones(todasSolo)} />
         <Card title="Campeones">
           <ListaDeCampeones lista={lista} ediciones={vinculados} />

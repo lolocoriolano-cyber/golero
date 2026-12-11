@@ -19,7 +19,7 @@ export function campeonesDe(slug: string): ListaCampeones | undefined {
   return l && l.ediciones.length > 0 ? l : undefined;
 }
 
-export type EdicionVinculada = Edicion & { teamId?: number };
+export type EdicionVinculada = Edicion & { teamId?: number; logo?: string | null };
 
 /**
  * Le pone a cada campeón el id de su equipo en Golero, si lo tenemos: clubes
@@ -28,30 +28,30 @@ export type EdicionVinculada = Edicion & { teamId?: number };
 export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinculada[]> {
   try {
     const qids = [...new Set(ediciones.map((e) => e.q).filter((q): q is string => Boolean(q)))];
-    const porQid = new Map<string, { id: number; name: string }>();
+    const porQid = new Map<string, { id: number; name: string; logo: string | null }>();
     if (qids.length > 0) {
       const filas = await db
-        .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid, name: teams.name })
+        .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid, name: teams.name, logo: teams.logoUrl })
         .from(teamWikidata)
         .innerJoin(teams, eq(teams.id, teamWikidata.teamId))
         .where(inArray(teamWikidata.qid, qids));
-      for (const f of filas) if (f.qid) porQid.set(f.qid, { id: f.teamId, name: f.name });
+      for (const f of filas) if (f.qid) porQid.set(f.qid, { id: f.teamId, name: f.name, logo: f.logo });
     }
     const paises = [...new Set(ediciones.map((e) => e.p).filter((p): p is string => Boolean(p)))];
-    const porPais = new Map<string, number>();
+    const porPais = new Map<string, { id: number; logo: string | null }>();
     if (paises.length > 0) {
       const filas = await db
-        .select({ id: teams.id, name: teams.name })
+        .select({ id: teams.id, name: teams.name, logo: teams.logoUrl })
         .from(teams)
         .where(and(eq(teams.kind, "national"), inArray(teams.name, paises)));
-      for (const f of filas) porPais.set(f.name, f.id);
+      for (const f of filas) porPais.set(f.name, { id: f.id, logo: f.logo });
     }
     // Si el club está en Golero, se muestra con el mismo nombre que en el resto del sitio.
     return ediciones.map((e) => {
       const club = e.q ? porQid.get(e.q) : undefined;
-      if (club) return { ...e, c: club.name, teamId: club.id };
+      if (club) return { ...e, c: club.name, teamId: club.id, logo: club.logo };
       const sel = e.p ? porPais.get(e.p) : undefined;
-      return sel ? { ...e, teamId: sel } : e;
+      return sel ? { ...e, teamId: sel.id, logo: sel.logo } : e;
     });
   } catch (err) {
     console.error("[campeones:vincular]", err instanceof Error ? err.message : err);

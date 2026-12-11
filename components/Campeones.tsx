@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Escudo } from "@/components/ui";
 import type { EdicionVinculada, TitulosDeCompeticion } from "@/lib/campeones";
 import type { ListaCampeones } from "@/lib/campeones/tipos";
 
@@ -16,7 +17,8 @@ function Fila({ e }: { e: EdicionVinculada }) {
   return (
     <li className="flex items-baseline justify-between gap-3 border-b border-line py-2 text-sm last:border-0">
       <span className="shrink-0 tabular-nums text-mut">{e.t}</span>
-      <span className="min-w-0 text-right">
+      <span className="flex min-w-0 items-center justify-end gap-2 text-right">
+        {e.logo && <Escudo src={e.logo} alt={e.c} size={20} />}
         {e.teamId ? (
           <Link href={`/equipos/${e.teamId}`} className="hover:text-acc">
             {e.c}
@@ -35,10 +37,10 @@ export function ListaDeCampeones({ lista, ediciones }: { lista: ListaCampeones; 
   const primeras = ediciones.slice(0, VISIBLES);
   const resto = ediciones.slice(VISIBLES);
   // Ranking de más títulos, contado desde la misma lista.
-  const cuenta = new Map<string, { nombre: string; teamId?: number; n: number }>();
+  const cuenta = new Map<string, { nombre: string; teamId?: number; logo?: string | null; n: number }>();
   for (const e of ediciones) {
     const k = e.q ?? e.p ?? e.c;
-    const x = cuenta.get(k) ?? { nombre: e.c, teamId: e.teamId, n: 0 };
+    const x = cuenta.get(k) ?? { nombre: e.c, teamId: e.teamId, logo: e.logo, n: 0 };
     x.n++;
     cuenta.set(k, x);
   }
@@ -51,8 +53,9 @@ export function ListaDeCampeones({ lista, ediciones }: { lista: ListaCampeones; 
           <ol className="flex flex-col gap-1 text-sm">
             {top.map((x, i) => (
               <li key={x.nombre} className="flex justify-between gap-3">
-                <span>
-                  <span className="mr-2 tabular-nums text-mut">{i + 1}</span>
+                <span className="flex items-center gap-2">
+                  <span className="tabular-nums text-mut">{i + 1}</span>
+                  {x.logo && <Escudo src={x.logo} alt={x.nombre} size={20} />}
                   {x.teamId ? (
                     <Link href={`/equipos/${x.teamId}`} className="hover:text-acc">
                       {x.nombre}
