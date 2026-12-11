@@ -23,7 +23,7 @@ import {
   syncTemporada,
   syncPlanteles,
   syncFormaciones,
-  temporadaPorDefecto,
+  temporadasAProbar,
 } from "@/lib/sync";
 
 
@@ -97,11 +97,14 @@ async function unaTabla(
   c: Parameters<typeof syncStandings>[2],
 ) {
   try {
-    if (comp.season !== null) return { competicion: comp.name, tabla: await syncStandings(comp.id, comp.season, c) };
-    // Sin temporada guardada: la que corresponde por fecha y, si viene vacía, la anterior.
-    const season = temporadaPorDefecto(comp.slug);
-    let tabla = await syncStandings(comp.id, season, c);
-    if (tabla.filas === 0) tabla = await syncStandings(comp.id, season - 1, c);
+    // La guardada o, sin guardada, la que corresponde por fecha y si viene vacía
+    // la anterior (en los torneos cada N años, la edición anterior).
+    const [primera, ...resto] = temporadasAProbar(comp);
+    let tabla = await syncStandings(comp.id, primera, c);
+    for (const season of resto) {
+      if (tabla.filas > 0) break;
+      tabla = await syncStandings(comp.id, season, c);
+    }
     return { competicion: comp.name, tabla };
   } catch (e) {
     if (e instanceof BudgetExhausted) throw e;

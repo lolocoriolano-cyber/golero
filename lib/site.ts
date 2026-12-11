@@ -52,6 +52,14 @@ export type SeedCompetition = {
    */
   fuente?: "espn";
   espnLiga?: string;
+  /**
+   * Torneos que no se juegan todos los años (Eurocopa, Copa América): cada
+   * cuántos años hay edición y el año de una edición conocida. Sin esto se
+   * pediría la temporada del año en curso y la anterior, y entre ediciones
+   * las dos vienen vacías.
+   */
+  edicionCada?: number;
+  edicionBase?: number;
 };
 
 /** Las competiciones que seguimos, en orden de prioridad. */
@@ -79,8 +87,8 @@ export const competitions: SeedCompetition[] = [
   { slug: "leagues-cup", name: "Leagues Cup", area: "Norteamérica", apiQuery: "Leagues Cup" },
   { slug: "copa-intercontinental", name: "Copa Intercontinental", area: "Mundo", apiQuery: "FIFA Intercontinental Cup", alias: ["Intercontinental Cup", "Intercontinental", "Copa Intercontinental"], logo: "/logos/copa-intercontinental.svg" },
   { slug: "mundial", name: "Mundial", area: "Selecciones", apiQuery: "World Cup", apiId: 1635 },
-  { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188 },
-  { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443 },
+  { slug: "eurocopa", name: "Eurocopa", area: "Selecciones", apiQuery: "Euro Championship", apiId: 4188, edicionCada: 4, edicionBase: 2024 },
+  { slug: "copa-america", name: "Copa América", area: "Selecciones", apiQuery: "Copa America", apiId: 8443, edicionCada: 4, edicionBase: 2024 },
 
   // Argentina: ascensos y copa. Se buscan por nombre y país; los ids se completan al descubrirlos.
   { slug: "primera-nacional", name: "Primera Nacional", area: "Argentina", apiQuery: "Primera Nacional", pais: "Argentina", padre: "liga-profesional-argentina" },

@@ -54,9 +54,35 @@ async function guardarEquipos(lista: Equipo[]) {
 const AREAS_MITAD_DE_ANIO = new Set(["Europa", "Inglaterra", "España", "Italia", "Alemania", "Francia", "Portugal", "Países Bajos", "México"]);
 export function temporadaPorDefecto(slug: string, fecha = new Date()): number {
   const anio = fecha.getUTCFullYear();
-  const area = semilla.find((c) => c.slug === slug)?.area ?? "";
+  const c = semilla.find((x) => x.slug === slug);
+  // Torneos cada N años: la edición más reciente que ya empezó o empieza este año.
+  if (c?.edicionCada && c.edicionBase) {
+    return c.edicionBase + Math.floor((anio - c.edicionBase) / c.edicionCada) * c.edicionCada;
+  }
+  const area = c?.area ?? "";
   if (AREAS_MITAD_DE_ANIO.has(area)) return fecha.getUTCMonth() >= 6 ? anio : anio - 1;
   return anio;
+}
+
+/** La edición anterior: el año previo, o N años antes en los torneos que no son anuales. */
+export function temporadaAnterior(slug: string, temporada: number): number {
+  const cada = semilla.find((x) => x.slug === slug)?.edicionCada;
+  return temporada - (cada ?? 1);
+}
+
+/**
+ * Qué temporadas pedir, en orden. Con una guardada, esa; pero en los torneos
+ * que no son anuales, si ya llegó una edición más nueva se prueba primero esa
+ * (así la Eurocopa pasa sola de 2024 a 2028). Sin guardada, la que corresponde
+ * por fecha y, si viene vacía, la anterior.
+ */
+export function temporadasAProbar(comp: { slug: string; season: number | null }): number[] {
+  const porFecha = temporadaPorDefecto(comp.slug);
+  if (comp.season !== null) {
+    const noAnual = Boolean(semilla.find((x) => x.slug === comp.slug)?.edicionCada);
+    return noAnual && porFecha > comp.season ? [porFecha, comp.season] : [comp.season];
+  }
+  return [porFecha, temporadaAnterior(comp.slug, porFecha)];
 }
 
 /** Ids de las competiciones que seguimos; lo demás se descarta. */
@@ -153,8 +179,8 @@ export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
   const comp = filas[0];
   if (!comp) return { completo: true };
   // Sin temporada guardada (las de id fijo), se prueba la que corresponde por
-  // fecha y, si la API no trae nada, la anterior.
-  const probar = comp.season !== null ? [comp.season] : [temporadaPorDefecto(comp.slug), temporadaPorDefecto(comp.slug) - 1];
+  // fecha y, si la API no trae nada, la anterior (ver temporadasAProbar).
+  const probar = temporadasAProbar(comp);
   let temporada = probar[0];
 
   const ahora = new Date();
@@ -185,7 +211,7 @@ export async function syncTemporada(counter: RequestCounter, maxPaginas = 12) {
 
   await db
     .update(competitions)
-    .set(guardados > 0 && comp.season === null ? { matchesSyncedAt: ahora, season: temporada } : { matchesSyncedAt: ahora })
+    .set(guardados > 0 && comp.season !== temporada ? { matchesSyncedAt: ahora, season: temporada } : { matchesSyncedAt: ahora })
     .where(eq(competitions.id, comp.id));
   return { competicion: comp.name, temporada, paginas, guardados };
 }
