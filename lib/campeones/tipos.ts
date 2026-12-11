@@ -14,6 +14,8 @@ export type Edicion = {
   n?: string;
 };
 export type ListaCampeones = {
+  /** Nombre, para las copas que no tienen página propia en Golero (Recopa, supercopas…). */
+  nombre?: string;
   fuente: "wikidata" | "wikipedia";
   /** Dirección de la fuente, para citarla. */
   url: string;

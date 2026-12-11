@@ -264,6 +264,14 @@ dos páginas nunca se contradicen.
   Wikidata, usa las listas de Wikipedia de `lib/campeones/manual.json` (cada una
   con la dirección de su página). Las correcciones a mano de Wikidata están al
   final del script (`QUITAR`, `NOTAS`).
+- Casi todas las listas salen de Wikipedia (Wikidata tenía errores, como Bucaramanga
+  campeón de la Libertadores 1998). Los scripts de Python que leen las tablas están en
+  `scripts/campeones-wikipedia/` (Wikipedia limita los pedidos: bajan el wikitexto de
+  muchas páginas en una sola consulta). Además de las competiciones de Golero se cuentan
+  como títulos la Recopa, las supercopas (Europa, Argentina, España, Italia, Alemania,
+  Inglaterra, Francia, Portugal, Países Bajos), el Mundial de Clubes con la Copa
+  Intercontinental 1960-2004, las copas viejas de Conmebol y las copas nacionales viejas
+  de Argentina; esas listas llevan `nombre` porque no tienen página propia.
 - El campeón se vincula con su club en Golero por el id de Wikidata
   (`team_wikidata.qid`); las selecciones, por el nombre del país.
 - Hay que volver a correrlo al terminar las temporadas para sumar los campeones nuevos.

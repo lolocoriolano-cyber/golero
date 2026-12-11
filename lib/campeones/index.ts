@@ -62,6 +62,8 @@ export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinc
 export type TitulosDeCompeticion = {
   slug: string;
   nombre: string;
+  /** Tiene página en Golero (/ligas/slug). Las supercopas y copas viejas, no. */
+  conPagina: boolean;
   ediciones: Edicion[];
   fuente: ListaCampeones["fuente"];
   url: string;
@@ -74,11 +76,12 @@ export type TitulosDeCompeticion = {
  */
 export function titulosDe(equipo: { qid?: string | null; pais?: string | null }): TitulosDeCompeticion[] {
   const salida: TitulosDeCompeticion[] = [];
-  for (const c of semilla) {
-    const lista = LISTAS[c.slug];
-    if (!lista) continue;
+  const conPagina = new Map(semilla.map((c) => [c.slug, c.name]));
+  for (const [slug, lista] of Object.entries(LISTAS)) {
+    const nombre = conPagina.get(slug) ?? lista.nombre;
+    if (!nombre) continue;
     const suyas = lista.ediciones.filter((e) => (equipo.qid && e.q === equipo.qid) || (equipo.pais && e.p === equipo.pais));
-    if (suyas.length > 0) salida.push({ slug: c.slug, nombre: c.name, ediciones: suyas, fuente: lista.fuente, url: lista.url });
+    if (suyas.length > 0) salida.push({ slug, nombre, conPagina: conPagina.has(slug), ediciones: suyas, fuente: lista.fuente, url: lista.url });
   }
   return salida.sort((a, b) => b.ediciones.length - a.ediciones.length);
 }

@@ -103,9 +103,13 @@ export function ListaDeTitulos({ titulos }: { titulos: TitulosDeCompeticion[] })
         {titulos.map((t) => (
           <li key={t.slug} className="border-b border-line py-2 last:border-0">
             <div className="flex items-baseline justify-between gap-3 text-sm">
-              <Link href={`/ligas/${t.slug}`} className="font-medium hover:text-acc">
-                {t.nombre}
-              </Link>
+              {t.conPagina ? (
+                <Link href={`/ligas/${t.slug}`} className="font-medium hover:text-acc">
+                  {t.nombre}
+                </Link>
+              ) : (
+                <span className="font-medium">{t.nombre}</span>
+              )}
               <span className="font-display text-lg font-bold tabular-nums text-acc">{t.ediciones.length}</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-mut">
