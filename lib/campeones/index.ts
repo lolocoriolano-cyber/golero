@@ -28,13 +28,14 @@ export type EdicionVinculada = Edicion & { teamId?: number };
 export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinculada[]> {
   try {
     const qids = [...new Set(ediciones.map((e) => e.q).filter((q): q is string => Boolean(q)))];
-    const porQid = new Map<string, number>();
+    const porQid = new Map<string, { id: number; name: string }>();
     if (qids.length > 0) {
       const filas = await db
-        .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid })
+        .select({ teamId: teamWikidata.teamId, qid: teamWikidata.qid, name: teams.name })
         .from(teamWikidata)
+        .innerJoin(teams, eq(teams.id, teamWikidata.teamId))
         .where(inArray(teamWikidata.qid, qids));
-      for (const f of filas) if (f.qid) porQid.set(f.qid, f.teamId);
+      for (const f of filas) if (f.qid) porQid.set(f.qid, { id: f.teamId, name: f.name });
     }
     const paises = [...new Set(ediciones.map((e) => e.p).filter((p): p is string => Boolean(p)))];
     const porPais = new Map<string, number>();
@@ -45,7 +46,13 @@ export async function vincularEquipos(ediciones: Edicion[]): Promise<EdicionVinc
         .where(and(eq(teams.kind, "national"), inArray(teams.name, paises)));
       for (const f of filas) porPais.set(f.name, f.id);
     }
-    return ediciones.map((e) => ({ ...e, teamId: (e.q && porQid.get(e.q)) || (e.p && porPais.get(e.p)) || undefined }));
+    // Si el club está en Golero, se muestra con el mismo nombre que en el resto del sitio.
+    return ediciones.map((e) => {
+      const club = e.q ? porQid.get(e.q) : undefined;
+      if (club) return { ...e, c: club.name, teamId: club.id };
+      const sel = e.p ? porPais.get(e.p) : undefined;
+      return sel ? { ...e, teamId: sel } : e;
+    });
   } catch (err) {
     console.error("[campeones:vincular]", err instanceof Error ? err.message : err);
     return ediciones;
