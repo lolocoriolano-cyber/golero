@@ -32,7 +32,18 @@ function Equipo({ nombre, src, size }: { nombre: string; src: string | null; siz
   );
 }
 
-export async function GET(req: Request, { params }: Props) {
+export async function GET(req: Request, ctx: Props) {
+  try {
+    return await dibujar(req, ctx);
+  } catch (e) {
+    // El detalle queda en el registro del servidor; afuera, solo el tipo de error.
+    console.error("[ig]", e);
+    const msg = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 200) : "error";
+    return new Response(`No se pudo dibujar la imagen (${msg})`, { status: 500, headers: { "cache-control": "no-store" } });
+  }
+}
+
+async function dibujar(req: Request, { params }: Props) {
   const { tipo, id } = await params;
   const url = new URL(req.url);
   const formato: Formato = url.searchParams.get("f") === "historia" || tipo === "gol" ? "historia" : "feed";
