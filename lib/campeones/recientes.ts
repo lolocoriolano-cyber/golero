@@ -10,6 +10,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { diaArgentina } from "@/lib/visitas";
+import { PARTIDOS_INVERTIDOS, darVueltaPenales } from "@/lib/correcciones";
 import { sumarEdicion, campeonesDe } from "./index";
 import type { Edicion } from "./tipos";
 
@@ -124,7 +125,9 @@ async function cargar() {
     let ganador: typeof a | null = null;
     if (golesA !== golesB) ganador = golesA > golesB ? a : b;
     else {
-      const pen = penales(ultimo.penalties);
+      // Partido con local y visitante invertidos por la API, si la base todavía tiene el dato viejo.
+      const texto = PARTIDOS_INVERTIDOS.has(Number(ultimo.id)) && ultimo.penalties === "2-4" ? darVueltaPenales(ultimo.penalties) : ultimo.penalties;
+      const pen = penales(texto);
       if (pen && pen[0] !== pen[1]) ganador = pen[0] > pen[1] ? a : b;
     }
     if (!ganador) continue;

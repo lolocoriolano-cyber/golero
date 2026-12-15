@@ -1,4 +1,5 @@
 import { ordenMinuto } from "@/lib/minuto";
+import { PARTIDOS_INVERTIDOS } from "@/lib/correcciones";
 import { arreglarTexto, arreglarTextos } from "@/lib/texto";
 import { fasePorDefecto, fasesDe, separarFase, traducirGrupo } from "@/lib/fases";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
@@ -57,7 +58,9 @@ function selectMatches() {
       clock: matches.clock,
       homeGoals: matches.homeGoals,
       awayGoals: matches.awayGoals,
-      penalties: matches.penalties,
+      // Corrección de lib/correcciones.ts también al leer, por si la base
+      // todavía tiene el dato viejo de la API.
+      penalties: sql<string | null>`CASE WHEN ${matches.id} IN (${sql.join([...PARTIDOS_INVERTIDOS].map((id) => sql`${id}`), sql`, `)}) AND ${matches.penalties} REGEXP '^[0-9]+-[0-9]+$' AND CAST(SUBSTRING_INDEX(${matches.penalties}, '-', 1) AS UNSIGNED) < CAST(SUBSTRING_INDEX(${matches.penalties}, '-', -1) AS UNSIGNED) THEN CONCAT(SUBSTRING_INDEX(${matches.penalties}, '-', -1), '-', SUBSTRING_INDEX(${matches.penalties}, '-', 1)) ELSE ${matches.penalties} END`,
       competitionId: matches.competitionId,
       competitionName: competitions.name,
       competitionSlug: competitions.slug,
@@ -859,8 +862,15 @@ export type FormacionEquipo = {
 export function lineupsOfMatch(matchId: number) {
   return safe("formaciones", [] as FormacionEquipo[], async () => {
     const filas = await db.select().from(matchLineups).where(eq(matchLineups.matchId, matchId));
+    // Si la corrección de la base (migración 0037) todavía no corrió, las
+    // formaciones de un partido invertido se dan vuelta acá.
+    let cambiar: Map<number, number> | null = null;
+    if (PARTIDOS_INVERTIDOS.has(matchId)) {
+      const [m] = await db.select({ home: matches.homeTeamId, away: matches.awayTeamId, pen: matches.penalties }).from(matches).where(eq(matches.id, matchId));
+      if (m && m.pen === "2-4") cambiar = new Map([[m.home, m.away], [m.away, m.home]]);
+    }
     return filas.map((f) => ({
-      teamId: f.teamId,
+      teamId: cambiar?.get(f.teamId) ?? f.teamId,
       formation: f.formation,
       titulares: arreglarTextos(JSON.parse(f.titulares) as JugadorFormacion[][]),
       suplentes: arreglarTextos(JSON.parse(f.suplentes) as JugadorFormacion[]),
