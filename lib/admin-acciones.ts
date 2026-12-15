@@ -50,3 +50,11 @@ export async function accionTarea(_p: EstadoAdmin, datos: FormData): Promise<Est
     return { error: e instanceof Error ? e.message : "Falló la tarea." };
   }
 }
+
+export async function accionInstagramPrueba(_p: EstadoAdmin): Promise<EstadoAdmin> {
+  if (!(await adminActual())) return { error: "No autorizado." };
+  const { publicarPrueba } = await import("@/lib/instagram/publicar");
+  const r = await publicarPrueba();
+  revalidatePath("/admin");
+  return r.ok ? { aviso: r.mensaje } : { error: r.mensaje };
+}

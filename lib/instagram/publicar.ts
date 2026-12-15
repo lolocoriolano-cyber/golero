@@ -355,3 +355,34 @@ export async function estadoInstagram() {
     ultimas,
   };
 }
+
+/**
+ * Publica ya una promoción, sin esperar el horario ni los topes. Para probar
+ * la conexión desde el panel de administración.
+ */
+export async function publicarPrueba(): Promise<{ ok: boolean; mensaje: string }> {
+  if (!instagramConfigurado()) return { ok: false, mensaje: "Instagram no está configurado (falta MAKE_WEBHOOK_URL o IG_USER_ID e IG_ACCESS_TOKEN)." };
+  const n = Math.floor(Date.now() / 1000) % PROMOS.length;
+  const c: Candidato = {
+    clave: `prueba:${Date.now()}`,
+    tipo: "promo",
+    formato: "feed",
+    imagen: img(`/ig/promo/${n}`),
+    caption: `${PROMOS[n].caption}\n\nEntrá gratis en golero.net (link en la bio)\n${HASHTAGS}`,
+  };
+  try {
+    const id = modoInstagram() === "make" ? await enviarAMake(c) : await publicar(c, await token());
+    await db.execute(sql`INSERT IGNORE INTO instagram_posts (clave, tipo, formato, creado_el, media_id) VALUES (${c.clave}, ${c.tipo}, ${c.formato}, NOW(), ${id})`);
+    return {
+      ok: true,
+      mensaje:
+        modoInstagram() === "make"
+          ? "Enviada a Make. En unos segundos debería aparecer en Instagram; si no, revisá el historial del escenario en Make."
+          : "Publicada en Instagram.",
+    };
+  } catch (e) {
+    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 290);
+    await db.execute(sql`INSERT IGNORE INTO instagram_posts (clave, tipo, formato, creado_el, error) VALUES (${c.clave}, ${c.tipo}, ${c.formato}, NOW(), ${msg})`);
+    return { ok: false, mensaje: msg };
+  }
+}

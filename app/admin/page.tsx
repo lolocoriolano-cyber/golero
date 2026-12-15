@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { estadoInstagram } from "@/lib/instagram/publicar";
 import { notFound } from "next/navigation";
-import { BotonesTareas, FormFichas } from "@/components/admin/FormsAdmin";
+import { BotonesTareas, BotonPruebaInstagram, FormFichas } from "@/components/admin/FormsAdmin";
 import { Card, PageTitle } from "@/components/ui";
 import { adminActual } from "@/lib/admin";
 import { MINUTOS_CONECTADO, RPM_MAX, RPM_MIN, visitas } from "@/lib/visitas";
@@ -171,6 +171,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                 ? `Activo (${ig.modo === "make" ? "por Make.com" : "API de Instagram"}) · ${n(ig.feed)}/${n(ig.maxFeed)} publicaciones${ig.modo === "make" ? "" : ` y ${n(ig.historias)}/${n(ig.maxHistorias)} historias`} en las últimas 24 h`
                 : "Desactivado: falta MAKE_WEBHOOK_URL (o IG_USER_ID e IG_ACCESS_TOKEN) en las variables del hosting."}
             </p>
+            {ig.configurado && <BotonPruebaInstagram />}
             <p className="text-xs text-mut">
               Vista previa de las imágenes:{" "}
               <a className="hover:text-acc underline" href="/ig/promo/0" target="_blank">promoción</a>

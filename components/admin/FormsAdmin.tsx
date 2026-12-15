@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { accionFichas, accionTarea, type EstadoAdmin } from "@/lib/admin-acciones";
+import { accionFichas, accionInstagramPrueba, accionTarea, type EstadoAdmin } from "@/lib/admin-acciones";
 
 const inicial: EstadoAdmin = {};
 
@@ -57,6 +57,21 @@ export function BotonesTareas() {
         ))}
       </div>
       {pendiente && <p className="mt-2 text-xs text-mut">Corriendo… puede tardar hasta un minuto.</p>}
+      <Aviso e={estado} />
+    </form>
+  );
+}
+
+export function BotonPruebaInstagram() {
+  const [estado, accion, pendiente] = useActionState(accionInstagramPrueba, inicial);
+  return (
+    <form action={accion}>
+      <button
+        disabled={pendiente}
+        className="h-9 rounded-full border border-acc px-4 text-xs font-medium text-acc hover:bg-acc hover:text-bg disabled:opacity-60"
+      >
+        {pendiente ? "Publicando…" : "Publicar una prueba ahora"}
+      </button>
       <Aviso e={estado} />
     </form>
   );
