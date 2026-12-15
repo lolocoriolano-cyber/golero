@@ -172,7 +172,7 @@ async function partidos(condicion: ReturnType<typeof sql>): Promise<Partido[]> {
 }
 
 const img = (ruta: string) => `${SITE_URL}${ruta}${ruta.includes("?") ? "&" : "?"}v=${Date.now()}`;
-const hora = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+const hora = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" });
 const pie = `\n\nResultados, formaciones y estadísticas en golero.net (link en la bio)\n${HASHTAGS}`;
 const competicionDe = (p: Partido) => [p.competicion, p.round ? ronda(p.round) : null].filter(Boolean).join(" · ");
 
