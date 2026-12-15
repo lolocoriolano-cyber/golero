@@ -1,3 +1,4 @@
+import { PARTIDOS_INVERTIDOS, darVueltaPenales } from "@/lib/correcciones";
 /**
  * Traduce lo que devuelve la API a nuestras filas.
  * Regla: si un dato no se entiende, queda nulo y se guarda el texto original.
@@ -92,7 +93,7 @@ export function mapMatch(m: ApiMatch, fetchedAt: Date) {
       clock: status === "live" ? num(m.state?.clock) : null,
       homeGoals,
       awayGoals,
-      penalties: str(m.state?.score?.penalties, 40),
+      penalties: PARTIDOS_INVERTIDOS.has(Number(m.id)) ? darVueltaPenales(str(m.state?.score?.penalties, 40)) : str(m.state?.score?.penalties, 40),
       fetchedAt,
     },
     teams: [home, away],

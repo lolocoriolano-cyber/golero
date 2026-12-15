@@ -1,4 +1,5 @@
 import { Card, CompetitionList, PageTitle } from "@/components/ui";
+import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import { listCompetitions } from "@/lib/queries";
 import { competitions as semilla, esPrincipal } from "@/lib/site";
 import { campeonesDe, logoDeCompeticion } from "@/lib/campeones";
@@ -17,6 +18,7 @@ const ZONAS: Array<{ titulo: string; areas: string[] }> = [
 ];
 
 export default async function Page() {
+  await actualizarCampeonesRecientes();
   // Las copas nacionales y los Clausura se ven dentro de su liga, no acá.
   const enBase = await listCompetitions();
   const cargadas = new Set(enBase.map((c) => c.slug));

@@ -1,4 +1,5 @@
 import { esDeEspn } from "@/lib/espn";
+import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import { pais } from "@/lib/traducir";
 import Link from "next/link";
 import { ListaDeCampeones } from "@/components/Campeones";
@@ -40,6 +41,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function Page({ params }: Props) {
+  await actualizarCampeonesRecientes();
   const { liga } = await params;
   const comp = await competitionBySlug(liga);
   if (!comp) {

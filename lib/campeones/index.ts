@@ -15,6 +15,17 @@ import { claveDe, escudosGuardados } from "./escudos";
 const LISTAS = (datos as { generado: string; competiciones: Record<string, ListaCampeones> }).competiciones;
 export const CAMPEONES_GENERADO = (datos as { generado: string }).generado;
 
+/**
+ * Suma un campeón que todavía no está en la lista (ver recientes.ts). Queda
+ * primero entre los de su año, así la lista sigue de más nuevo a más viejo.
+ */
+export function sumarEdicion(slug: string, e: Edicion): void {
+  const lista = LISTAS[slug];
+  if (!lista) return;
+  const i = lista.ediciones.findIndex((x) => x.a <= e.a);
+  lista.ediciones.splice(i === -1 ? lista.ediciones.length : i, 0, e);
+}
+
 export function campeonesDe(slug: string): ListaCampeones | undefined {
   const l = LISTAS[slug];
   return l && l.ediciones.length > 0 ? l : undefined;

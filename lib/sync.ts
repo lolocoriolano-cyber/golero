@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { PARTIDOS_INVERTIDOS } from "@/lib/correcciones";
 import { apiGet, RequestCounter } from "@/lib/api/client";
 import { BudgetExhausted, remaining } from "@/lib/api/budget";
 import {
@@ -646,9 +647,10 @@ async function guardarFormaciones(
     puesto: typeof j?.position === "string" ? j.position.slice(0, 40) : null,
   });
   let guardadas = 0;
+  const invertido = PARTIDOS_INVERTIDOS.has(matchId);
   for (const [lado, teamId] of [
-    [payload?.homeTeam, ids.home],
-    [payload?.awayTeam, ids.away],
+    [invertido ? payload?.awayTeam : payload?.homeTeam, ids.home],
+    [invertido ? payload?.homeTeam : payload?.awayTeam, ids.away],
   ] as const) {
     if (!lado) continue;
     const lineas = (lado.initialLineup ?? []).map((l) => (l ?? []).map(limpiar).filter((j) => j.nombre));
@@ -1003,9 +1005,10 @@ export async function syncPlanteles(counter: RequestCounter, porCorrida = 10) {
     const payload = (await apiGet(`lineups/${p.id}`, {}, counter)) as { homeTeam?: LadoFormacion; awayTeam?: LadoFormacion };
     await guardarFormaciones(p.id, { home: p.home, away: p.away }, payload);
 
+    const invertido = PARTIDOS_INVERTIDOS.has(p.id);
     for (const [lado, teamId] of [
-      [payload?.homeTeam, p.home],
-      [payload?.awayTeam, p.away],
+      [invertido ? payload?.awayTeam : payload?.homeTeam, p.home],
+      [invertido ? payload?.homeTeam : payload?.awayTeam, p.away],
     ] as const) {
       if (!lado) continue;
       const titulares = (lado.initialLineup ?? []).flat();

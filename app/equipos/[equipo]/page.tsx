@@ -1,4 +1,5 @@
 import { paisDelClub } from "@/lib/pais-club";
+import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import Link from "next/link";
 import { ListaDeTitulos } from "@/components/Campeones";
 import { logoDeCompeticion, titulosDe } from "@/lib/campeones";
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function Page({ params }: Props) {
+  await actualizarCampeonesRecientes();
   const { equipo } = await params;
   const id = Number(equipo);
   if (!Number.isFinite(id)) notFound();
