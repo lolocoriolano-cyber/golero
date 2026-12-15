@@ -147,10 +147,31 @@ export function Marco({ formato, etiqueta, children }: { formato: Formato; etiqu
   );
 }
 
+/**
+ * Instagram solo acepta fotos en JPEG, y el generador da PNG: se convierte
+ * con librerías en JavaScript puro (sin dependencias nativas, que fallan en
+ * este hosting).
+ */
 export async function responder(formato: Formato, nodo: React.ReactElement) {
-  return new ImageResponse(nodo, {
-    ...medidas(formato),
-    fonts: await cargarFuentes(),
-    headers: { "cache-control": "public, max-age=300" },
+  const png = Buffer.from(
+    await new ImageResponse(nodo, { ...medidas(formato), fonts: await cargarFuentes() }).arrayBuffer(),
+  );
+  const { PNG } = await import("pngjs");
+  const jpeg = (await import("jpeg-js")).default;
+  const imagen = PNG.sync.read(png);
+  // Fondo oscuro donde haya transparencia (JPEG no tiene canal alfa).
+  const d = imagen.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    if (a < 1) {
+      d[i] = Math.round(d[i] * a + 13 * (1 - a));
+      d[i + 1] = Math.round(d[i + 1] * a + 17 * (1 - a));
+      d[i + 2] = Math.round(d[i + 2] * a + 23 * (1 - a));
+      d[i + 3] = 255;
+    }
+  }
+  const salida = jpeg.encode({ data: d, width: imagen.width, height: imagen.height }, 90).data;
+  return new Response(new Uint8Array(salida), {
+    headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=300" },
   });
 }

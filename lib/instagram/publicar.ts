@@ -194,7 +194,11 @@ async function partidos(condicion: ReturnType<typeof sql>): Promise<Partido[]> {
     .filter((p) => esGrande(p.homeId, p.homeName) || esGrande(p.awayId, p.awayName));
 }
 
-const img = (ruta: string) => `${SITE_URL}${ruta}${ruta.includes("?") ? "&" : "?"}v=${Date.now()}`;
+// Con «.jpg» al final de la ruta: algunos servicios miran la extensión.
+const img = (ruta: string) => {
+  const [camino, query] = ruta.split("?");
+  return `${SITE_URL}${camino}.jpg?${query ? `${query}&` : ""}v=${Date.now()}`;
+};
 const hora = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" });
 const pie = `\n\nResultados, formaciones y estadísticas en golero.net (link en la bio)\n${HASHTAGS}`;
 const competicionDe = (p: Partido) => [p.competicion, p.round ? ronda(p.round) : null].filter(Boolean).join(" · ");

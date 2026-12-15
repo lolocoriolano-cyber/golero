@@ -47,7 +47,7 @@ async function dibujar(req: Request, { params }: Props) {
   const { tipo, id } = await params;
   const url = new URL(req.url);
   const formato: Formato = url.searchParams.get("f") === "historia" || tipo === "gol" ? "historia" : "feed";
-  const n = Number(id);
+  const n = Number(id.replace(/\.(jpe?g|png)$/i, ""));
   if (!Number.isFinite(n)) return new Response("no encontrado", { status: 404 });
 
   if (tipo === "resultado" || tipo === "previa" || tipo === "gol") {
