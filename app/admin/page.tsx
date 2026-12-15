@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { BotonesTareas, FormFichas } from "@/components/admin/FormsAdmin";
 import { Card, PageTitle } from "@/components/ui";
 import { adminActual } from "@/lib/admin";
-import { MINUTOS_CONECTADO, visitas } from "@/lib/visitas";
+import { MINUTOS_CONECTADO, RPM_MAX, RPM_MIN, visitas } from "@/lib/visitas";
 import { cuentas, erroresRecientes, estadoCompeticiones, porTarea, resumen } from "@/lib/admin-datos";
 
 export const metadata = { title: "Administración", robots: { index: false, follow: false } };
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 const fecha = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
 const f = (d: Date | string | null | undefined) => (d ? fecha.format(new Date(d)) : "—");
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("es-AR");
+const usd = (v: number) => `US$ ${v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
   return (
@@ -53,12 +54,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
 
       {v ? (
         <Card title={`Conectados ahora (${n(v.conectados.length)})`}>
-          <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Dato titulo="Conectados ahora" valor={n(v.conectados.length)} detalle={`con la página abierta en los últimos ${MINUTOS_CONECTADO} min`} />
             <Dato titulo="Visitantes hoy" valor={n(v.hoy)} detalle={`${n(v.paginasHoy)} páginas vistas`} />
             <Dato titulo="Ayer" valor={n(v.ayer)} />
             <Dato titulo="Últimos 7 días" valor={n(v.semana)} />
-            <Dato titulo="Últimos 30 días" valor={n(v.mes)} />
+          </div>
+          <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <Dato titulo="Visitantes en el último mes" valor={n(v.mes)} detalle="personas distintas en 30 días" />
+            <Dato
+              titulo="Páginas vistas en el último mes"
+              valor={n(v.paginasMes)}
+              detalle={v.diasMes < 30 ? `en ${n(v.diasMes)} ${v.diasMes === 1 ? "día" : "días"} con datos` : "en 30 días"}
+            />
+            <Dato
+              titulo="Dinero potencial (AdSense)"
+              valor={`${usd((v.paginasMes * RPM_MIN) / 1000)} – ${usd((v.paginasMes * RPM_MAX) / 1000)}`}
+              detalle={
+                (v.diasMes > 0 && v.diasMes < 30
+                  ? `a este ritmo, ${usd((v.paginasMes / v.diasMes) * 30 * RPM_MIN / 1000)} – ${usd((v.paginasMes / v.diasMes) * 30 * RPM_MAX / 1000)} por mes · `
+                  : "") + `estimado con RPM de US$ ${RPM_MIN} a ${RPM_MAX}, no es lo que paga AdSense`
+              }
+            />
           </div>
           {v.conectados.length === 0 ? (
             <p className="text-sm text-mut">Nadie conectado en este momento.</p>

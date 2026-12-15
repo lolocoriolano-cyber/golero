@@ -20,6 +20,13 @@ export type Conectado = {
   usuario: string | null;
 };
 
+/**
+ * RPM estimado (dólares por cada 1000 páginas vistas) para tráfico de
+ * Latinoamérica. Es una estimación para el panel, no lo que paga AdSense.
+ */
+export const RPM_MIN = 0.5;
+export const RPM_MAX = 2;
+
 export async function visitas() {
   const ahora = new Date();
   const hoy = diaArgentina(ahora);
@@ -34,6 +41,8 @@ export async function visitas() {
         SUM(day = ${dia(1)}) AS ayer,
         COUNT(DISTINCT CASE WHEN day >= ${dia(6)} THEN visitor_id END) AS semana,
         COUNT(DISTINCT CASE WHEN day >= ${dia(29)} THEN visitor_id END) AS mes,
+        SUM(CASE WHEN day >= ${dia(29)} THEN pages ELSE 0 END) AS paginasMes,
+        COUNT(DISTINCT CASE WHEN day >= ${dia(29)} THEN day END) AS diasMes,
         COUNT(DISTINCT visitor_id) AS total
       FROM site_visitors WHERE day >= ${dia(400)}`),
     db.execute(sql`
@@ -58,6 +67,9 @@ export async function visitas() {
     ayer: num(r.ayer),
     semana: num(r.semana),
     mes: num(r.mes),
+    paginasMes: num(r.paginasMes),
+    /** Días con datos dentro de los últimos 30 (el conteo arrancó hace poco). */
+    diasMes: num(r.diasMes),
     total: num(r.total),
     conectados: filas<Conectado>(conectados),
     porDia: filas<{ day: string; visitantes: number; paginas: number; conCuenta: number }>(porDia),
