@@ -331,4 +331,10 @@ export const migraciones: Migracion[] = [
       "-- Los planteles sumaron a los jugadores de esa final en el club equivocado: se\n-- borran esas filas (las que solo salieron de esa final y cuyo jugador ya está en el otro club).\nDELETE tp FROM `team_players` tp\n  JOIN `matches` m ON m.`id` = 1407961562\n  JOIN `team_players` o ON o.`player_id` = tp.`player_id`\n    AND o.`team_id` = IF(tp.`team_id` = 370969, 372671, 370969)\nWHERE tp.`team_id` IN (370969, 372671)\n  AND tp.`convocatorias` = 1\n  AND tp.`last_seen_at` = m.`kickoff_at`\n  AND o.`last_seen_at` < m.`kickoff_at`;",
     ],
   },
+  {
+    nombre: "0038_final_clausura_2026_penales.sql",
+    sentencias: [
+      "-- La 0037 buscaba «2-4», pero la API guarda los penales como «2 - 4» y los\n-- penales no cambiaron (las formaciones sí). Esta corrige solo los penales de la\n-- final del Clausura 2026 (ganó River 4-2), comparando sin espacios.\nUPDATE `matches` SET `penalties` = '4 - 2' WHERE `id` = 1407961562 AND REPLACE(`penalties`, ' ', '') = '2-4';",
+    ],
+  },
 ];

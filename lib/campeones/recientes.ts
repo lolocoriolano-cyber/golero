@@ -126,7 +126,7 @@ async function cargar() {
     if (golesA !== golesB) ganador = golesA > golesB ? a : b;
     else {
       // Partido con local y visitante invertidos por la API, si la base todavía tiene el dato viejo.
-      const texto = PARTIDOS_INVERTIDOS.has(Number(ultimo.id)) && ultimo.penalties === "2-4" ? darVueltaPenales(ultimo.penalties) : ultimo.penalties;
+      const texto = PARTIDOS_INVERTIDOS.has(Number(ultimo.id)) && ultimo.penalties?.replace(/\s/g, "") === "2-4" ? darVueltaPenales(ultimo.penalties) : ultimo.penalties;
       const pen = penales(texto);
       if (pen && pen[0] !== pen[1]) ganador = pen[0] > pen[1] ? a : b;
     }
