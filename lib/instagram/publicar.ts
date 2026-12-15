@@ -57,7 +57,9 @@ type Candidato = {
 // ---------------------------------------------------------------------------
 
 const porApi = () => Boolean(process.env.IG_USER_ID && process.env.IG_ACCESS_TOKEN);
-const porMake = () => !porApi() && /^https:\/\//.test(process.env.MAKE_WEBHOOK_URL ?? "");
+/** La dirección del webhook, sin espacios ni comillas que se cuelen al pegarla en el hosting. */
+const urlMake = () => (process.env.MAKE_WEBHOOK_URL ?? "").trim().replace(/^["'<]+|["'>]+$/g, "").trim();
+const porMake = () => !porApi() && /^https:\/\//.test(urlMake());
 
 export function instagramConfigurado(): boolean {
   return (porApi() || porMake()) && process.env.IG_ACTIVO !== "0";
@@ -67,12 +69,27 @@ export const modoInstagram = () => (porApi() ? "api" : porMake() ? "make" : null
 
 /** Le pasa la publicación al escenario de Make, que la sube a Instagram. */
 async function enviarAMake(c: Candidato): Promise<string> {
-  const r = await fetch(process.env.MAKE_WEBHOOK_URL!, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ imagen: c.imagen, texto: c.caption ?? "", tipo: c.tipo, clave: c.clave }),
-    signal: AbortSignal.timeout(20000),
-  });
+  const url = urlMake();
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    throw new Error("MAKE_WEBHOOK_URL no es una dirección válida: revisá que esté completa.");
+  }
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imagen: c.imagen, texto: c.caption ?? "", tipo: c.tipo, clave: c.clave }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    // «fetch failed» solo no dice nada: se agrega el motivo (dirección inexistente, tiempo agotado…).
+    const causa = (e as { cause?: { code?: string; message?: string } })?.cause;
+    const motivo = causa?.code === "ENOTFOUND" ? "esa dirección no existe (revisá que esté bien copiada)" : (causa?.code ?? causa?.message ?? (e instanceof Error ? e.message : String(e)));
+    throw new Error(`No se pudo conectar con Make (${host}): ${motivo}`);
+  }
   if (!r.ok) throw new Error(`Make respondió ${r.status}: ${(await r.text().catch(() => "")).slice(0, 120)}`);
   return "make";
 }
