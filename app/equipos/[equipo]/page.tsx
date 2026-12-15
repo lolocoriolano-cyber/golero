@@ -1,4 +1,7 @@
 import { paisDelClub } from "@/lib/pais-club";
+import { SITE_URL } from "@/lib/site";
+import { metadatos } from "@/lib/seo";
+import { DatosEstructurados } from "@/components/DatosEstructurados";
 import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import Link from "next/link";
 import { ListaDeTitulos } from "@/components/Campeones";
@@ -16,7 +19,13 @@ export async function generateMetadata({ params }: Props) {
   const { equipo } = await params;
   const id = Number(equipo);
   const t = Number.isFinite(id) ? await teamById(id) : undefined;
-  return { title: t?.name ?? "Equipo" };
+  if (!t) return { title: "Equipo" };
+  return metadatos({
+    titulo: `${t.name}: plantel, resultados, próximos partidos y títulos`,
+    descripcion: `Todo sobre ${t.name}: próximos partidos, últimos resultados, posición en sus torneos, plantel, goleadores, estadio y palmarés con todos sus títulos.`,
+    ruta: `/equipos/${t.id}`,
+    imagen: t.logoUrl,
+  });
 }
 
 export default async function Page({ params }: Props) {
@@ -48,8 +57,19 @@ export default async function Page({ params }: Props) {
   const logosBase = new Map((await listCompetitions()).map((c) => [c.slug, c.logoUrl]));
   const logosTitulos = Object.fromEntries(titulos.map((x) => [x.slug, logoDeCompeticion(x.slug, logosBase)]));
 
+  const datosEquipo = {
+    "@type": "SportsTeam",
+    name: t.name,
+    sport: "Soccer",
+    url: `${SITE_URL}/equipos/${t.id}`,
+    ...(t.logoUrl ? { logo: t.logoUrl } : {}),
+    ...(estadio?.name ? { location: { "@type": "StadiumOrArena", name: estadio.name } } : {}),
+    ...(wiki?.qid ? { sameAs: [`https://www.wikidata.org/wiki/${wiki.qid}`] } : {}),
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      <DatosEstructurados datos={datosEquipo} />
       <div className="flex items-center gap-3">
         <Escudo src={t.logoUrl} alt={t.name} size={44} />
         <div>

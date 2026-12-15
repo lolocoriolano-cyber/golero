@@ -4,12 +4,14 @@ import { eq, desc } from "drizzle-orm";
 import { Card, Escudo, NoData, PageTitle } from "@/components/ui";
 import { LogoCopa } from "@/components/Campeones";
 import { db } from "@/lib/db";
-import { teamPlayers } from "@/lib/db/schema";
+import { playerProfiles, teamPlayers } from "@/lib/db/schema";
 import { logoDeCompeticion, nombreDeCompeticion } from "@/lib/campeones";
 import { carrera, edad, fechaCorta, perfilDeJugador, titulosDelJugador, type TituloJugador } from "@/lib/jugadores/perfil";
 import { listCompetitions } from "@/lib/queries";
 import { resolverClubes, type ClubResuelto } from "@/lib/jugadores/clubes";
-import { competitions as semilla } from "@/lib/site";
+import { competitions as semilla, SITE_URL } from "@/lib/site";
+import { DatosEstructurados } from "@/components/DatosEstructurados";
+import { metadatos } from "@/lib/seo";
 import { pais, puesto } from "@/lib/traducir";
 
 export const revalidate = 3600;
@@ -32,8 +34,27 @@ async function nombreGuardado(id: number) {
 
 export async function generateMetadata({ params }: Props) {
   const id = Number((await params).id);
-  const g = Number.isFinite(id) ? await nombreGuardado(id) : undefined;
-  return { title: g?.name ?? "Jugador" };
+  if (!Number.isFinite(id)) return { title: "Jugador" };
+  // Solo lo guardado en la base: los metadatos no deben gastar consultas de la API.
+  const [g, ficha] = await Promise.all([
+    nombreGuardado(id),
+    db
+      .select({ name: playerProfiles.name, club: playerProfiles.currentClub, birthDate: playerProfiles.birthDate, position: playerProfiles.position })
+      .from(playerProfiles)
+      .where(eq(playerProfiles.playerId, id))
+      .limit(1)
+      .then((f) => f[0])
+      .catch(() => undefined),
+  ]);
+  const nombre = ficha?.name ?? g?.name;
+  if (!nombre) return { title: "Jugador" };
+  const anios = edad(ficha?.birthDate);
+  const datos = [puesto(ficha?.position) ?? ficha?.position, ficha?.club ? `juega en ${ficha.club}` : null, anios !== null ? `${anios} años` : null].filter(Boolean).join(", ");
+  return metadatos({
+    titulo: `${nombre}: edad, club, carrera y títulos`,
+    descripcion: `Perfil de ${nombre}${datos ? ` (${datos})` : ""}: lugar de nacimiento, edad, club actual, carrera año por año y todos sus títulos.`,
+    ruta: `/jugadores/${id}`,
+  });
 }
 
 const fecha = fechaCorta;
@@ -98,8 +119,21 @@ export default async function Page({ params }: Props) {
   const conPagina = new Set(semilla.map((c) => c.slug));
   const anios = edad(perfil.birthDate);
 
+  const datosJugador = {
+    "@type": "Person",
+    name: perfil.fullName ?? nombre,
+    alternateName: perfil.fullName && perfil.fullName !== nombre ? nombre : undefined,
+    url: `${SITE_URL}/jugadores/${id}`,
+    jobTitle: "Futbolista",
+    ...(perfil.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(perfil.birthDate) ? { birthDate: perfil.birthDate } : {}),
+    ...(perfil.birthPlace ? { birthPlace: perfil.birthPlace } : {}),
+    ...(perfil.currentClub ? { memberOf: { "@type": "SportsTeam", name: perfil.currentClub } } : {}),
+    ...(perfil.qid ? { sameAs: [`https://www.wikidata.org/wiki/${perfil.qid}`] } : {}),
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      <DatosEstructurados datos={datosJugador} />
       <div className="flex items-center gap-4">
         {perfil.photo ? (
           // eslint-disable-next-line @next/next/no-img-element

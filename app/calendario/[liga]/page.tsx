@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { metadatos } from "@/lib/seo";
 import { CalendarioPorDia, FiltroLigas } from "@/components/Calendario";
 import { PageTitle } from "@/components/ui";
 import { competitionBySlug, listCompetitions, upcomingMatches } from "@/lib/queries";
@@ -9,7 +10,8 @@ type Props = { params: Promise<{ liga: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const comp = await competitionBySlug((await params).liga);
-  return { title: comp ? `Fixture · ${comp.name}` : "Calendario" };
+  if (comp) return metadatos({ titulo: `Fixture de ${comp.name}: próximos partidos, días y horarios`, descripcion: `Fixture completo de ${comp.name}: todos los partidos que faltan jugarse, con día y hora de Argentina.`, ruta: `/calendario/${comp.slug}` });
+  return { title: "Calendario" };
 }
 
 /** El fixture de una competición: todo lo que falta jugar de la temporada cargada. */

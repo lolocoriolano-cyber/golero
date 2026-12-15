@@ -1,10 +1,15 @@
 import { Card, CompetitionList, PageTitle } from "@/components/ui";
+import { metadatos } from "@/lib/seo";
 import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import { listCompetitions } from "@/lib/queries";
 import { competitions as semilla, esPrincipal } from "@/lib/site";
 import { campeonesDe, logoDeCompeticion } from "@/lib/campeones";
 
-export const metadata = { title: "Ligas y competiciones" };
+export const metadata = metadatos({
+  titulo: "Ligas y copas de fútbol: tablas, fixture y campeones",
+  descripcion: "Todas las ligas y copas de Golero: tablas de posiciones, fixture, resultados y la lista de campeones de cada una.",
+  ruta: "/ligas",
+});
 export const revalidate = 3600;
 
 /** A qué sección va cada zona de lib/site.ts. */

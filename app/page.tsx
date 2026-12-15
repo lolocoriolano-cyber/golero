@@ -1,4 +1,5 @@
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { metadatos } from "@/lib/seo";
 import Link from "next/link";
 import { Card, MatchGroups, NoData, PageTitle, StandingsTable, UpdatedAt } from "@/components/ui";
 import { CompetitionList } from "@/components/ui";
@@ -12,6 +13,13 @@ import { FilaNoticia } from "@/components/Noticias";
 import { ultimasNoticias } from "@/lib/noticias";
 
 export const revalidate = 30;
+
+export const metadata = metadatos({
+  titulo: "Golero: resultados de fútbol, partidos en vivo, tablas y estadísticas",
+  descripcion: "Resultados de fútbol de hoy, partidos en vivo, tablas de posiciones, fixture y estadísticas de la Liga Profesional, la Libertadores, la Champions y más de 70 ligas. Con minijuegos gratis.",
+  ruta: "",
+  absoluto: true,
+});
 
 export default async function Home() {
   const [partidos, comps, destacada, sync, ranking, goleadores, noticias] = await Promise.all([

@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { metadatos } from "@/lib/seo";
 import { Card, Escudo, NoData, PageTitle } from "@/components/ui";
 import { listCompetitions, teamsOfCompetition } from "@/lib/queries";
 
-export const metadata = { title: "Equipos" };
+export const metadata = metadatos({
+  titulo: "Equipos de fútbol: planteles, resultados y títulos",
+  descripcion: "Clubes y selecciones con su plantel, próximos partidos, resultados, estadio y palmarés.",
+  ruta: "/equipos",
+});
 export const revalidate = 600;
 
 export default async function Page() {

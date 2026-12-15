@@ -1,4 +1,7 @@
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { SITE_URL } from "@/lib/site";
+import { fechaLarga, metadatos } from "@/lib/seo";
+import { DatosEstructurados } from "@/components/DatosEstructurados";
 import { textoMinuto } from "@/lib/minuto";
 import Link from "next/link";
 import { estado as traducirEstado, ronda } from "@/lib/traducir";
@@ -17,7 +20,30 @@ export async function generateMetadata({ params }: Props) {
   const { partido } = await params;
   const id = Number(partido);
   const m = Number.isFinite(id) ? await matchById(id) : undefined;
-  return { title: m ? `${m.homeName} - ${m.awayName}` : "Partido" };
+  if (!m) return { title: "Partido" };
+  const vs = `${m.homeName} vs ${m.awayName}`;
+  const cuando = fechaLarga(m.kickoffAt);
+  const fase = m.round ? ` (${ronda(m.round)})` : "";
+  if (m.status === "finished" && m.homeGoals !== null && m.awayGoals !== null) {
+    const pen = m.penalties ? `, ${m.penalties} por penales` : "";
+    return metadatos({
+      titulo: `${vs} ${m.homeGoals}-${m.awayGoals}: resultado, goles y estadísticas`,
+      descripcion: `${m.homeName} ${m.homeGoals} - ${m.awayGoals} ${m.awayName}${pen}, por ${m.competitionName}${fase}. Goles, formaciones, estadísticas e historial del partido del ${cuando}.`,
+      ruta: `/partidos/${m.id}`,
+    });
+  }
+  if (m.status === "live") {
+    return metadatos({
+      titulo: `${vs} en vivo: resultado minuto a minuto`,
+      descripcion: `Seguí ${vs} en vivo por ${m.competitionName}${fase}: resultado, goles, formaciones y estadísticas al instante.`,
+      ruta: `/partidos/${m.id}`,
+    });
+  }
+  return metadatos({
+    titulo: `${vs}: día, hora y formaciones`,
+    descripcion: `${vs} juegan el ${cuando} (hora de Argentina) por ${m.competitionName}${fase}. Formaciones, historial entre ambos y predicción.`,
+    ruta: `/partidos/${m.id}`,
+  });
 }
 
 const ETIQUETAS: Record<string, string> = {
@@ -63,8 +89,26 @@ export default async function Page({ params }: Props) {
           ? "Por jugarse"
           : (traducirEstado(m.statusText) ?? "Sin dato");
 
+  const datosPartido = {
+    "@type": "SportsEvent",
+    name: `${m.homeName} vs ${m.awayName}`,
+    sport: "Soccer",
+    startDate: new Date(m.kickoffAt).toISOString(),
+    url: `${SITE_URL}/partidos/${m.id}`,
+    eventStatus:
+      m.status === "scheduled" ? "https://schema.org/EventScheduled" : m.status === "postponed" ? "https://schema.org/EventPostponed" : "https://schema.org/EventScheduled",
+    superEvent: { "@type": "SportsEvent", name: m.competitionName, url: `${SITE_URL}/ligas/${m.competitionSlug}` },
+    homeTeam: { "@type": "SportsTeam", name: m.homeName, url: `${SITE_URL}/equipos/${m.homeTeamId}`, ...(m.homeLogo ? { logo: m.homeLogo } : {}) },
+    awayTeam: { "@type": "SportsTeam", name: m.awayName, url: `${SITE_URL}/equipos/${m.awayTeamId}`, ...(m.awayLogo ? { logo: m.awayLogo } : {}) },
+    competitor: [
+      { "@type": "SportsTeam", name: m.homeName },
+      { "@type": "SportsTeam", name: m.awayName },
+    ],
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      <DatosEstructurados datos={datosPartido} />
       <AutoRefrescar segundos={30} activo={m.status === "live"} />
       <Link href={`/ligas/${m.competitionSlug}`} className="text-sm text-mut hover:text-acc">
         {m.competitionName}

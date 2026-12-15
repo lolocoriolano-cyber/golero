@@ -1,4 +1,5 @@
 import { esDeEspn } from "@/lib/espn";
+import { metadatos } from "@/lib/seo";
 import { actualizarCampeonesRecientes } from "@/lib/campeones/recientes";
 import { pais } from "@/lib/traducir";
 import Link from "next/link";
@@ -37,7 +38,14 @@ function conCampeones(todas: Array<{ slug: string }>) {
 export async function generateMetadata({ params }: Props) {
   const { liga } = await params;
   const comp = await competitionBySlug(liga);
-  return { title: comp?.name ?? semilla.find((c) => c.slug === liga)?.name ?? "Competición" };
+  const nombre = comp?.name ?? semilla.find((c) => c.slug === liga)?.name;
+  if (!nombre) return { title: "Competición" };
+  return metadatos({
+    titulo: `${nombre}: tabla de posiciones, resultados, fixture y campeones`,
+    descripcion: `${nombre} al día: tabla de posiciones, resultados, próximos partidos, cuadro de eliminación, equipos y la lista completa de campeones por año.`,
+    ruta: `/ligas/${liga}`,
+    imagen: comp?.logoUrl,
+  });
 }
 
 export default async function Page({ params }: Props) {

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { metadatos } from "@/lib/seo";
 import { CalendarioPorDia, FiltroLigas } from "@/components/Calendario";
 import { PageTitle } from "@/components/ui";
 import { competitionBySlug, finishedRecent, listCompetitions } from "@/lib/queries";
@@ -9,7 +10,8 @@ type Props = { params: Promise<{ liga: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const comp = await competitionBySlug((await params).liga);
-  return { title: comp ? `Resultados · ${comp.name}` : "Resultados" };
+  if (comp) return metadatos({ titulo: `Resultados de ${comp.name}: todos los partidos de la temporada`, descripcion: `Todos los resultados de ${comp.name} de la temporada, del más nuevo al más viejo, con goles y estadísticas de cada partido.`, ruta: `/resultados/${comp.slug}` });
+  return { title: "Resultados" };
 }
 
 /** Todos los resultados cargados de una competición, del más nuevo al más viejo. */

@@ -1,8 +1,13 @@
 import { RankingJugadores } from "@/components/Estadisticas";
+import { metadatos } from "@/lib/seo";
 import { PageTitle } from "@/components/ui";
 import { topScorers } from "@/lib/queries";
 
-export const metadata = { title: "Jugadores" };
+export const metadata = metadatos({
+  titulo: "Jugadores de fútbol: goleadores y perfiles",
+  descripcion: "Buscá cualquier jugador y mirá su perfil: club, edad, carrera y títulos. Además, los máximos goleadores de todas las ligas.",
+  ruta: "/jugadores",
+});
 export const revalidate = 600;
 
 export default async function Page() {

@@ -1,8 +1,13 @@
 import { CalendarioPorDia, FiltroLigas } from "@/components/Calendario";
+import { metadatos } from "@/lib/seo";
 import { PageTitle, UpdatedAt } from "@/components/ui";
 import { finishedRecent, lastSync, listCompetitions } from "@/lib/queries";
 
-export const metadata = { title: "Resultados" };
+export const metadata = metadatos({
+  titulo: "Resultados de fútbol de hoy y de los últimos días",
+  descripcion: "Resultados de fútbol de los últimos tres días de todas las ligas: Liga Profesional, Libertadores, Champions, Premier, LaLiga y más.",
+  ruta: "/resultados",
+});
 export const revalidate = 120;
 
 /** Los resultados de los últimos días de todas las ligas, día por día. */

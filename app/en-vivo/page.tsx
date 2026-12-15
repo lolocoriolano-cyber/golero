@@ -1,8 +1,13 @@
 import { AutoRefrescar } from "@/components/AutoRefrescar";
+import { metadatos } from "@/lib/seo";
 import { MatchGroups, PageTitle, UpdatedAt } from "@/components/ui";
 import { lastSync, liveMatches } from "@/lib/queries";
 
-export const metadata = { title: "Partidos en vivo" };
+export const metadata = metadatos({
+  titulo: "Fútbol en vivo: partidos de hoy y resultados al minuto",
+  descripcion: "Partidos de fútbol en vivo con el resultado al minuto, goles y formaciones, de todas las ligas que seguimos.",
+  ruta: "/en-vivo",
+});
 // Siempre al momento: el vivo no puede salir de una copia guardada.
 export const dynamic = "force-dynamic";
 

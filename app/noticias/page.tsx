@@ -1,9 +1,14 @@
 import Link from "next/link";
+import { metadatos } from "@/lib/seo";
 import { NoticiasPorDia } from "@/components/Noticias";
 import { Card, NoData, PageTitle } from "@/components/ui";
 import { ultimasNoticias } from "@/lib/noticias";
 
-export const metadata = { title: "Noticias" };
+export const metadata = metadatos({
+  titulo: "Noticias de fútbol de hoy: fichajes, clubes y competiciones",
+  descripcion: "Los últimos titulares de fútbol: fichajes, clubes y competiciones, actualizados durante el día.",
+  ruta: "/noticias",
+});
 export const revalidate = 300;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {

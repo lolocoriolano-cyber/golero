@@ -1,8 +1,13 @@
 import { CalendarioPorDia, FiltroLigas } from "@/components/Calendario";
+import { metadatos } from "@/lib/seo";
 import { PageTitle, UpdatedAt } from "@/components/ui";
 import { lastSync, listCompetitions, upcomingMatches } from "@/lib/queries";
 
-export const metadata = { title: "Calendario" };
+export const metadata = metadatos({
+  titulo: "Próximos partidos de fútbol: fixture, días y horarios",
+  descripcion: "Partidos de fútbol de las próximas dos semanas, con día y hora de Argentina, de más de 70 ligas y copas.",
+  ruta: "/calendario",
+});
 export const revalidate = 300;
 
 /** Todos los partidos de las próximas dos semanas, día por día. */

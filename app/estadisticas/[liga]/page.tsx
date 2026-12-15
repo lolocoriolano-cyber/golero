@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { metadatos } from "@/lib/seo";
 import { RankingEquipos, RankingJugadores, SelectorLigas } from "@/components/Estadisticas";
 import { Card, NoData, PageTitle } from "@/components/ui";
 import {
@@ -17,7 +18,8 @@ type Props = { params: Promise<{ liga: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const comp = await competitionBySlug((await params).liga);
-  return { title: comp ? `Estadísticas · ${comp.name}` : "Estadísticas" };
+  if (comp) return metadatos({ titulo: `Goleadores y estadísticas de ${comp.name}`, descripcion: `Goleadores, asistidores, tarjetas y los mejores ataques y defensas de ${comp.name}, calculados partido a partido.`, ruta: `/estadisticas/${comp.slug}` });
+  return { title: "Estadísticas" };
 }
 
 export default async function Page({ params }: Props) {

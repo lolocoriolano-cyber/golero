@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { metadatos } from "@/lib/seo";
 import { pais } from "@/lib/traducir";
 import { RankingJugadores } from "@/components/Estadisticas";
 import { Card, PageTitle } from "@/components/ui";
 import { listCompetitions, topScorers } from "@/lib/queries";
 
-export const metadata = { title: "Estadísticas" };
+export const metadata = metadatos({
+  titulo: "Estadísticas de fútbol: goleadores, asistidores y tarjetas",
+  descripcion: "Goleadores, asistidores, tarjetas y los mejores ataques y defensas de cada liga.",
+  ruta: "/estadisticas",
+});
 export const revalidate = 600;
 
 export default async function Page() {

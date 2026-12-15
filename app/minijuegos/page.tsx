@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { metadatos } from "@/lib/seo";
 import { RankingLateral } from "@/components/juegos/RankingLateral";
 import { Card, PageTitle } from "@/components/ui";
 import { usuarioActual } from "@/lib/cuentas/sesion";
 import { SEGUNDOS } from "@/lib/juegos/reglas";
 
-export const metadata = { title: "Minijuegos" };
+export const metadata = metadatos({
+  titulo: "Juegos de fútbol online gratis: Picadito, Fantasy y más",
+  descripcion: "Jugá gratis a juegos de fútbol: Picadito 1 contra 1 online, Fantasy, Carrera de futbolista y Adiviná el resultado, con rankings.",
+  ruta: "/minijuegos",
+});
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
