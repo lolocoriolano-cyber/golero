@@ -38,7 +38,7 @@ export async function GET(req: Request, ctx: Props) {
   } catch (e) {
     // El detalle queda en el registro del servidor; afuera, solo el tipo de error.
     console.error("[ig]", e);
-    const msg = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 200) : "error";
+    const msg = e instanceof Error ? `${e.name}: ${e.message}`.replace(/\/home\/\S+/g, "…").slice(0, 200) : "error";
     return new Response(`No se pudo dibujar la imagen (${msg})`, { status: 500, headers: { "cache-control": "no-store" } });
   }
 }

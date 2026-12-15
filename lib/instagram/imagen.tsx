@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { SITE_URL } from "@/lib/site";
 
 export const VERDE = "#B6F25B";
 export const FONDO = "#0D1117";
@@ -16,17 +17,33 @@ export type Formato = "feed" | "historia";
 export const medidas = (f: Formato) => (f === "historia" ? { width: 1080, height: 1920 } : { width: 1080, height: 1350 });
 
 let fuentes: Promise<Array<{ name: string; data: ArrayBuffer; weight: 400 | 500 | 700; style: "normal" }>> | null = null;
+
+/**
+ * Las fuentes están en /public/fuentes: en el hosting, node_modules solo trae
+ * lo que el build detecta como necesario y los .woff de @fontsource no vienen.
+ * Si el archivo no está en disco, se pide por HTTP al propio sitio.
+ */
+async function archivo(nombre: string): Promise<ArrayBuffer> {
+  try {
+    const b = await readFile(join(process.cwd(), "public", "fuentes", nombre));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  } catch {
+    const r = await fetch(`${SITE_URL}/fuentes/${nombre}`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`No se pudo cargar la fuente ${nombre}`);
+    return r.arrayBuffer();
+  }
+}
+
 function cargarFuentes() {
   if (!fuentes) {
-    const archivo = async (paquete: string, nombre: string) => {
-      const b = await readFile(join(process.cwd(), "node_modules", "@fontsource", paquete, "files", nombre));
-      return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-    };
     fuentes = Promise.all([
-      archivo("inter", "inter-latin-400-normal.woff").then((data) => ({ name: "Inter", data, weight: 400 as const, style: "normal" as const })),
-      archivo("inter", "inter-latin-700-normal.woff").then((data) => ({ name: "Inter", data, weight: 700 as const, style: "normal" as const })),
-      archivo("space-grotesk", "space-grotesk-latin-700-normal.woff").then((data) => ({ name: "Grotesk", data, weight: 700 as const, style: "normal" as const })),
-    ]);
+      archivo("inter-latin-400-normal.woff").then((data) => ({ name: "Inter", data, weight: 400 as const, style: "normal" as const })),
+      archivo("inter-latin-700-normal.woff").then((data) => ({ name: "Inter", data, weight: 700 as const, style: "normal" as const })),
+      archivo("space-grotesk-latin-700-normal.woff").then((data) => ({ name: "Grotesk", data, weight: 700 as const, style: "normal" as const })),
+    ]).catch((e) => {
+      fuentes = null; // que se reintente en la próxima imagen
+      throw e;
+    });
   }
   return fuentes;
 }
