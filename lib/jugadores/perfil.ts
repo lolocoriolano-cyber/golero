@@ -9,6 +9,7 @@
  */
 import { eq, inArray, sql } from "drizzle-orm";
 import { apiGet } from "@/lib/api/client";
+import { limiteVigente, remaining } from "@/lib/api/budget";
 import { db } from "@/lib/db";
 import { playerProfiles, teams, teamWikidata } from "@/lib/db/schema";
 import { listasDeCampeones } from "@/lib/campeones";
@@ -41,6 +42,16 @@ export async function perfilDeJugador(playerId: number): Promise<Perfil | undefi
   // Las fichas guardadas antes de que hubiera descripciones se renuevan una vez.
   const sinDescripcionVieja = guardado && !guardado.qid && guardado.fetchedAt < DESDE_DESCRIPCIONES;
   if (guardado && !sinDescripcionVieja && Date.now() - guardado.fetchedAt.getTime() < VIGENCIA_MS) return guardado;
+  // Las fichas se traen cuando alguien (o un robot de Google) abre la página.
+  // Para que eso no deje sin consultas a los partidos del día, se reserva
+  // buena parte del plan: una ficha vieja se renueva solo si queda más del
+  // 50 % del día, y una nueva solo si queda más del 30 %.
+  try {
+    const [quedan, limite] = await Promise.all([remaining(), limiteVigente()]);
+    if (quedan < limite * (guardado ? 0.5 : 0.3)) return guardado;
+  } catch {
+    return guardado;
+  }
   try {
     const [resumen, estadisticas] = await Promise.all([
       apiGet(`players/${playerId}`),
