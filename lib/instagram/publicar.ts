@@ -13,7 +13,13 @@
  * (15), en 24 horas. Entre dos del feed pasan al menos 30 minutos, salvo los
  * campeones. Cada cosa se publica una sola vez (tabla instagram_posts).
  *
- * Variables: IG_USER_ID e IG_ACCESS_TOKEN (sin ellas no hace nada).
+ * Dos formas de publicar:
+ * - Directo con la API de Instagram: IG_USER_ID e IG_ACCESS_TOKEN.
+ * - Con Make.com: MAKE_WEBHOOK_URL. Golero le manda a ese webhook la imagen y
+ *   el texto de cada publicación, y un escenario de Make la sube a Instagram.
+ *   Así no hace falta crear una app de Meta. Las historias (goles en vivo) no
+ *   van por Make: solo publicaciones del feed.
+ * Sin ninguna de las dos no hace nada.
  * Opcionales: IG_GRAPH_HOST (graph.instagram.com, para «Instagram API with
  * Instagram Login»; graph.facebook.com si el token es de una página de
  * Facebook), IG_GRAPH_VERSION (v26.0) e IG_ACTIVO=0 para pausarlo.
@@ -50,8 +56,25 @@ type Candidato = {
 // Configuración y token
 // ---------------------------------------------------------------------------
 
+const porApi = () => Boolean(process.env.IG_USER_ID && process.env.IG_ACCESS_TOKEN);
+const porMake = () => !porApi() && /^https:\/\//.test(process.env.MAKE_WEBHOOK_URL ?? "");
+
 export function instagramConfigurado(): boolean {
-  return Boolean(process.env.IG_USER_ID && process.env.IG_ACCESS_TOKEN) && process.env.IG_ACTIVO !== "0";
+  return (porApi() || porMake()) && process.env.IG_ACTIVO !== "0";
+}
+
+export const modoInstagram = () => (porApi() ? "api" : porMake() ? "make" : null);
+
+/** Le pasa la publicación al escenario de Make, que la sube a Instagram. */
+async function enviarAMake(c: Candidato): Promise<string> {
+  const r = await fetch(process.env.MAKE_WEBHOOK_URL!, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ imagen: c.imagen, texto: c.caption ?? "", tipo: c.tipo, clave: c.clave }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) throw new Error(`Make respondió ${r.status}: ${(await r.text().catch(() => "")).slice(0, 120)}`);
+  return "make";
 }
 
 async function leerAjuste(clave: string): Promise<{ valor: string | null; fecha: Date } | null> {
@@ -279,7 +302,8 @@ export async function publicarEnInstagram(tiempoMs = 40_000) {
   let historias = Number(cuenta?.historias ?? 0);
   let ultimoFeed = cuenta?.ultimo ? new Date(cuenta.ultimo).getTime() : 0;
 
-  const tk = await token();
+  const make = modoInstagram() === "make";
+  const tk = make ? "" : await token();
   let feedEnEstaVuelta = 0;
   for (const c of lista) {
     if (hechas.has(c.clave)) continue;
@@ -288,10 +312,10 @@ export async function publicarEnInstagram(tiempoMs = 40_000) {
       if (feed >= MAX_FEED || feedEnEstaVuelta >= 1) continue;
       // Espaciadas, salvo un campeón, que va apenas pasa.
       if (c.tipo !== "campeon" && Date.now() - ultimoFeed < ENTRE_POSTS_MS) continue;
-    } else if (historias >= MAX_HISTORIAS) continue;
+    } else if (make || historias >= MAX_HISTORIAS) continue;
 
     try {
-      const id = await publicar(c, tk);
+      const id = make ? await enviarAMake(c) : await publicar(c, tk);
       await db.execute(sql`INSERT IGNORE INTO instagram_posts (clave, tipo, formato, creado_el, media_id) VALUES (${c.clave}, ${c.tipo}, ${c.formato}, NOW(), ${id})`);
       publicadas.push(c.clave);
       if (c.formato === "feed") {
@@ -323,6 +347,7 @@ export async function estadoInstagram() {
   )[0];
   return {
     configurado: instagramConfigurado(),
+    modo: modoInstagram(),
     feed: Number(hoy?.feed ?? 0),
     historias: Number(hoy?.historias ?? 0),
     maxFeed: MAX_FEED,

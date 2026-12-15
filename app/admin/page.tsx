@@ -168,8 +168,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <div className="flex flex-col gap-3 text-sm">
             <p className={ig.configurado ? "text-acc" : "text-mut"}>
               {ig.configurado
-                ? `Activo · ${n(ig.feed)}/${n(ig.maxFeed)} publicaciones y ${n(ig.historias)}/${n(ig.maxHistorias)} historias en las últimas 24 h`
-                : "Desactivado: faltan IG_USER_ID e IG_ACCESS_TOKEN en las variables del hosting."}
+                ? `Activo (${ig.modo === "make" ? "por Make.com" : "API de Instagram"}) · ${n(ig.feed)}/${n(ig.maxFeed)} publicaciones${ig.modo === "make" ? "" : ` y ${n(ig.historias)}/${n(ig.maxHistorias)} historias`} en las últimas 24 h`
+                : "Desactivado: falta MAKE_WEBHOOK_URL (o IG_USER_ID e IG_ACCESS_TOKEN) en las variables del hosting."}
             </p>
             <p className="text-xs text-mut">
               Vista previa de las imágenes:{" "}

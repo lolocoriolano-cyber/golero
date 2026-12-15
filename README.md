@@ -293,5 +293,11 @@ públicas, porque Instagram las descarga.
 | `IG_MAX_POR_DIA` / `IG_MAX_HISTORIAS` | Tope en 24 horas: 12 publicaciones y 15 historias por defecto. |
 | `IG_ACTIVO` | `0` lo pausa sin borrar nada. |
 
-Sin `IG_USER_ID` e `IG_ACCESS_TOKEN` no hace nada. El estado y los errores se ven
+**Alternativa sin app de Meta:** con `MAKE_WEBHOOK_URL` (un webhook de Make.com),
+Golero le manda a Make `{ imagen, texto, tipo, clave }` por cada publicación y un
+escenario de Make («Custom webhook» → «Instagram for Business: Create a Photo
+Post», con Photo URL = `imagen` y Caption = `texto`) la sube. Por esta vía no van
+las historias de goles.
+
+Sin `MAKE_WEBHOOK_URL` ni `IG_USER_ID` e `IG_ACCESS_TOKEN` no hace nada. El estado y los errores se ven
 en el panel de administración.
