@@ -1,4 +1,5 @@
 import { esDeEspn } from "@/lib/espn";
+import { pais } from "@/lib/traducir";
 import Link from "next/link";
 import { ListaDeCampeones } from "@/components/Campeones";
 import { campeonesDe, logoDeCompeticion, vincularEquipos } from "@/lib/campeones";
@@ -96,7 +97,7 @@ export default async function Page({ params }: Props) {
           {(comp.logoUrl || logoDeCompeticion(comp.slug)) && <LogoCompeticion src={comp.logoUrl || logoDeCompeticion(comp.slug)} size={36} />}
           <PageTitle>{comp.name}</PageTitle>
         </div>
-        {comp.countryName && <p className="text-sm text-mut">{comp.countryName}</p>}
+        {comp.countryName && <p className="text-sm text-mut">{pais(comp.countryName)}</p>}
       </div>
       <OpcionesLiga actual={comp.slug} cargadas={cargadas} />
       <UpdatedAt at={comp.standingsSyncedAt} />

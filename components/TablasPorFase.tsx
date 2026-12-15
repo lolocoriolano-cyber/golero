@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { StandingsTable } from "@/components/ui";
 import type { StandingView } from "@/lib/queries";
+import { fasePorDefecto, separarFase as separar, traducirGrupo as traducir } from "@/lib/fases";
 
 /**
  * Algunas ligas tienen varias tablas en la misma temporada: la Liga
@@ -11,19 +12,6 @@ import type { StandingView } from "@/lib/queries";
  * Mostrarlas todas juntas parece una lista con equipos repetidos, así que se
  * separan por fase con pestañas. Si hay una sola fase, se ve como siempre.
  */
-
-/** «Group A» → «Grupo A». El resto queda como lo manda la API. */
-function traducir(nombre: string): string {
-  return nombre.replace(/\bGroup\b/g, "Grupo");
-}
-
-function separar(nombre: string): { fase: string; grupo: string } {
-  const i = nombre.indexOf(" - ");
-  if (i > 0) return { fase: nombre.slice(0, i).trim(), grupo: nombre.slice(i + 3).trim() };
-  return { fase: nombre, grupo: "" };
-}
-
-const esAcumulada = (fase: string) => /anual|annual|aggregate|promedio|average/i.test(fase);
 
 export function TablasPorFase({ rows }: { rows: StandingView[] }) {
   const fases: string[] = [];
@@ -39,7 +27,7 @@ export function TablasPorFase({ rows }: { rows: StandingView[] }) {
 
   // Por defecto, la última fase que no sea una tabla acumulada (el Clausura
   // antes que el Apertura, y los dos antes que la anual).
-  const porDefecto = [...fases].reverse().find((f) => !esAcumulada(f)) ?? fases[0];
+  const porDefecto = fasePorDefecto(fases) ?? fases[0];
   const [elegida, setElegida] = useState(porDefecto);
 
   if (fases.length <= 1) {

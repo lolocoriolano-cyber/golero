@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pais } from "@/lib/traducir";
 import { RankingJugadores } from "@/components/Estadisticas";
 import { Card, PageTitle } from "@/components/ui";
 import { listCompetitions, topScorers } from "@/lib/queries";
@@ -22,7 +23,7 @@ export default async function Page() {
               className="flex h-full flex-col rounded-[14px] border border-line bg-card px-4 py-3 hover:border-acc"
             >
               <span className="font-semibold">{l.name}</span>
-              {l.countryName && <span className="text-xs text-mut">{l.countryName}</span>}
+              {l.countryName && <span className="text-xs text-mut">{pais(l.countryName)}</span>}
             </Link>
           </li>
         ))}

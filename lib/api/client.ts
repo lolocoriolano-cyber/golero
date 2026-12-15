@@ -1,4 +1,5 @@
 import { anotarCabeceras, BudgetExhausted, limiteVigente, reserveRequest, today } from "./budget";
+import { arreglarTextos } from "@/lib/texto";
 
 const DEFAULT_BASE = "https://soccer.highlightly.net";
 const TIMEOUT_MS = 15_000;
@@ -69,7 +70,7 @@ export async function apiGet<T = unknown>(
 
     if (res.ok) {
       try {
-        return (await res.json()) as T;
+        return arreglarTextos(await res.json()) as T;
       } catch {
         throw new ApiError("La respuesta no es JSON válido", res.status);
       }

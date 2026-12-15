@@ -14,7 +14,7 @@ export default async function Page() {
       <PageTitle>Partidos en vivo</PageTitle>
       <UpdatedAt at={sync?.startedAt} />
       {rows.length === 0 && <p className="text-sm text-mut">En este momento no hay partidos en juego en las competiciones que seguimos.</p>}
-      <MatchGroups rows={rows} />
+      {rows.length > 0 && <MatchGroups rows={rows} />}
     </div>
   );
 }

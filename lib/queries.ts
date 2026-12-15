@@ -1,4 +1,6 @@
 import { ordenMinuto } from "@/lib/minuto";
+import { arreglarTexto, arreglarTextos } from "@/lib/texto";
+import { fasePorDefecto, fasesDe, separarFase, traducirGrupo } from "@/lib/fases";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/lib/db";
@@ -258,7 +260,19 @@ export function featuredStandings() {
 
     const comp = filas[0];
     if (!comp) return null;
-    const tabla = (await standingsOf(comp.id, comp.season)).slice(0, 6);
+    // Con varias fases (Apertura, Clausura, anual) se muestra la misma que
+    // abre por defecto la página de la liga, y solo su primer grupo.
+    const todas = await standingsOf(comp.id, comp.season);
+    const fase = fasePorDefecto(fasesDe(todas.map((r) => r.groupName)));
+    const deLaFase = todas.filter((r) => separarFase(r.groupName).fase === fase);
+    const primerGrupo = deLaFase[0]?.groupName;
+    const tabla = deLaFase
+      .filter((r) => r.groupName === primerGrupo)
+      .slice(0, 6)
+      .map((r) => {
+        const { fase: f, grupo } = separarFase(r.groupName);
+        return { ...r, groupName: traducirGrupo(grupo ? `${f} · ${grupo}` : f) };
+      });
     return { competition: comp, rows: tabla };
   });
 }
@@ -436,8 +450,20 @@ export function teamStandings(id: number) {
       })
       .from(standings)
       .innerJoin(competitions, eq(competitions.id, standings.competitionId))
-      .where(eq(standings.teamId, id))
-      .orderBy(asc(competitions.priority)),
+      // Solo la temporada actual de cada competición: antes se mezclaban tablas viejas.
+      .where(and(eq(standings.teamId, id), sql`(${competitions.season} IS NULL OR ${standings.season} = ${competitions.season})`))
+      .orderBy(asc(competitions.priority))
+      .then((filas) => {
+        // La API a veces manda la misma tabla con dos nombres («Primera Division 2026»
+        // y «Primera División»): si los números son idénticos, se muestra una sola vez.
+        const vistas = new Set<string>();
+        return filas.filter((f) => {
+          const clave = [f.competitionSlug, f.position, f.points, f.played, f.wins, f.draws, f.losses, f.goalsFor, f.goalsAgainst].join("|");
+          if (vistas.has(clave)) return false;
+          vistas.add(clave);
+          return true;
+        });
+      }),
   );
 }
 
@@ -459,16 +485,22 @@ export type FilaJugador = { playerName: string; total: number; equipo: string | 
 function rankingJugadores(tipo: "goles" | "asistencias", limit: number, competitionId?: number, season?: number | null) {
   const columna = tipo === "goles" ? sql`e.player_name` : sql`e.assist_name`;
   const filtroComp = competitionId ? sql`AND m.competition_id = ${competitionId}` : sql``;
-  const filtroTemp = competitionId && season ? sql`AND m.season = ${season}` : sql``;
+  // Sin competición, cada liga cuenta solo su temporada actual: si no, se
+  // sumaban los goles de todas las temporadas cargadas.
+  const filtroTemp = competitionId
+    ? season ? sql`AND m.season = ${season}` : sql``
+    : sql`AND (c.season IS NULL OR m.season IS NULL OR m.season = c.season)`;
   return safe(`ranking-${tipo}`, [] as FilaJugador[], async () => {
+    // Se agrupa por nombre y equipo: la API abrevia los nombres («C. Gonzalez»)
+    // y agrupando solo por nombre se juntaban jugadores distintos de otros clubes.
     const res = await db.execute(sql`
-      SELECT ${columna} AS playerName, COUNT(*) AS total,
-             SUBSTRING_INDEX(GROUP_CONCAT(e.team_id ORDER BY m.kickoff_at DESC), ',', 1) AS equipoId
+      SELECT ${columna} AS playerName, COUNT(*) AS total, e.team_id AS equipoId
       FROM match_events e
         JOIN matches m ON m.id = e.match_id
+        JOIN competitions c ON c.id = m.competition_id
       WHERE e.kind IN ('goal', 'penalty') AND ${columna} IS NOT NULL AND ${columna} <> ''
         ${filtroComp} ${filtroTemp}
-      GROUP BY ${columna}
+      GROUP BY ${columna}, e.team_id
       ORDER BY total DESC, playerName ASC
       LIMIT ${limit}`);
     const filas = (res as unknown as Array<Array<{ playerName: string; total: number; equipoId: string | null }>>)[0] ?? [];
@@ -723,7 +755,8 @@ export function teamSquad(teamId: number) {
       })
       .from(teamPlayers)
       .where(and(eq(teamPlayers.teamId, teamId), gt(teamPlayers.lastSeenAt, new Date(Date.now() - 120 * 24 * 60 * 60 * 1000))))
-      .orderBy(desc(teamPlayers.titularidades), desc(teamPlayers.convocatorias)),
+      .orderBy(desc(teamPlayers.titularidades), desc(teamPlayers.convocatorias))
+      .then((filas) => filas.map((f) => ({ ...f, name: arreglarTexto(f.name) }))),
   );
 }
 
@@ -829,8 +862,8 @@ export function lineupsOfMatch(matchId: number) {
     return filas.map((f) => ({
       teamId: f.teamId,
       formation: f.formation,
-      titulares: JSON.parse(f.titulares) as JugadorFormacion[][],
-      suplentes: JSON.parse(f.suplentes) as JugadorFormacion[],
+      titulares: arreglarTextos(JSON.parse(f.titulares) as JugadorFormacion[][]),
+      suplentes: arreglarTextos(JSON.parse(f.suplentes) as JugadorFormacion[]),
     }));
   });
 }
