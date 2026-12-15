@@ -337,4 +337,12 @@ export const migraciones: Migracion[] = [
       "-- La 0037 buscaba «2-4», pero la API guarda los penales como «2 - 4» y los\n-- penales no cambiaron (las formaciones sí). Esta corrige solo los penales de la\n-- final del Clausura 2026 (ganó River 4-2), comparando sin espacios.\nUPDATE `matches` SET `penalties` = '4 - 2' WHERE `id` = 1407961562 AND REPLACE(`penalties`, ' ', '') = '2-4';",
     ],
   },
+  {
+    nombre: "0039_instagram.sql",
+    sentencias: [
+      "-- Publicaciones automáticas en Instagram (lib/instagram). Una fila por cosa\n-- publicada (o intentada): la clave evita publicar dos veces lo mismo.\nCREATE TABLE `instagram_posts` (\n\t`clave` varchar(120) NOT NULL,\n\t`tipo` varchar(20) NOT NULL,\n\t`formato` varchar(10) NOT NULL,\n\t`creado_el` datetime NOT NULL,\n\t`media_id` varchar(40),\n\t`error` varchar(300),\n\tCONSTRAINT `instagram_posts_clave` PRIMARY KEY(`clave`)\n);",
+      "CREATE INDEX `instagram_posts_creado_idx` ON `instagram_posts` (`creado_el`);",
+      "-- Valores sueltos que el sitio necesita recordar (por ejemplo, el token de\n-- Instagram renovado).\nCREATE TABLE `ajustes` (\n\t`clave` varchar(60) NOT NULL,\n\t`valor` text,\n\t`actualizado_el` datetime NOT NULL,\n\tCONSTRAINT `ajustes_clave` PRIMARY KEY(`clave`)\n);",
+    ],
+  },
 ];

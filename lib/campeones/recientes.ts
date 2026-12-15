@@ -34,6 +34,10 @@ type Fila = {
 };
 
 const CADA_MS = 10 * 60 * 1000;
+
+/** Campeones detectados en la última pasada (los usa también Instagram). */
+export type CampeonDetectado = { slug: string; titulo: string; equipoId: number; equipo: string; terminado: Date };
+let detectados: CampeonDetectado[] = [];
 let ultima = 0;
 let enCurso: Promise<void> | null = null;
 
@@ -78,6 +82,7 @@ function penales(texto: string | null): [number, number] | null {
 }
 
 async function cargar() {
+  const nuevos: CampeonDetectado[] = [];
   const res = await db.execute(sql`
     SELECT m.id, c.slug, m.season, m.round, m.status, m.kickoff_at AS kickoffAt,
            m.home_team_id AS homeId, m.away_team_id AS awayId,
@@ -134,11 +139,14 @@ async function cargar() {
 
     const anio = Number(diaArgentina(new Date(ultimo.kickoffAt)).slice(0, 4));
     const titulo = tituloDe(slug, fase, anio, Number(ultimo.grupos) >= 1 && Number(ultimo.grupos) <= 2);
-    if (!titulo || yaEsta(slug, titulo, fase, anio)) continue;
+    if (!titulo) continue;
+    nuevos.push({ slug, titulo, equipoId: ganador.id, equipo: ganador.name, terminado: new Date(ultimo.kickoffAt) });
+    if (yaEsta(slug, titulo, fase, anio)) continue;
     const edicion: Edicion = { t: titulo, a: anio, c: ganador.name };
     if (ganador.qid) edicion.q = ganador.qid;
     sumarEdicion(slug, edicion);
   }
+  detectados = nuevos;
 }
 
 /** Suma los campeones nuevos a las listas. Se recalcula, como mucho, cada 10 minutos. */
@@ -153,4 +161,11 @@ export async function actualizarCampeonesRecientes(): Promise<void> {
       });
   }
   await enCurso;
+}
+
+/** Finales terminadas en las últimas `horas` que definieron un campeón. */
+export async function campeonesRecientes(horas: number): Promise<CampeonDetectado[]> {
+  await actualizarCampeonesRecientes();
+  const desde = Date.now() - horas * 3600_000;
+  return detectados.filter((d) => d.terminado.getTime() >= desde);
 }

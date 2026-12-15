@@ -275,3 +275,23 @@ dos páginas nunca se contradicen.
 - El campeón se vincula con su club en Golero por el id de Wikidata
   (`team_wikidata.qid`); las selecciones, por el nombre del país.
 - Hay que volver a correrlo al terminar las temporadas para sumar los campeones nuevos.
+
+## Instagram automático
+
+`lib/instagram/publicar.ts` corre en cada vuelta del cron (`task=auto`) y publica
+en Instagram apenas pasa algo: campeones, resultados finales y previas de los
+equipos grandes (`lib/instagram/grandes.ts`), goles en vivo como historias y una
+promoción del sitio por día. Cada cosa se publica una sola vez (tabla
+`instagram_posts`). Las imágenes las dibuja `app/ig/[tipo]/[id]` y tienen que ser
+públicas, porque Instagram las descarga.
+
+| Variable | Para qué |
+| --- | --- |
+| `IG_USER_ID` | Id de la cuenta profesional de Instagram. |
+| `IG_ACCESS_TOKEN` | Token con permiso `instagram_business_content_publish`. Con Instagram Login dura 60 días y el sitio lo renueva solo cada 20 (lo guarda en la tabla `ajustes`). |
+| `IG_GRAPH_HOST` | `graph.instagram.com` (por defecto, Instagram Login) o `graph.facebook.com` (token de una página de Facebook). |
+| `IG_MAX_POR_DIA` / `IG_MAX_HISTORIAS` | Tope en 24 horas: 12 publicaciones y 15 historias por defecto. |
+| `IG_ACTIVO` | `0` lo pausa sin borrar nada. |
+
+Sin `IG_USER_ID` e `IG_ACCESS_TOKEN` no hace nada. El estado y los errores se ven
+en el panel de administración.

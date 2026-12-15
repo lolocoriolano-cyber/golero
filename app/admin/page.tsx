@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { estadoInstagram } from "@/lib/instagram/publicar";
 import { notFound } from "next/navigation";
 import { BotonesTareas, FormFichas } from "@/components/admin/FormsAdmin";
 import { Card, PageTitle } from "@/components/ui";
@@ -37,6 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
     estadoCompeticiones(),
     visitas().catch(() => null),
   ]);
+  const ig = await estadoInstagram().catch(() => null);
   const hace = (d: Date | string) => {
     const s = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 1000));
     return s < 60 ? `hace ${s} s` : `hace ${Math.round(s / 60)} min`;
@@ -158,6 +160,35 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
         <Dato titulo="Competiciones" valor={n(r.competiciones?.total)} detalle={`${n(r.competiciones?.conTabla)} con tabla · ${n(r.competiciones?.conLogo)} con logo`} />
         <Dato titulo="Noticias" valor={n(r.noticias?.total)} detalle={`última carga ${f(r.noticias?.ultima)}`} />
       </div>
+
+      <Card title="Instagram automático">
+        {!ig ? (
+          <p className="text-sm text-mut">Todavía no hay datos (falta aplicar la migración).</p>
+        ) : (
+          <div className="flex flex-col gap-3 text-sm">
+            <p className={ig.configurado ? "text-acc" : "text-mut"}>
+              {ig.configurado
+                ? `Activo · ${n(ig.feed)}/${n(ig.maxFeed)} publicaciones y ${n(ig.historias)}/${n(ig.maxHistorias)} historias en las últimas 24 h`
+                : "Desactivado: faltan IG_USER_ID e IG_ACCESS_TOKEN en las variables del hosting."}
+            </p>
+            <p className="text-xs text-mut">
+              Vista previa de las imágenes:{" "}
+              <a className="hover:text-acc underline" href="/ig/promo/0" target="_blank">promoción</a>
+            </p>
+            {ig.ultimas.length > 0 && (
+              <ul className="flex flex-col gap-1 text-xs">
+                {ig.ultimas.map((u) => (
+                  <li key={u.clave} className="flex flex-wrap gap-2">
+                    <span className="text-mut">{f(u.creado_el)}</span>
+                    <span>{u.clave}</span>
+                    {u.error ? <span className="text-red-400">{u.error}</span> : <span className="text-acc">publicada</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Card>
 
       <Card title="Correr una tarea ahora">
         <p className="mb-3 text-xs text-mut">Hace lo mismo que el cron, al instante. Las que usan la API gastan consultas del plan.</p>

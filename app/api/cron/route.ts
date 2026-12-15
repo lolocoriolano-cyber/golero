@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { publicarEnInstagram } from "@/lib/instagram/publicar";
 import { NextResponse } from "next/server";
 import { remaining } from "@/lib/api/budget";
 import { importarDesdeApi } from "@/lib/juegos/cargar";
@@ -138,6 +139,17 @@ export async function GET(req: Request) {
     }
   }
 
+  // Instagram: publica resultados, goles, previas y campeones apenas pasan
+  // (lib/instagram/publicar.ts). No gasta consultas de Highlightly.
+  let instagram: Awaited<ReturnType<typeof publicarEnInstagram>> | string | null = null;
+  if (pedida === "auto" && Date.now() - inicio < 85_000) {
+    try {
+      instagram = await publicarEnInstagram(Math.min(25_000, 100_000 - (Date.now() - inicio)));
+    } catch (e) {
+      instagram = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   // `tarea` y los campos de la primera corrida quedan arriba, como antes, para
   // no romper a quien lea la respuesta; el detalle de todas va en `corridas`.
   if (sinTareas) {
@@ -149,6 +161,7 @@ export async function GET(req: Request) {
       descripciones,
       escudos,
       noticias,
+      instagram,
       quedan: await remaining(),
     });
   }
@@ -162,6 +175,7 @@ export async function GET(req: Request) {
     wikidata,
     descripciones,
     noticias,
+    instagram,
     quedan: await remaining(),
   });
 }
